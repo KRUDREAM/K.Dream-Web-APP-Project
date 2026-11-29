@@ -2495,7 +2495,7 @@
             return sectionHtml;
         }
 
-        async function handleExamClick(examId, action, attemptId) {
+ async function handleExamClick(examId, action, attemptId) {
             const exam = allExams.find(e => e.id === examId);
             if (!exam) return;
 
@@ -2529,10 +2529,115 @@
             const renderedExamDesc = renderMarkdown(exam.description || 'กรุณาอ่านคำชี้แจงและตรวจสอบเวลาให้เรียบร้อยก่อนกดปุ่มเริ่มทำข้อสอบ');
             const tagBadgesHtml = getExamTagBadgesHtml(examId);
 
+            // รวบรวมรายละเอียดเพิ่มเติมของชุดข้อสอบ (รองรับชื่อฟิลด์ที่อาจตั้งไว้ในตาราง exams)
+            const myAttemptsForExam = userAttempts.filter(a => a.exam_id === exam.id);
+            const completedCount = myAttemptsForExam.filter(a => isAttemptSubmitted(a)).length;
+            const maxAttempts = exam.max_attempts || exam.attempts_allowed || 0;
+            const quotaText = maxAttempts === 0 ? 'ไม่จำกัดจำนวนครั้ง' : `ทำได้สูงสุด ${maxAttempts} ครั้ง (ทำไปแล้ว ${completedCount} ครั้ง)`;
+
+            const dueDateText = exam.due_date
+                ? new Date(exam.due_date).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) + (allowLate ? ' (ส่งช้าได้)' : '')
+                : 'ไม่จำกัดวันส่ง';
+
+            // ตรวจสอบการตั้งค่าเพิ่มเติมของชุดข้อสอบ
+            const extraExamDetails = [
+                {
+                    icon: 'fa-repeat text-sky-500',
+                    label: 'สิทธิ์การทำข้อสอบ:',
+                    value: quotaText
+                },
+                {
+                    icon: 'fa-calendar-check text-amber-500',
+                    label: 'กำหนดส่ง (Due Date):',
+                    value: dueDateText
+                }
+            ];
+
+            if (exam.passing_score !== undefined && exam.passing_score !== null && exam.passing_score !== '') {
+                extraExamDetails.push({
+                    icon: 'fa-award text-emerald-500',
+                    label: 'เกณฑ์คะแนนผ่าน:',
+                    value: `${exam.passing_score} คะแนน`
+                });
+            }
+
+            if (exam.display_mode || exam.view_mode || exam.one_question_per_page !== undefined) {
+                const isSingle = exam.one_question_per_page === true || exam.display_mode === 'single' || exam.view_mode === 'single';
+                extraExamDetails.push({
+                    icon: 'fa-desktop text-indigo-500',
+                    label: 'รูปแบบการแสดงข้อสอบ:',
+                    value: isSingle ? 'แสดงทีละ 1 ข้อ' : 'แสดงทั้งหมดในหน้าเดียว'
+                });
+            }
+
+            if (exam.shuffle_questions !== undefined || exam.random_questions !== undefined) {
+                const isShuffleQ = Boolean(exam.shuffle_questions ?? exam.random_questions);
+                extraExamDetails.push({
+                    icon: 'fa-shuffle text-purple-500',
+                    label: 'การเรียงลำดับโจทย์:',
+                    value: isShuffleQ ? 'สุ่มลำดับข้อสอบ' : 'เรียงตามลำดับปกติ'
+                });
+            }
+
+            if (exam.shuffle_choices !== undefined || exam.random_choices !== undefined) {
+                const isShuffleC = Boolean(exam.shuffle_choices ?? exam.random_choices);
+                extraExamDetails.push({
+                    icon: 'fa-random text-pink-500',
+                    label: 'การเรียงตัวเลือก:',
+                    value: isShuffleC ? 'สุ่มลำดับตัวเลือก (ก-ง)' : 'เรียงตัวเลือกตามปกติ'
+                });
+            }
+
+            if (exam.show_answer !== undefined || exam.allow_review !== undefined || exam.show_solution !== undefined) {
+                const canSeeSolution = Boolean(exam.show_answer ?? exam.allow_review ?? exam.show_solution);
+                extraExamDetails.push({
+                    icon: 'fa-lightbulb text-amber-500',
+                    label: 'การแสดงผลและเฉลย:',
+                    value: canSeeSolution ? 'ดูคะแนนและเฉลยได้ทันทีหลังส่ง' : 'แสดงเฉพาะผลคะแนนหลังส่ง'
+                });
+            }
+
+            if (exam.anti_cheat || exam.tab_switch_limit || exam.strict_mode) {
+                const tabLimitText = exam.tab_switch_limit ? ` (ห้ามสลับหน้าจอเกิน ${exam.tab_switch_limit} ครั้ง)` : '';
+                extraExamDetails.push({
+                    icon: 'fa-shield-halved text-rose-500',
+                    label: 'ระบบควบคุมการสอบ:',
+                    value: `เปิดใช้งานโหมดป้องกันการสลับหน้าจอ${tabLimitText}`
+                });
+            }
+
+            // หากมีหมายเหตุหรือคำแนะนำพิเศษจากครูผู้สร้างข้อสอบ (เช่น exam.instructions หรือ exam.note)
+            const customInstructionNote = exam.instructions || exam.exam_instructions || exam.note || '';
+
+            const extraDetailsHtml = `
+                <div class="p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-[11px] space-y-2">
+                    <div class="font-extrabold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                        <i class="fas fa-sliders"></i> รายละเอียดเพิ่มเติมเกี่ยวกับชุดข้อสอบ:
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-700 dark:text-slate-300">
+                        ${extraExamDetails.map(item => `
+                            <div class="flex items-start gap-1.5 bg-white/70 dark:bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-indigo-500/15">
+                                <i class="fas ${item.icon} mt-0.5 shrink-0"></i>
+                                <div class="leading-snug">
+                                    <span class="text-slate-500 dark:text-slate-400 block text-[10px]">${item.label}</span>
+                                    <span class="font-bold text-slate-800 dark:text-slate-100">${item.value}</span>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                    ${customInstructionNote ? `
+                        <div class="pt-1.5 border-t border-indigo-500/20 text-slate-700 dark:text-slate-200 prose dark:prose-invert text-[11px]">
+                            <span class="font-bold text-indigo-600 dark:text-indigo-400 block mb-0.5"><i class="fas fa-comment-medical mr-1"></i>หมายเหตุเพิ่มเติมจากผู้สอน:</span>
+                            ${renderMarkdown(customInstructionNote)}
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+
             const { value: confirmed } = await Swal.fire({
                 title: `<div class="text-base font-extrabold text-sky-700 dark:text-sky-400 flex items-center justify-center gap-2"><i class="fas fa-clipboard-list"></i> คำชี้แจงก่อนเข้าสอบ</div>`,
                 html: `
-                    <div class="space-y-3 text-left text-xs sm:text-sm bg-slate-50 dark:bg-darkinput p-4 rounded-2xl border border-sky-500/20">
+                    <div class="space-y-3 text-left text-xs sm:text-sm bg-slate-50 dark:bg-darkinput p-4 rounded-2xl border border-sky-500/20 max-h-[68vh] overflow-y-auto">
                         <div class="font-bold text-slate-900 dark:text-white text-sm sm:text-base border-b border-slate-200 dark:border-slate-800 pb-2">
                             📝 ${exam.title} ${isFreeUnassignedExam(exam) ? '<span class="ml-1 px-2 py-0.5 bg-teal-500/15 text-teal-600 dark:text-teal-300 rounded text-[10px]">🆓 แจกฟรี</span>' : ''}
                             ${tagBadgesHtml}
@@ -2558,6 +2663,7 @@
                                 <li>เมื่อครบกำหนดเวลา หรือเลยกำหนด <strong>Due Date</strong> ระบบจะทำการส่งข้อสอบโดยอัตโนมัติ</li>
                             </ul>
                         </div>
+                        ${extraDetailsHtml}
                     </div>
                 `,
                 showCancelButton: true,
@@ -2565,6 +2671,7 @@
                 cancelButtonText: 'ยกเลิก',
                 confirmButtonColor: '#0284c7',
                 cancelButtonColor: '#ef4444',
+                width: '620px',
                 background: isDark ? '#090d16' : '#ffffff',
                 color: isDark ? '#f1f5f9' : '#1e293b',
                 customClass: { popup: 'rounded-3xl shadow-2xl' }
