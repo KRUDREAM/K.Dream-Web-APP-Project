@@ -30,6 +30,19 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- 🌟 โหลด Marked.js สำหรับแปลง Markdown ฝั่งนักเรียน -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- 🌟 โหลด MathJax v3 สำหรับสมการคณิตศาสตร์ LaTeX -->
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true
+            },
+            svg: { fontCache: 'global' },
+            startup: { typeset: false }
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
     
     <script>
         (function() {
@@ -96,15 +109,31 @@
         div:where(.swal2-container) { font-family: 'Prompt', sans-serif; }
         .dark .swal2-popup { background-color: #090d16 !important; color: #f8fafc !important; border: 1px solid #1e293b !important; }
 
-        .prose h1 { font-size: 1.5rem; font-weight: bold; margin-top: 0.5rem; margin-bottom: 0.5rem; }
-        .prose h2 { font-size: 1.25rem; font-weight: bold; margin-top: 0.5rem; margin-bottom: 0.5rem; }
-        .prose h3 { font-size: 1.1rem; font-weight: bold; margin-top: 0.5rem; margin-bottom: 0.5rem; }
-        .prose strong { font-weight: bold; }
+        /* Rich Markdown + LaTeX Styling */
+        .prose h1 { font-size: 1.35rem; font-weight: 800; margin-top: 0.5rem; margin-bottom: 0.4rem; }
+        .prose h2 { font-size: 1.15rem; font-weight: 800; margin-top: 0.45rem; margin-bottom: 0.35rem; }
+        .prose h3 { font-size: 1.02rem; font-weight: 700; margin-top: 0.4rem; margin-bottom: 0.3rem; }
+        .prose strong { font-weight: 700; }
         .prose em { font-style: italic; }
-        .prose blockquote { border-left: 4px solid #0284c7; padding-left: 1rem; color: #64748b; margin: 0.5rem 0; background: rgba(2, 132, 199, 0.05); padding-top: 0.25rem; padding-bottom: 0.25rem; border-radius: 0 8px 8px 0; }
-        .prose ul { list-style-type: disc; padding-left: 1.5rem; margin: 0.5rem 0; }
-        .prose ol { list-style-type: decimal; padding-left: 1.5rem; margin: 0.5rem 0; }
-        .prose p { margin-bottom: 0.5rem; }
+        .prose blockquote { border-left: 4px solid #0284c7; padding: 0.35rem 0.85rem; color: #475569; margin: 0.45rem 0; background: rgba(2, 132, 199, 0.06); border-radius: 0 8px 8px 0; }
+        .dark .prose blockquote { color: #cbd5e1; background: rgba(56, 189, 248, 0.08); }
+        .prose ul { list-style-type: disc; padding-left: 1.4rem; margin: 0.35rem 0; }
+        .prose ol { list-style-type: decimal; padding-left: 1.4rem; margin: 0.35rem 0; }
+        .prose li { margin-bottom: 0.2rem; }
+        .prose p { margin-bottom: 0.45rem; }
+        .prose p:last-child { margin-bottom: 0; }
+        .prose code { background: rgba(148, 163, 184, 0.18); padding: 0.1rem 0.35rem; border-radius: 0.35rem; font-size: 0.9em; font-family: monospace; }
+        .prose pre { background: #0f172a; color: #f8fafc; padding: 0.65rem 0.85rem; border-radius: 0.6rem; overflow-x: auto; margin: 0.4rem 0; font-size: 0.85em; }
+        .prose pre code { background: transparent; padding: 0; color: inherit; }
+        .prose hr { border-color: rgba(148, 163, 184, 0.25); margin: 0.6rem 0; }
+        .prose a { color: #0284c7; text-decoration: underline; }
+        .prose table { width: 100%; border-collapse: collapse; margin: 0.5rem 0; font-size: 0.9em; }
+        .prose th, .prose td { border: 1px solid rgba(148, 163, 184, 0.3); padding: 0.35rem 0.55rem; text-align: left; }
+        .prose th { background: rgba(2, 132, 199, 0.1); font-weight: 700; }
+        .prose img { max-width: 100%; max-height: 240px; border-radius: 0.5rem; margin: 0.35rem 0; object-fit: contain; }
+        .rich-inline p { display: inline; margin: 0; }
+        mjx-container { display: inline-block !important; }
+        mjx-container[display="true"] { display: block !important; margin: 0.4rem 0 !important; text-align: center; }
     </style>
 </head>
 <body class="bg-slate-50/70 dark:bg-darkbg min-h-screen text-slate-900 dark:text-slate-100 pb-24" onclick="closeAllDropdowns(event)">
@@ -614,6 +643,7 @@
 
         const LOCAL_TAGS_KEY = 'lms_exam_tags_fallback_v1';
         const LOCAL_ASSIGN_KEY = 'lms_exam_tag_assignments_fallback_v1';
+        const LOCAL_EXAM_DESC_KEY = 'lms_exam_descriptions_fallback_v1';
         const DEFAULT_AVATAR_URL = 'ChatGPT Image 18 ต.ค. 2569 22_41_55.jpg';
 
         let currentStudentId = null;
@@ -655,6 +685,87 @@
                 .replace(/'/g, '&#039;');
         }
 
+        // ================= MARKDOWN + LATEX RENDERER =================
+        function protectMathBeforeMarkdown(rawText) {
+            const text = String(rawText || '');
+            const mathTokens = [];
+            const stash = (match) => {
+                const token = `@@MATHTOKEN_${mathTokens.length}@@`;
+                mathTokens.push(match);
+                return token;
+            };
+
+            const protectedText = text
+                .replace(/\$\$[\s\S]*?\$\$/g, stash)
+                .replace(/\\\[[\s\S]*?\\\]/g, stash)
+                .replace(/\\\([\s\S]*?\\\)/g, stash)
+                .replace(/(?<!\\)\$(?!\$)(?:\\.|[^$\n])+?(?<!\\)\$/g, stash);
+
+            return { protectedText, mathTokens };
+        }
+
+        function restoreMathAfterMarkdown(htmlText, mathTokens) {
+            let out = String(htmlText || '');
+            mathTokens.forEach((mathExpr, idx) => {
+                out = out.split(`@@MATHTOKEN_${idx}@@`).join(mathExpr);
+            });
+            return out;
+        }
+
+        function renderMarkdown(content, { inline = false } = {}) {
+            if (!content) return '';
+            const rawStr = String(content);
+            const { protectedText, mathTokens } = protectMathBeforeMarkdown(rawStr);
+
+            let html = '';
+            if (typeof marked !== 'undefined') {
+                try {
+                    if (inline && typeof marked.parseInline === 'function') {
+                        html = marked.parseInline(protectedText);
+                    } else if (typeof marked.parse === 'function') {
+                        marked.setOptions({ breaks: true, gfm: true });
+                        html = marked.parse(protectedText);
+                    } else if (typeof marked === 'function') {
+                        html = marked(protectedText);
+                    }
+                } catch (e) {
+                    console.error('Markdown parse error:', e);
+                    html = escapeHtml(protectedText).replace(/\n/g, '<br>');
+                }
+            } else {
+                html = escapeHtml(protectedText).replace(/\n/g, '<br>');
+            }
+
+            return restoreMathAfterMarkdown(html, mathTokens);
+        }
+
+        function typesetMath(targetEl = null) {
+            if (!window.MathJax || typeof window.MathJax.typesetPromise !== 'function') return Promise.resolve();
+            const targets = targetEl ? [targetEl] : undefined;
+            return window.MathJax.typesetPromise(targets).catch((err) => {
+                console.warn('MathJax typeset note:', err);
+            });
+        }
+
+        function readLocalExamDescriptions() {
+            try {
+                return JSON.parse(localStorage.getItem(LOCAL_EXAM_DESC_KEY) || '{}');
+            } catch {
+                return {};
+            }
+        }
+
+        function getExamDescription(examObj) {
+            if (!examObj) return '';
+            const dbDesc = examObj.description ?? examObj.instructions ?? examObj.exam_instructions ?? examObj.exam_rules ?? examObj.rules ?? examObj.note ?? '';
+            if (String(dbDesc || '').trim()) return String(dbDesc).trim();
+            if (examObj.id) {
+                const localDesc = readLocalExamDescriptions()[String(examObj.id)];
+                if (localDesc) return String(localDesc).trim();
+            }
+            return '';
+        }
+
         // ================= TEACHER NOTES / COMMENTS FOR STUDENT =================
         function extractStudentVisibleTeacherNotes(studentObj) {
             if (!studentObj) return [];
@@ -677,7 +788,6 @@
                 }];
             }
 
-            // กรองเฉพาะรายการที่คุณครูตั้งค่า visible === true (นักเรียนเห็น)
             return allNotes
                 .filter(n => Boolean(n && n.visible))
                 .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
@@ -686,7 +796,6 @@
         function updateTeacherNotesBadgeAndFeed() {
             studentVisibleTeacherNotes = extractStudentVisibleTeacherNotes(currentStudentData);
 
-            // อัปเดตตัวเลขบนปุ่ม Navbar
             const navBadge = document.getElementById('navTeacherNotesBadge');
             if (navBadge) {
                 if (studentVisibleTeacherNotes.length > 0) {
@@ -697,7 +806,6 @@
                 }
             }
 
-            // อัปเดตตัวเลขและรายการใน Modal โปรไฟล์
             const countBadge = document.getElementById('studentTeacherNotesCountBadge');
             if (countBadge) {
                 countBadge.textContent = `${studentVisibleTeacherNotes.length} รายการ`;
@@ -773,7 +881,6 @@
 
         // ================= PROFILE POP-UP & CONDITIONAL EMAIL LOGIC =================
         async function openProfilePopupModal(scrollToNotes = false) {
-            // รีเฟรชข้อมูลล่าสุดจากฐานข้อมูลทุกครั้งที่เปิดโปรไฟล์ เพื่อให้เห็น Comment ล่าสุดจากคุณครูทันที
             if (currentStudentId) {
                 try {
                     const { data: latestProf } = await mySupabase.from('profiles').select('*').eq('id', currentStudentId).maybeSingle();
@@ -1024,23 +1131,6 @@
             return Boolean(examCourseId && activeEnrolledCourseIds.includes(String(examCourseId)));
         }
 
-        function renderMarkdown(content) {
-            if (!content) return '';
-            if (typeof marked !== 'undefined') {
-                try {
-                    if (typeof marked.parse === 'function') {
-                        marked.setOptions({ breaks: true, gfm: true });
-                        return marked.parse(content);
-                    } else if (typeof marked === 'function') {
-                        return marked(content);
-                    }
-                } catch (e) {
-                    console.error('Markdown parse error:', e);
-                }
-            }
-            return content.replace(/\n/g, '<br>');
-        }
-
         const htmlElement = document.documentElement;
         const themeIcon = document.getElementById('themeIcon');
         if (localStorage.getItem('theme') === 'dark') {
@@ -1052,6 +1142,7 @@
             const isDark = htmlElement.classList.contains('dark');
             localStorage.setItem('theme', isDark ? 'dark' : 'light');
             themeIcon.classList.replace(isDark ? 'fa-moon' : 'fa-sun', isDark ? 'fa-sun' : 'fa-moon');
+            typesetMath();
         });
 
         function toggleUserDropdown(event) {
@@ -1318,7 +1409,6 @@
             setVal('profInputGender', resolvedGender);
             setVal('profInputPhone', resolvedPhone);
 
-            // อัปเดตบอร์ดบันทึก / Comment จากคุณครู
             updateTeacherNotesBadgeAndFeed();
         }
 
@@ -1853,7 +1943,7 @@
                             <div class="p-4 space-y-2.5">
                                 <div>
                                     <h4 class="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white line-clamp-1">${c.title || c.name || 'คอร์สเรียน'}</h4>
-                                    <p class="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">${renderMarkdown(c.description || 'ไม่มีรายละเอียดคอร์ส')}</p>
+                                    <div class="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5 prose dark:prose-invert">${renderMarkdown(c.description || 'ไม่มีรายละเอียดคอร์ส')}</div>
                                 </div>
                                 <div class="flex flex-col gap-1.5 text-[11px] pt-2 border-t border-slate-100 dark:border-slate-800">
                                     <span class="text-slate-400"><i class="fas fa-clock mr-1 text-sky-500"></i> หมดเขต: ${expiryText}</span>
@@ -1970,7 +2060,8 @@
                 confirmButtonText: 'ปิดหน้าต่าง',
                 confirmButtonColor: '#0284c7',
                 background: isDark ? '#090d16' : '#ffffff',
-                color: isDark ? '#f1f5f9' : '#1e293b'
+                color: isDark ? '#f1f5f9' : '#1e293b',
+                didOpen: (popup) => typesetMath(popup)
             });
 
             loadStudentNotificationsCount();
@@ -2319,7 +2410,8 @@
                 if (keyword) {
                     const examTagNames = getTagsForExam(exam.id).map(t => (t.name || '').toLowerCase()).join(' ');
                     const inTitle = (exam.title || '').toLowerCase().includes(keyword);
-                    const inDesc = exam.description && exam.description.toLowerCase().includes(keyword);
+                    const rawDesc = getExamDescription(exam).toLowerCase();
+                    const inDesc = rawDesc.includes(keyword);
                     const inTags = examTagNames.includes(keyword);
                     if (!inTitle && !inDesc && !inTags) return false;
                 }
@@ -2373,6 +2465,7 @@
                 htmlContent += renderCategorySection(catId, catName, examsList);
             }
             container.innerHTML = htmlContent;
+            typesetMath(container);
         }
 
         function renderCategorySection(catId, catName, examsList) {
@@ -2455,7 +2548,9 @@
 
                 const starBtnHtml = `<button onclick="toggleStarExam('${exam.id}', event)" class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center transition-all ${isStarred ? 'text-amber-500 bg-amber-500/20' : 'text-slate-400 hover:text-amber-400 bg-sky-50 dark:bg-slate-800'}"><i class="${isStarred ? 'fas' : 'far'} fa-star text-xs"></i></button>`;
 
-                const renderedExamDesc = renderMarkdown(exam.description || 'ไม่มีคำอธิบาย');
+                const rawExamDesc = getExamDescription(exam);
+                const renderedExamDesc = renderMarkdown(rawExamDesc || 'ไม่มีคำอธิบาย');
+                const renderedExamTitle = renderMarkdown(exam.title || '', { inline: true });
 
                 if (examViewMode === 'grid') {
                     sectionHtml += `
@@ -2465,7 +2560,7 @@
                                     <span class="text-[10px] sm:text-[11px] text-slate-500 font-bold"><i class="fas fa-list-ol mr-1 text-sky-500"></i> ${questionCount} ข้อ | ${durationMins} น.</span>
                                     <div class="flex items-center gap-1 flex-wrap justify-end">${freeBadgeHtml}${statusBadge}${starBtnHtml}</div>
                                 </div>
-                                <h3 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug break-words">${exam.title}</h3>
+                                <h3 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug break-words rich-inline">${renderedExamTitle}</h3>
                                 ${tagBadgesHtml}
                                 <div class="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 font-light prose dark:prose-invert">${renderedExamDesc}</div>
                                 ${dueDateDisplayHtml}
@@ -2481,7 +2576,7 @@
                         <div class="hitech-card exam-card-hover ${cardHighlightClass} p-3.5 sm:p-4 rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                             <div class="space-y-1 flex-1 min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">${freeBadgeHtml}${statusBadge}<span class="text-[10px] sm:text-[11px] text-slate-500 font-bold"><i class="fas fa-list-ol mr-1 text-sky-500"></i> ${questionCount} ข้อ | ${durationMins} นาที</span></div>
-                                <h3 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug break-words">${exam.title}</h3>
+                                <h3 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug break-words rich-inline">${renderedExamTitle}</h3>
                                 ${tagBadgesHtml}
                                 <div class="text-[11px] text-slate-500 dark:text-slate-400 font-light line-clamp-2 prose dark:prose-invert">${renderedExamDesc}</div>
                                 ${dueDateDisplayHtml}
@@ -2495,7 +2590,7 @@
             return sectionHtml;
         }
 
- async function handleExamClick(examId, action, attemptId) {
+        async function handleExamClick(examId, action, attemptId) {
             const exam = allExams.find(e => e.id === examId);
             if (!exam) return;
 
@@ -2526,10 +2621,12 @@
             const questionCount = examQuestionCounts[examId] || 'ไม่ระบุ';
             const durationMins = exam.duration || exam.time_limit || 'ไม่จำกัด';
             const isDark = document.documentElement.classList.contains('dark');
-            const renderedExamDesc = renderMarkdown(exam.description || 'กรุณาอ่านคำชี้แจงและตรวจสอบเวลาให้เรียบร้อยก่อนกดปุ่มเริ่มทำข้อสอบ');
+            const rawExamDesc = getExamDescription(exam);
+            const renderedExamDesc = renderMarkdown(rawExamDesc || 'กรุณาอ่านคำชี้แจงและตรวจสอบเวลาให้เรียบร้อยก่อนกดปุ่มเริ่มทำข้อสอบ');
+            const renderedExamTitle = renderMarkdown(exam.title || '', { inline: true });
             const tagBadgesHtml = getExamTagBadgesHtml(examId);
 
-            // รวบรวมรายละเอียดเพิ่มเติมของชุดข้อสอบ (รองรับชื่อฟิลด์ที่อาจตั้งไว้ในตาราง exams)
+            // รวบรวมรายละเอียดเพิ่มเติมของชุดข้อสอบ
             const myAttemptsForExam = userAttempts.filter(a => a.exam_id === exam.id);
             const completedCount = myAttemptsForExam.filter(a => isAttemptSubmitted(a)).length;
             const maxAttempts = exam.max_attempts || exam.attempts_allowed || 0;
@@ -2539,7 +2636,6 @@
                 ? new Date(exam.due_date).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) + (allowLate ? ' (ส่งช้าได้)' : '')
                 : 'ไม่จำกัดวันส่ง';
 
-            // ตรวจสอบการตั้งค่าเพิ่มเติมของชุดข้อสอบ
             const extraExamDetails = [
                 {
                     icon: 'fa-repeat text-sky-500',
@@ -2588,8 +2684,8 @@
                 });
             }
 
-            if (exam.show_answer !== undefined || exam.allow_review !== undefined || exam.show_solution !== undefined) {
-                const canSeeSolution = Boolean(exam.show_answer ?? exam.allow_review ?? exam.show_solution);
+            if (exam.show_answer_instantly !== undefined || exam.show_answer !== undefined || exam.allow_review !== undefined || exam.show_solution !== undefined) {
+                const canSeeSolution = Boolean(exam.show_answer_instantly ?? exam.show_answer ?? exam.allow_review ?? exam.show_solution);
                 extraExamDetails.push({
                     icon: 'fa-lightbulb text-amber-500',
                     label: 'การแสดงผลและเฉลย:',
@@ -2605,9 +2701,6 @@
                     value: `เปิดใช้งานโหมดป้องกันการสลับหน้าจอ${tabLimitText}`
                 });
             }
-
-            // หากมีหมายเหตุหรือคำแนะนำพิเศษจากครูผู้สร้างข้อสอบ (เช่น exam.instructions หรือ exam.note)
-            const customInstructionNote = exam.instructions || exam.exam_instructions || exam.note || '';
 
             const extraDetailsHtml = `
                 <div class="p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-[11px] space-y-2">
@@ -2625,10 +2718,10 @@
                             </div>
                         `).join('')}
                     </div>
-                    ${customInstructionNote ? `
-                        <div class="pt-1.5 border-t border-indigo-500/20 text-slate-700 dark:text-slate-200 prose dark:prose-invert text-[11px]">
-                            <span class="font-bold text-indigo-600 dark:text-indigo-400 block mb-0.5"><i class="fas fa-comment-medical mr-1"></i>หมายเหตุเพิ่มเติมจากผู้สอน:</span>
-                            ${renderMarkdown(customInstructionNote)}
+                    ${rawExamDesc ? `
+                        <div class="pt-2 border-t border-indigo-500/20 text-slate-700 dark:text-slate-200 prose dark:prose-invert text-xs">
+                            <span class="font-bold text-indigo-600 dark:text-indigo-400 block mb-1"><i class="fas fa-clipboard-check mr-1"></i>กติกาและรายละเอียดเฉพาะของชุดข้อสอบ:</span>
+                            ${renderMarkdown(rawExamDesc)}
                         </div>
                     ` : ''}
                 </div>
@@ -2638,8 +2731,8 @@
                 title: `<div class="text-base font-extrabold text-sky-700 dark:text-sky-400 flex items-center justify-center gap-2"><i class="fas fa-clipboard-list"></i> คำชี้แจงก่อนเข้าสอบ</div>`,
                 html: `
                     <div class="space-y-3 text-left text-xs sm:text-sm bg-slate-50 dark:bg-darkinput p-4 rounded-2xl border border-sky-500/20 max-h-[68vh] overflow-y-auto">
-                        <div class="font-bold text-slate-900 dark:text-white text-sm sm:text-base border-b border-slate-200 dark:border-slate-800 pb-2">
-                            📝 ${exam.title} ${isFreeUnassignedExam(exam) ? '<span class="ml-1 px-2 py-0.5 bg-teal-500/15 text-teal-600 dark:text-teal-300 rounded text-[10px]">🆓 แจกฟรี</span>' : ''}
+                        <div class="font-bold text-slate-900 dark:text-white text-sm sm:text-base border-b border-slate-200 dark:border-slate-800 pb-2 rich-inline">
+                            📝 ${renderedExamTitle} ${isFreeUnassignedExam(exam) ? '<span class="ml-1 px-2 py-0.5 bg-teal-500/15 text-teal-600 dark:text-teal-300 rounded text-[10px]">🆓 แจกฟรี</span>' : ''}
                             ${tagBadgesHtml}
                         </div>
                         <div class="text-slate-600 dark:text-slate-300 font-light text-xs prose dark:prose-invert">
@@ -2666,6 +2759,7 @@
                         ${extraDetailsHtml}
                     </div>
                 `,
+                didOpen: (popup) => typesetMath(popup),
                 showCancelButton: true,
                 confirmButtonText: '🚀 เข้าสู่หน้าจอทำข้อสอบ',
                 cancelButtonText: 'ยกเลิก',
@@ -2712,7 +2806,7 @@
                         <div class="hitech-card p-3.5 sm:p-4 rounded-2xl flex flex-col justify-between space-y-3 border-l-4 border-l-emerald-500">
                             <div class="space-y-1">
                                 <span class="px-2 py-0.5 bg-emerald-500/15 text-emerald-600 rounded-md text-[10px] font-extrabold">ส่งข้อสอบแล้ว</span>
-                                <h4 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug break-words">${exam.title || 'ชุดข้อสอบ'}</h4>
+                                <h4 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug break-words rich-inline">${renderMarkdown(exam.title || 'ชุดข้อสอบ', { inline: true })}</h4>
                                 <p class="text-[10px] text-slate-400">${dateStr}</p>
                             </div>
                             <div class="flex justify-between items-center pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -2742,7 +2836,7 @@
                                     <span class="px-2 py-0.5 bg-emerald-500 text-white rounded-md text-[9px] sm:text-[10px] font-extrabold">สำเร็จ</span>
                                     <span class="text-[10px] sm:text-xs text-slate-400">${dateStr}</span>
                                 </div>
-                                <h4 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug break-words">${exam.title || 'ชุดข้อสอบ'}</h4>
+                                <h4 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug break-words rich-inline">${renderMarkdown(exam.title || 'ชุดข้อสอบ', { inline: true })}</h4>
                             </div>
                             <div class="flex items-center gap-3.5 w-full sm:w-auto justify-between sm:justify-end shrink-0">
                                 <div class="text-right">
@@ -2757,6 +2851,7 @@
                     `;
                 }).join('');
             }
+            typesetMath(container);
         }
 
         window.addEventListener('DOMContentLoaded', () => {
