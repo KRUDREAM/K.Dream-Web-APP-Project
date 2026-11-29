@@ -183,7 +183,7 @@
                             type="text"
                             id="examSearchInput"
                             oninput="handleSearchInput(this.value)"
-                            placeholder="ค้นหาชื่อชุดข้อสอบ, รหัสข้อสอบ (Code), คอร์ส หรือ Tag..."
+                            placeholder="ค้นหาชื่อชุดข้อสอบ, รหัสข้อสอบ (Code), รายละเอียด, คอร์ส หรือ Tag..."
                             class="w-full pl-9 pr-9 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs outline-none focus:border-sky-500 transition-colors"
                         >
                         <button
@@ -245,6 +245,7 @@
         const LOCAL_TAGS_KEY = 'lms_exam_tags_fallback_v1';
         const LOCAL_ASSIGN_KEY = 'lms_exam_tag_assignments_fallback_v1';
         const LOCAL_EXAM_FILES_KEY = 'lms_exam_files_fallback_v1';
+        const LOCAL_EXAM_DESC_KEY = 'lms_exam_descriptions_fallback_v1';
         const TAG_BAR_COLLAPSED_KEY = 'lms_tag_bar_collapsed_v1';
         const EXAM_STORAGE_BUCKET = 'exam-files';
         const QUICK_TAG_LIMIT = 10;
@@ -324,6 +325,41 @@
             return window.MathJax.typesetPromise(targets).catch((err) => {
                 console.warn('MathJax typeset note:', err);
             });
+        }
+
+        function readLocalExamDescriptions() {
+            try {
+                return JSON.parse(localStorage.getItem(LOCAL_EXAM_DESC_KEY) || '{}');
+            } catch {
+                return {};
+            }
+        }
+
+        function writeLocalExamDescription(examId, descText) {
+            if (!examId) return;
+            const all = readLocalExamDescriptions();
+            const clean = String(descText || '').trim();
+            if (clean) {
+                all[String(examId)] = clean;
+            } else {
+                delete all[String(examId)];
+            }
+            try {
+                localStorage.setItem(LOCAL_EXAM_DESC_KEY, JSON.stringify(all));
+            } catch (err) {
+                console.warn('LocalStorage note for description:', err);
+            }
+        }
+
+        function getExamDescription(examObj) {
+            if (!examObj) return '';
+            const dbDesc = examObj.description ?? examObj.instructions ?? examObj.exam_rules ?? examObj.rules ?? '';
+            if (String(dbDesc || '').trim()) return String(dbDesc).trim();
+            if (examObj.id) {
+                const localDesc = readLocalExamDescriptions()[String(examObj.id)];
+                if (localDesc) return String(localDesc).trim();
+            }
+            return '';
         }
 
         function readLocalExamFilesMeta() {
@@ -734,13 +770,14 @@
                 if (searchKeyword) {
                     const title = (e.title || '').toLowerCase();
                     const code = (e.exam_code || '').toLowerCase();
+                    const desc = getExamDescription(e).toLowerCase();
                     const catName = (e.exam_categories?.name || '').toLowerCase();
                     const tagNames = eTags.map(t => (t.name || '').toLowerCase()).join(' ');
                     let cId = e.course_id;
                     if (Array.isArray(cId)) cId = cId[0];
                     const courseTitle = (cId && coursesMap[cId]?.title ? coursesMap[cId].title : '').toLowerCase();
 
-                    const haystack = `${title} ${code} ${catName} ${tagNames} ${courseTitle}`;
+                    const haystack = `${title} ${code} ${desc} ${catName} ${tagNames} ${courseTitle}`;
                     if (!haystack.includes(searchKeyword)) return false;
                 }
 
@@ -1051,6 +1088,7 @@
             const submittedCount = (allAttemptsMap[String(e.id)] || []).length;
             const courseTagHtml = getCourseOrFreeTagHtml(e);
             const examTagsHtml = getExamTagsHtml(e.id);
+            const examDesc = getExamDescription(e);
             const fileCfg = getExamFileConfig(e);
             const safeTitle = encodeURIComponent(e.title || 'ชุดข้อสอบ');
 
@@ -1074,6 +1112,16 @@
                 fileIndicators.push(`<span class="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-300 text-[10px] font-semibold"><i class="fas fa-bolt mr-0.5"></i>เฉลยทันที</span>`);
             }
 
+            const descBoxHtml = examDesc ? `
+                <div class="p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
+                    <div class="flex items-center justify-between gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        <span><i class="fas fa-circle-info mr-1"></i>รายละเอียด / กฎชุดข้อสอบ</span>
+                        <button type="button" onclick="openExamDescriptionModal('${e.id}')" class="text-sky-600 dark:text-sky-400 hover:underline">อ่านทั้งหมด</button>
+                    </div>
+                    <div class="line-clamp-2 rich-content text-[11px]">${renderRichText(examDesc)}</div>
+                </div>
+            ` : '';
+
             return `
                 <div class="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800/80 flex flex-col justify-between space-y-3.5 hover:border-sky-500/40">
                     <div class="space-y-2">
@@ -1084,6 +1132,7 @@
                         <h3 class="font-bold text-sm text-slate-900 dark:text-white leading-snug line-clamp-1 rich-inline">${renderRichText(e.title, { inline: true })}</h3>
                         <div class="flex flex-wrap items-center gap-1.5">${courseTagHtml}</div>
                         ${examTagsHtml}
+                        ${descBoxHtml}
                         ${scheduleInfo ? `<div class="space-y-0.5">${scheduleInfo}</div>` : ''}
                         <div class="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                             ${deliveryBadge}
@@ -1132,6 +1181,7 @@
             const submittedCount = (allAttemptsMap[String(e.id)] || []).length;
             const courseTagHtml = getCourseOrFreeTagHtml(e);
             const examTagsHtml = getExamTagsHtml(e.id);
+            const examDesc = getExamDescription(e);
             const fileCfg = getExamFileConfig(e);
             const safeTitle = encodeURIComponent(e.title || 'ชุดข้อสอบ');
 
@@ -1144,8 +1194,10 @@
                                 <h4 class="font-bold text-sm text-slate-900 dark:text-white truncate rich-inline">${renderRichText(e.title, { inline: true })}</h4>
                                 ${statusBadge}
                                 ${courseTagHtml}
+                                ${examDesc ? `<button type="button" onclick="openExamDescriptionModal('${e.id}')" class="px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 text-[10px] font-bold"><i class="fas fa-circle-info mr-1"></i>กฎ/รายละเอียด</button>` : ''}
                             </div>
                             ${examTagsHtml}
+                            ${examDesc ? `<div class="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 rich-inline">${renderRichText(examDesc, { inline: true })}</div>` : ''}
                             <div class="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400">
                                 ${deliveryBadge}
                                 <span><i class="far fa-clock text-sky-500 mr-1"></i>${e.time_limit || 60} นาที</span>
@@ -1170,6 +1222,26 @@
             `;
         }
 
+        window.openExamDescriptionModal = function(examId) {
+            const examObj = allExamsRawData.find(item => String(item.id) === String(examId));
+            if (!examObj) return;
+            const desc = getExamDescription(examObj);
+            Swal.fire({
+                title: `📋 รายละเอียด & กฎกติกา`,
+                width: '600px',
+                html: `
+                    <div class="space-y-3 text-left text-xs">
+                        <div class="font-extrabold text-sm text-sky-600 dark:text-sky-400 rich-inline">${renderRichText(examObj.title, { inline: true })}</div>
+                        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rich-content text-slate-700 dark:text-slate-200 leading-relaxed max-h-80 overflow-y-auto">
+                            ${desc ? renderRichText(desc) : '<span class="text-slate-400">ไม่มีรายละเอียดเพิ่มเติม</span>'}
+                        </div>
+                    </div>
+                `,
+                didOpen: (popup) => typesetMath(popup),
+                confirmButtonText: 'ปิดหน้าต่าง'
+            });
+        };
+
         async function duplicateExam(sourceExamId) {
             const confirmResult = await Swal.fire({
                 title: 'ยืนยันการคัดลอกชุดข้อสอบ?',
@@ -1190,9 +1262,12 @@
 
                 const isFree = isFreeUnassignedExam(sourceExam);
                 const fileCfg = getExamFileConfig(sourceExam);
+                const sourceDesc = getExamDescription(sourceExam);
+
                 const newExamPayload = {
                     title: `${sourceExam.title} (สำเนา)`,
                     exam_code: `EXAM-${Math.floor(Math.random() * 9000 + 1000)}`,
+                    description: sourceDesc || null,
                     delivery_type: sourceExam.delivery_type,
                     exam_type: sourceExam.exam_type,
                     choice_format: sourceExam.choice_format,
@@ -1218,7 +1293,7 @@
                 let { data: insertedExam, error: insertExamErr } = await mySupabase.from('exams').insert([newExamPayload]).select().single();
                 if (insertExamErr) {
                     const {
-                        is_free_public, free_access, allow_file_download,
+                        description, is_free_public, free_access, allow_file_download,
                         exam_file_url, exam_file_name, answer_key_file_url, answer_key_file_name,
                         ...fallbackPayload
                     } = newExamPayload;
@@ -1230,6 +1305,7 @@
 
                 const newExamId = insertedExam.id;
                 writeLocalExamFilesMeta(newExamId, fileCfg);
+                writeLocalExamDescription(newExamId, sourceDesc);
 
                 const { data: sourceQuestions, error: qFetchErr } = await mySupabase.from('questions').select('*').eq('exam_id', sourceExamId);
                 
@@ -1659,6 +1735,29 @@
                 .replace(/"/g, '&quot;');
         }
 
+        window.toggleExamDescriptionPreview = function() {
+            const textarea = document.getElementById('swalExamDescription');
+            const previewBox = document.getElementById('swalExamDescriptionPreview');
+            const btn = document.getElementById('swalToggleDescPreviewBtn');
+            if (!textarea || !previewBox || !btn) return;
+
+            const isShowingPreview = !previewBox.classList.contains('hidden');
+            if (isShowingPreview) {
+                previewBox.classList.add('hidden');
+                textarea.classList.remove('hidden');
+                btn.innerHTML = '<i class="fas fa-eye mr-1"></i>ดูตัวอย่าง';
+            } else {
+                const rawVal = textarea.value || '';
+                previewBox.innerHTML = rawVal.trim()
+                    ? renderRichText(rawVal)
+                    : '<span class="text-slate-400">ยังไม่มีข้อความสำหรับแสดงตัวอย่าง</span>';
+                textarea.classList.add('hidden');
+                previewBox.classList.remove('hidden');
+                btn.innerHTML = '<i class="fas fa-pen mr-1"></i>แก้ไขข้อความ';
+                typesetMath(previewBox);
+            }
+        };
+
         window.syncExamFileUploadBox = function() {
             const deliveryType = document.querySelector('input[name="swalDeliveryType"]:checked')?.value || 'pdf';
             const allowDownloadCheck = document.getElementById('swalAllowFileDownload');
@@ -1718,6 +1817,7 @@
 
             const currentDelivery = examData?.delivery_type || examData?.exam_type || 'pdf';
             const currentChoiceFormat = examData?.choice_format || 'num';
+            const currentDescription = getExamDescription(examData);
             const fileCfg = getExamFileConfig(examData);
 
             modalSelectedTagIds = new Set(examData ? (examTagIdsMap[String(examData.id)] || []).map(String) : []);
@@ -1839,6 +1939,24 @@
                             </div>
                         </div>
 
+                        <div class="p-3 rounded-xl bg-amber-500/5 border border-amber-500/25 space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <label for="swalExamDescription" class="font-bold text-amber-700 dark:text-amber-300">
+                                    <i class="fas fa-clipboard-list mr-1"></i> รายละเอียด / กฎกติกา / คำชี้แจงเพิ่มเติม (ไม่บังคับ)
+                                </label>
+                                <button type="button" id="swalToggleDescPreviewBtn" onclick="toggleExamDescriptionPreview()" class="px-2 py-0.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 text-[10px] font-bold transition-colors">
+                                    <i class="fas fa-eye mr-1"></i>ดูตัวอย่าง
+                                </button>
+                            </div>
+                            <textarea
+                                id="swalExamDescription"
+                                rows="3"
+                                placeholder="เช่น กติกาการสอบ, เกณฑ์การให้คะแนน, ข้อห้ามระหว่างสอบ หรือคำชี้แจงเพิ่มเติม (รองรับ Markdown และ $LaTeX$)"
+                                class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:border-amber-500 text-xs leading-relaxed"
+                            >${escapePreviewHtml(currentDescription)}</textarea>
+                            <div id="swalExamDescriptionPreview" class="hidden p-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-500/30 rich-content text-xs min-h-[72px] max-h-40 overflow-y-auto"></div>
+                        </div>
+
                         <div class="grid grid-cols-3 gap-2">
                             <div>
                                 <label class="block font-bold mb-1">หมวดหมู่ (1 หมวด)</label>
@@ -1942,6 +2060,7 @@
                 preConfirm: () => {
                     const title = document.getElementById('swalTitle').value.trim();
                     const exam_code = document.getElementById('swalExamCode').value.trim().toUpperCase() || `EXAM-${Math.floor(Math.random()*9000+1000)}`;
+                    const description = document.getElementById('swalExamDescription')?.value.trim() || '';
                     const delivery_type = document.querySelector('input[name="swalDeliveryType"]:checked')?.value || 'pdf';
                     const allow_file_download = delivery_type === 'pdf'
                         ? Boolean(document.getElementById('swalPdfAllowDownloadCheck')?.checked)
@@ -1970,6 +2089,7 @@
                         payload: {
                             title,
                             exam_code,
+                            description: description || null,
                             delivery_type,
                             exam_type: delivery_type,
                             allow_file_download,
@@ -1990,6 +2110,7 @@
                             start_time: (status === 'countdown' && document.getElementById('swalStartTime').value) ? new Date(document.getElementById('swalStartTime').value).toISOString() : null,
                             due_date: (hasDueDate && document.getElementById('swalDueDate').value) ? new Date(document.getElementById('swalDueDate').value).toISOString() : null
                         },
+                        descriptionText: description,
                         exam_file,
                         answer_key_file,
                         selectedTagIds: Array.from(modalSelectedTagIds)
@@ -2001,7 +2122,7 @@
                 storageUploadWarning = '';
                 Swal.fire({ title: 'กำลังอัปโหลดไฟล์และบันทึกข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-                const { payload, exam_file, answer_key_file, selectedTagIds } = formValues;
+                const { payload, descriptionText, exam_file, answer_key_file, selectedTagIds } = formValues;
 
                 if (exam_file) {
                     const uploadedExamFile = await uploadExamAssetFile(exam_file, 'question-sheets', payload.exam_code);
@@ -2024,6 +2145,7 @@
                 let wasNotPublishedBefore = !isEdit || examData.status !== 'public';
 
                 const coreExamPayload = { ...payload };
+                delete coreExamPayload.description;
                 delete coreExamPayload.is_free_public;
                 delete coreExamPayload.free_access;
                 delete coreExamPayload.allow_file_download;
@@ -2034,7 +2156,11 @@
 
                 if (isEdit) {
                     const { error } = await mySupabase.from('exams').update(payload).eq('id', examData.id);
-                    resError = error ? (await mySupabase.from('exams').update(coreExamPayload).eq('id', examData.id)).error : null;
+                    if (error) {
+                        const coreWithDesc = { ...coreExamPayload, description: payload.description };
+                        const retryWithDesc = await mySupabase.from('exams').update(coreWithDesc).eq('id', examData.id);
+                        resError = retryWithDesc.error ? (await mySupabase.from('exams').update(coreExamPayload).eq('id', examData.id)).error : null;
+                    }
                     
                     if (!resError && typeof logSystemAction === 'function') {
                         await logSystemAction('ADMIN_UPDATE_EXAM', `แอดมินแก้ไขชุดข้อสอบ: ${payload.title}`, { exam_id: examData.id });
@@ -2042,9 +2168,16 @@
                 } else {
                     const { data: insData, error } = await mySupabase.from('exams').insert([payload]).select().single();
                     if (error) {
-                        const fallbackRes = await mySupabase.from('exams').insert([coreExamPayload]).select().single();
-                        resError = fallbackRes.error;
-                        savedExamId = fallbackRes.data?.id;
+                        const coreWithDesc = { ...coreExamPayload, description: payload.description };
+                        const retryWithDesc = await mySupabase.from('exams').insert([coreWithDesc]).select().single();
+                        if (retryWithDesc.error) {
+                            const fallbackRes = await mySupabase.from('exams').insert([coreExamPayload]).select().single();
+                            resError = fallbackRes.error;
+                            savedExamId = fallbackRes.data?.id;
+                        } else {
+                            resError = null;
+                            savedExamId = retryWithDesc.data?.id;
+                        }
                     } else {
                         savedExamId = insData?.id;
                     }
@@ -2055,6 +2188,7 @@
                 }
 
                 if (!resError && savedExamId) {
+                    writeLocalExamDescription(savedExamId, descriptionText);
                     writeLocalExamFilesMeta(savedExamId, {
                         allow_file_download: payload.allow_file_download,
                         exam_file_url: payload.exam_file_url,
