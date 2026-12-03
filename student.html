@@ -657,6 +657,7 @@
         let activeEnrolledCoursesList = [];    
         let activeEnrolledCourseIds = [];     
         let categoriesMap = {};
+        let categoriesList = []; // เก็บหมวดหมู่ที่จัดเรียงลำดับตามฝั่ง Admin แล้ว
         let tagsCatalogList = [];
         let examTagIdsMap = {};
         let selectedStudentTagIds = new Set();
@@ -683,6 +684,38 @@
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#039;');
+        }
+
+        // ================= HELPER: จัดเรียงลำดับหมวดหมู่และข้อสอบให้ตรงกับฝั่ง Admin =================
+        function getAdminOrderValue(item) {
+            if (!item) return null;
+            const candidates = [item.order_index, item.sort_order, item.display_order, item.position, item.order];
+            for (const val of candidates) {
+                if (val !== undefined && val !== null && val !== '' && !Number.isNaN(Number(val))) {
+                    return Number(val);
+                }
+            }
+            return null;
+        }
+
+        function sortByAdminOrder(items = [], fallbackMode = 'created_desc') {
+            return [...items].sort((a, b) => {
+                const orderA = getAdminOrderValue(a);
+                const orderB = getAdminOrderValue(b);
+
+                if (orderA !== null && orderB !== null && orderA !== orderB) {
+                    return orderA - orderB;
+                }
+                if (orderA !== null && orderB === null) return -1;
+                if (orderA === null && orderB !== null) return 1;
+
+                if (fallbackMode === 'name_asc') {
+                    return String(a.name || a.title || '').localeCompare(String(b.name || b.title || ''), 'th');
+                }
+                const timeA = new Date(a.created_at || 0).getTime();
+                const timeB = new Date(b.created_at || 0).getTime();
+                return fallbackMode === 'created_asc' ? (timeA - timeB) : (timeB - timeA);
+            });
         }
 
         // ================= MARKDOWN + LATEX RENDERER =================
@@ -2173,6 +2206,18 @@
             document.getElementById('activeCourseCountdownTitle').textContent = `⏳ คอร์ส "${courseObj.title || courseObj.name}" จะหมดอายุใน:`;
         }
 
+        async function loadSortedCategories() {
+            const { data: cats } = await mySupabase.from('exam_categories').select('*');
+            categoriesMap = {};
+            categoriesList = [];
+            if (cats && Array.isArray(cats)) {
+                categoriesList = sortByAdminOrder(cats, 'name_asc');
+                categoriesList.forEach(c => {
+                    categoriesMap[String(c.id)] = c.name;
+                });
+            }
+        }
+
         async function initStudentPortal() {
             const isAuthValid = await authenticateStudent();
             if (!isAuthValid) return;
@@ -2217,13 +2262,14 @@
                 });
             }
 
-            const { data: cats } = await mySupabase.from('exam_categories').select('*').order('name');
-            if (cats) cats.forEach(c => categoriesMap[c.id] = c.name);
+            // ดึงหมวดหมู่และจัดเรียงตามลำดับฝั่ง Admin
+            await loadSortedCategories();
 
             await loadStudentExamTags();
 
-            const { data: exams } = await mySupabase.from('exams').select('*').order('created_at', { ascending: false });
-            allExams = exams || [];
+            // ดึงชุดข้อสอบและจัดเรียงตามลำดับฝั่ง Admin (order_index / sort_order / position)
+            const { data: exams } = await mySupabase.from('exams').select('*');
+            allExams = sortByAdminOrder(exams || [], 'created_desc');
             countdownExpiredExams.clear();
 
             const { data: questionsData } = await mySupabase.from('exam_questions').select('exam_id');
@@ -2263,9 +2309,10 @@
             mySupabase
                 .channel('student-live-exams')
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'exams' }, async () => {
-                    const { data: exams } = await mySupabase.from('exams').select('*').order('created_at', { ascending: false });
+                    await loadSortedCategories();
+                    const { data: exams } = await mySupabase.from('exams').select('*');
                     if (exams) {
-                        allExams = exams;
+                        allExams = sortByAdminOrder(exams, 'created_desc');
                         countdownExpiredExams.clear();
                     }
                     await loadStudentExamTags();
@@ -2284,6 +2331,10 @@
                         icon: 'success',
                         title: '📚 รายการข้อสอบมีการอัปเดตจากผู้ดูแลระบบ'
                     });
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_categories' }, async () => {
+                    await loadSortedCategories();
+                    renderExamCatalog();
                 })
                 .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${currentStudentId}` }, (payload) => {
                     if (payload.new) {
@@ -2452,18 +2503,40 @@
                 return;
             }
 
+            // จัดกลุ่มชุดข้อสอบ (ซึ่งเรียงลำดับตามฝั่ง Admin แล้ว) ตาม category_id
             let normalGrouped = {};
             availableExams.forEach(exam => {
-                const catId = exam.category_id || 'uncategorized';
+                const catId = exam.category_id ? String(exam.category_id) : 'uncategorized';
                 if (!normalGrouped[catId]) normalGrouped[catId] = [];
                 normalGrouped[catId].push(exam);
             });
 
+            // วนลูปหมวดหมู่ตามลำดับที่ตั้งไว้ในฝั่ง Admin (categoriesList)
             let htmlContent = '';
-            for (const [catId, examsList] of Object.entries(normalGrouped)) {
-                const catName = categoriesMap[catId] || 'ข้อสอบทั่วไป';
-                htmlContent += renderCategorySection(catId, catName, examsList);
+            const renderedCatIds = new Set();
+
+            categoriesList.forEach(catObj => {
+                const cId = String(catObj.id);
+                if (normalGrouped[cId] && normalGrouped[cId].length > 0) {
+                    const sortedExamsInCat = sortByAdminOrder(normalGrouped[cId], 'created_desc');
+                    htmlContent += renderCategorySection(cId, catObj.name, sortedExamsInCat);
+                    renderedCatIds.add(cId);
+                }
+            });
+
+            // หมวดหมู่ที่ตกค้าง (ถ้ามี) และหมวดหมู่ "ข้อสอบทั่วไป (uncategorized)" แสดงท้ายสุด
+            Object.keys(normalGrouped).forEach(cId => {
+                if (!renderedCatIds.has(cId) && cId !== 'uncategorized') {
+                    const sortedExamsInCat = sortByAdminOrder(normalGrouped[cId], 'created_desc');
+                    htmlContent += renderCategorySection(cId, categoriesMap[cId] || 'หมวดหมู่ข้อสอบ', sortedExamsInCat);
+                }
+            });
+
+            if (normalGrouped['uncategorized'] && normalGrouped['uncategorized'].length > 0) {
+                const sortedUncatExams = sortByAdminOrder(normalGrouped['uncategorized'], 'created_desc');
+                htmlContent += renderCategorySection('uncategorized', 'ข้อสอบทั่วไป', sortedUncatExams);
             }
+
             container.innerHTML = htmlContent;
             typesetMath(container);
         }
