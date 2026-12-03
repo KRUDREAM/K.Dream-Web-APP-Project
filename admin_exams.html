@@ -80,6 +80,17 @@
         div:where(.swal2-container) { font-family: 'Prompt', sans-serif; }
         .dark .swal2-popup { background-color: #090d16 !important; color: #f8fafc !important; border: 1px solid #1e293b !important; }
 
+        /* Drag & Drop Visual Feedback */
+        .drag-over-zone {
+            outline: 2px dashed #0284c7 !important;
+            outline-offset: 2px;
+            background-color: rgba(2, 132, 199, 0.06) !important;
+        }
+        .dragging-item {
+            opacity: 0.45;
+            transform: scale(0.985);
+        }
+
         /* Rich Content (Markdown + Math + Images) */
         .rich-content p { margin: 0 0 0.45rem 0; }
         .rich-content p:last-child { margin-bottom: 0; }
@@ -144,7 +155,7 @@
                     <h2 class="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
                         <i class="fas fa-layer-group text-sky-500"></i> คลังชุดข้อสอบประจำคอร์ส & ชุดแจกฟรี
                     </h2>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">เลือกสลับมุมมองแบบการ์ด/ลิสต์ ค้นหาตามชื่อ/รหัส/Tag และเลือก/เพิ่ม Tag ได้ตอนกดแก้ไขชุดข้อสอบ</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">ลากวาง (Drag) หรือกดปุ่มลูกศรเพื่อจัดลำดับหมวดหมู่ (บน–ล่าง) และลำดับชุดข้อสอบ (หน้า–หลัง) ได้ทันที</p>
                 </div>
                 
                 <div class="flex flex-wrap items-center gap-2 shrink-0 w-full md:w-auto justify-between md:justify-end">
@@ -246,6 +257,8 @@
         const LOCAL_ASSIGN_KEY = 'lms_exam_tag_assignments_fallback_v1';
         const LOCAL_EXAM_FILES_KEY = 'lms_exam_files_fallback_v1';
         const LOCAL_EXAM_DESC_KEY = 'lms_exam_descriptions_fallback_v1';
+        const LOCAL_CAT_ORDER_KEY = 'lms_exam_category_order_v1';
+        const LOCAL_EXAM_ORDER_KEY = 'lms_exam_items_order_v1';
         const TAG_BAR_COLLAPSED_KEY = 'lms_tag_bar_collapsed_v1';
         const EXAM_STORAGE_BUCKET = 'exam-files';
         const QUICK_TAG_LIMIT = 10;
@@ -275,6 +288,96 @@
         let allAttemptsMap = {};
         let currentViewMode = localStorage.getItem('exam_view_mode') || 'grid';
         let isAllCollapsed = false;
+
+        // Drag & Drop State
+        let draggedCategoryId = null;
+        let draggedExamState = null; // { examId, categoryKey }
+
+        function readLocalOrderMap(storageKey) {
+            try {
+                return JSON.parse(localStorage.getItem(storageKey) || '{}');
+            } catch {
+                return {};
+            }
+        }
+
+        function writeLocalOrderMap(storageKey, mapObj) {
+            try {
+                localStorage.setItem(storageKey, JSON.stringify(mapObj));
+            } catch (err) {
+                console.warn('Order save note:', err);
+            }
+        }
+
+        function getCategoryOrderValue(catObj) {
+            if (!catObj) return Number.MAX_SAFE_INTEGER;
+            if (typeof catObj.sort_order === 'number') return catObj.sort_order;
+            const localMap = readLocalOrderMap(LOCAL_CAT_ORDER_KEY);
+            if (typeof localMap[String(catObj.id)] === 'number') return localMap[String(catObj.id)];
+            return Number.MAX_SAFE_INTEGER - 1;
+        }
+
+        function getExamOrderValue(examObj) {
+            if (!examObj) return Number.MAX_SAFE_INTEGER;
+            if (typeof examObj.sort_order === 'number') return examObj.sort_order;
+            const localMap = readLocalOrderMap(LOCAL_EXAM_ORDER_KEY);
+            if (typeof localMap[String(examObj.id)] === 'number') return localMap[String(examObj.id)];
+            return Number.MAX_SAFE_INTEGER - 1;
+        }
+
+        function sortCategoriesInMemory(list) {
+            return [...list].sort((a, b) => {
+                const oa = getCategoryOrderValue(a);
+                const ob = getCategoryOrderValue(b);
+                if (oa !== ob) return oa - ob;
+                return (a.name || '').localeCompare(b.name || '', 'th');
+            });
+        }
+
+        function sortExamsInMemory(list) {
+            return [...list].sort((a, b) => {
+                const oa = getExamOrderValue(a);
+                const ob = getExamOrderValue(b);
+                if (oa !== ob) return oa - ob;
+                const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+                const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+                return tb - ta;
+            });
+        }
+
+        async function persistCategoryOrder(orderedCatIds) {
+            const localMap = readLocalOrderMap(LOCAL_CAT_ORDER_KEY);
+            orderedCatIds.forEach((id, idx) => {
+                localMap[String(id)] = idx;
+                const found = categoriesList.find(c => String(c.id) === String(id));
+                if (found) found.sort_order = idx;
+            });
+            writeLocalOrderMap(LOCAL_CAT_ORDER_KEY, localMap);
+            categoriesList = sortCategoriesInMemory(categoriesList);
+
+            for (let idx = 0; idx < orderedCatIds.length; idx++) {
+                const catId = orderedCatIds[idx];
+                const { error } = await mySupabase.from('exam_categories').update({ sort_order: idx }).eq('id', catId);
+                if (error) break;
+            }
+        }
+
+        async function persistExamOrderWithinCategory(orderedExamIds) {
+            const localMap = readLocalOrderMap(LOCAL_EXAM_ORDER_KEY);
+            orderedExamIds.forEach((id, idx) => {
+                localMap[String(id)] = idx;
+                const found = allExamsRawData.find(e => String(e.id) === String(id));
+                if (found) found.sort_order = idx;
+            });
+            writeLocalOrderMap(LOCAL_EXAM_ORDER_KEY, localMap);
+            allExamsRawData = sortExamsInMemory(allExamsRawData);
+
+            for (let idx = 0; idx < orderedExamIds.length; idx++) {
+                const examId = orderedExamIds[idx];
+                const { error } = await mySupabase.from('exams').update({ sort_order: idx }).eq('id', examId);
+                if (error) break;
+            }
+        }
 
         function protectMathBeforeMarkdown(rawText) {
             const text = String(rawText || '');
@@ -784,7 +887,7 @@
                 return true;
             });
 
-            currentExamsData = filtered;
+            currentExamsData = sortExamsInMemory(filtered);
 
             if (countEl) {
                 countEl.textContent = hasActiveFilter
@@ -891,7 +994,7 @@
 
         async function loadCategories() {
             const { data } = await mySupabase.from('exam_categories').select('*').order('name');
-            categoriesList = data || [];
+            categoriesList = sortCategoriesInMemory(data || []);
         }
 
         async function loadCourses() {
@@ -927,7 +1030,7 @@
         async function loadExams() {
             const { data: exams, error } = await mySupabase.from('exams').select('*, exam_categories(id, name)').order('created_at', { ascending: false });
             
-            let allExams = exams || [];
+            let allExams = sortExamsInMemory(exams || []);
             const now = new Date();
 
             for (let e of allExams) {
@@ -1014,6 +1117,213 @@
             `;
         }
 
+        // --- Category & Exam Reorder Helpers ---
+        function getOrderedCategoryGroups() {
+            const groupedByKey = {};
+            currentExamsData.forEach(e => {
+                const catKey = e.category_id ? String(e.category_id) : '__uncategorized__';
+                const catName = e.exam_categories?.name || 'ข้อสอบทั่วไป';
+                if (!groupedByKey[catKey]) {
+                    groupedByKey[catKey] = {
+                        catKey,
+                        catId: e.category_id ? String(e.category_id) : null,
+                        catName,
+                        exams: []
+                    };
+                }
+                groupedByKey[catKey].exams.push(e);
+            });
+
+            Object.values(groupedByKey).forEach(g => {
+                g.exams = sortExamsInMemory(g.exams);
+            });
+
+            const orderedGroups = [];
+            const seenKeys = new Set();
+
+            categoriesList.forEach(cat => {
+                const key = String(cat.id);
+                if (groupedByKey[key]) {
+                    orderedGroups.push(groupedByKey[key]);
+                    seenKeys.add(key);
+                }
+            });
+
+            Object.keys(groupedByKey).forEach(key => {
+                if (!seenKeys.has(key) && key !== '__uncategorized__') {
+                    orderedGroups.push(groupedByKey[key]);
+                    seenKeys.add(key);
+                }
+            });
+
+            if (groupedByKey['__uncategorized__']) {
+                orderedGroups.push(groupedByKey['__uncategorized__']);
+            }
+
+            return orderedGroups;
+        }
+
+        window.moveCategoryOrderByDelta = async function(catId, delta) {
+            if (!catId) return;
+            const orderedGroups = getOrderedCategoryGroups().filter(g => g.catId);
+            const visibleCatIds = orderedGroups.map(g => String(g.catId));
+            const currIdx = visibleCatIds.indexOf(String(catId));
+            const targetIdx = currIdx + delta;
+            if (currIdx < 0 || targetIdx < 0 || targetIdx >= visibleCatIds.length) return;
+
+            const newVisibleOrder = [...visibleCatIds];
+            const [moved] = newVisibleOrder.splice(currIdx, 1);
+            newVisibleOrder.splice(targetIdx, 0, moved);
+
+            const remainingCatIds = categoriesList
+                .map(c => String(c.id))
+                .filter(id => !newVisibleOrder.includes(id));
+
+            await persistCategoryOrder([...newVisibleOrder, ...remainingCatIds]);
+            renderExamsContainer();
+        };
+
+        window.moveExamOrderByDelta = async function(examId, catKey, delta) {
+            const groups = getOrderedCategoryGroups();
+            const group = groups.find(g => g.catKey === catKey);
+            if (!group) return;
+
+            const visibleIds = group.exams.map(e => String(e.id));
+            const currIdx = visibleIds.indexOf(String(examId));
+            const targetIdx = currIdx + delta;
+            if (currIdx < 0 || targetIdx < 0 || targetIdx >= visibleIds.length) return;
+
+            const newVisibleOrder = [...visibleIds];
+            const [moved] = newVisibleOrder.splice(currIdx, 1);
+            newVisibleOrder.splice(targetIdx, 0, moved);
+
+            const allCatExamIds = allExamsRawData
+                .filter(e => (e.category_id ? String(e.category_id) : '__uncategorized__') === catKey)
+                .map(e => String(e.id));
+            const hiddenIds = allCatExamIds.filter(id => !newVisibleOrder.includes(id));
+
+            await persistExamOrderWithinCategory([...newVisibleOrder, ...hiddenIds]);
+            applySearchAndTagFilter();
+        };
+
+        // Category Drag & Drop Handlers
+        window.handleCategoryDragStart = function(ev, catId) {
+            if (!catId) {
+                ev.preventDefault();
+                return;
+            }
+            draggedCategoryId = String(catId);
+            draggedExamState = null;
+            ev.dataTransfer.effectAllowed = 'move';
+            ev.dataTransfer.setData('text/plain', `cat:${catId}`);
+            const card = ev.currentTarget.closest('.category-group-card');
+            if (card) card.classList.add('dragging-item');
+        };
+
+        window.handleCategoryDragEnd = function(ev) {
+            draggedCategoryId = null;
+            document.querySelectorAll('.category-group-card').forEach(el => {
+                el.classList.remove('dragging-item', 'drag-over-zone');
+            });
+        };
+
+        window.handleCategoryDragOver = function(ev, targetCatId) {
+            if (!draggedCategoryId || !targetCatId || draggedCategoryId === String(targetCatId)) return;
+            ev.preventDefault();
+            ev.dataTransfer.dropEffect = 'move';
+            ev.currentTarget.classList.add('drag-over-zone');
+        };
+
+        window.handleCategoryDragLeave = function(ev) {
+            ev.currentTarget.classList.remove('drag-over-zone');
+        };
+
+        window.handleCategoryDrop = async function(ev, targetCatId) {
+            ev.preventDefault();
+            ev.currentTarget.classList.remove('drag-over-zone');
+            if (!draggedCategoryId || !targetCatId || draggedCategoryId === String(targetCatId)) return;
+
+            const orderedGroups = getOrderedCategoryGroups().filter(g => g.catId);
+            const visibleCatIds = orderedGroups.map(g => String(g.catId));
+            const fromIdx = visibleCatIds.indexOf(draggedCategoryId);
+            const toIdx = visibleCatIds.indexOf(String(targetCatId));
+            if (fromIdx < 0 || toIdx < 0) return;
+
+            const newVisibleOrder = [...visibleCatIds];
+            const [moved] = newVisibleOrder.splice(fromIdx, 1);
+            newVisibleOrder.splice(toIdx, 0, moved);
+
+            const remainingCatIds = categoriesList
+                .map(c => String(c.id))
+                .filter(id => !newVisibleOrder.includes(id));
+
+            draggedCategoryId = null;
+            await persistCategoryOrder([...newVisibleOrder, ...remainingCatIds]);
+            renderExamsContainer();
+        };
+
+        // Exam Item Drag & Drop Handlers
+        window.handleExamDragStart = function(ev, examId, catKey) {
+            ev.stopPropagation();
+            draggedExamState = { examId: String(examId), categoryKey: String(catKey) };
+            draggedCategoryId = null;
+            ev.dataTransfer.effectAllowed = 'move';
+            ev.dataTransfer.setData('text/plain', `exam:${examId}`);
+            ev.currentTarget.classList.add('dragging-item');
+        };
+
+        window.handleExamDragEnd = function(ev) {
+            draggedExamState = null;
+            document.querySelectorAll('.exam-reorder-item').forEach(el => {
+                el.classList.remove('dragging-item', 'drag-over-zone');
+            });
+        };
+
+        window.handleExamDragOver = function(ev, targetExamId, targetCatKey) {
+            if (!draggedExamState) return;
+            if (draggedExamState.categoryKey !== String(targetCatKey)) return;
+            if (draggedExamState.examId === String(targetExamId)) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            ev.dataTransfer.dropEffect = 'move';
+            ev.currentTarget.classList.add('drag-over-zone');
+        };
+
+        window.handleExamDragLeave = function(ev) {
+            ev.currentTarget.classList.remove('drag-over-zone');
+        };
+
+        window.handleExamDrop = async function(ev, targetExamId, targetCatKey) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            ev.currentTarget.classList.remove('drag-over-zone');
+            if (!draggedExamState) return;
+            if (draggedExamState.categoryKey !== String(targetCatKey)) return;
+            if (draggedExamState.examId === String(targetExamId)) return;
+
+            const groups = getOrderedCategoryGroups();
+            const group = groups.find(g => g.catKey === String(targetCatKey));
+            if (!group) return;
+
+            const visibleIds = group.exams.map(e => String(e.id));
+            const fromIdx = visibleIds.indexOf(draggedExamState.examId);
+            const toIdx = visibleIds.indexOf(String(targetExamId));
+            if (fromIdx < 0 || toIdx < 0) return;
+
+            const newVisibleOrder = [...visibleIds];
+            const [moved] = newVisibleOrder.splice(fromIdx, 1);
+            newVisibleOrder.splice(toIdx, 0, moved);
+
+            const allCatExamIds = allExamsRawData
+                .filter(e => (e.category_id ? String(e.category_id) : '__uncategorized__') === String(targetCatKey))
+                .map(e => String(e.id));
+            const hiddenIds = allCatExamIds.filter(id => !newVisibleOrder.includes(id));
+
+            draggedExamState = null;
+            await persistExamOrderWithinCategory([...newVisibleOrder, ...hiddenIds]);
+            applySearchAndTagFilter();
+        };
+
         async function renderExamsContainer() {
             const container = document.getElementById('classroomExamsContainer');
             if (currentExamsData.length === 0) {
@@ -1030,38 +1340,82 @@
             const { data: essayQuestions } = await mySupabase.from('questions').select('exam_id').eq('question_type', 'essay');
             const examsWithEssay = new Set((essayQuestions || []).map(q => q.exam_id));
 
-            const grouped = {};
-            currentExamsData.forEach(e => {
-                const catName = e.exam_categories?.name || 'ข้อสอบทั่วไป';
-                if (!grouped[catName]) grouped[catName] = [];
-                grouped[catName].push(e);
-            });
+            const orderedGroups = getOrderedCategoryGroups();
+            const reorderableGroups = orderedGroups.filter(g => g.catId);
 
-            container.innerHTML = Object.keys(grouped).map((catName, idx) => {
-                const catExams = grouped[catName];
-                const catId = `cat-sec-${idx}`;
+            container.innerHTML = orderedGroups.map((grp, idx) => {
+                const catExams = grp.exams;
+                const domCatId = `cat-sec-${idx}`;
+                const reorderIdx = grp.catId ? reorderableGroups.findIndex(g => String(g.catId) === String(grp.catId)) : -1;
+                const canMoveUp = reorderIdx > 0;
+                const canMoveDown = reorderIdx >= 0 && reorderIdx < reorderableGroups.length - 1;
 
                 let contentHtml = '';
                 if (currentViewMode === 'grid') {
-                    const cardsHtml = catExams.map(e => renderExamCard(e, examsWithEssay.has(e.id))).join('');
+                    const cardsHtml = catExams.map((e, eIdx) => renderExamCard(e, examsWithEssay.has(e.id), grp.catKey, eIdx, catExams.length)).join('');
                     contentHtml = `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-3">${cardsHtml}</div>`;
                 } else {
-                    const listRowsHtml = catExams.map(e => renderExamListRow(e, examsWithEssay.has(e.id))).join('');
+                    const listRowsHtml = catExams.map((e, eIdx) => renderExamListRow(e, examsWithEssay.has(e.id), grp.catKey, eIdx, catExams.length)).join('');
                     contentHtml = `<div class="space-y-2.5 pt-3">${listRowsHtml}</div>`;
                 }
 
+                const categoryOrderControls = grp.catId ? `
+                    <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+                        <button
+                            type="button"
+                            onclick="moveCategoryOrderByDelta('${grp.catId}', -1)"
+                            ${canMoveUp ? '' : 'disabled'}
+                            title="เลื่อนหมวดหมู่ขึ้นด้านบน"
+                            class="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-sky-500 hover:text-white hover:border-sky-500 disabled:opacity-35 disabled:pointer-events-none transition-all text-[11px]"
+                        >
+                            <i class="fas fa-arrow-up"></i>
+                        </button>
+                        <button
+                            type="button"
+                            onclick="moveCategoryOrderByDelta('${grp.catId}', 1)"
+                            ${canMoveDown ? '' : 'disabled'}
+                            title="เลื่อนหมวดหมู่ลงด้านล่าง"
+                            class="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-sky-500 hover:text-white hover:border-sky-500 disabled:opacity-35 disabled:pointer-events-none transition-all text-[11px]"
+                        >
+                            <i class="fas fa-arrow-down"></i>
+                        </button>
+                    </div>
+                ` : `<span class="text-[10px] text-slate-400 italic">หมวดทั่วไป (อยู่ล่างสุด)</span>`;
+
+                const dragHandleHtml = grp.catId ? `
+                    <span
+                        draggable="true"
+                        ondragstart="handleCategoryDragStart(event, '${grp.catId}')"
+                        ondragend="handleCategoryDragEnd(event)"
+                        onclick="event.stopPropagation()"
+                        title="ลากเพื่อสลับลำดับหมวดหมู่ขึ้น–ลง"
+                        class="cursor-grab active:cursor-grabbing px-1.5 py-1 rounded-lg text-slate-400 hover:text-sky-500 hover:bg-sky-500/10 transition-colors"
+                    >
+                        <i class="fas fa-grip-vertical text-xs"></i>
+                    </span>
+                ` : '';
+
                 return `
-                    <div class="hitech-card p-4 sm:p-5 rounded-2xl space-y-2">
-                        <div onclick="toggleCategorySection('${catId}')" class="flex justify-between items-center cursor-pointer select-none border-b border-sky-500/20 pb-2.5">
-                            <div class="flex items-center gap-2">
-                                <i class="fas fa-chevron-down text-sky-500 transition-transform duration-200" id="icon-${catId}"></i>
-                                <span class="w-3 h-5 bg-gradient-to-b from-sky-400 to-blue-600 rounded-full"></span>
-                                <h3 class="font-extrabold text-base text-slate-900 dark:text-white">${escapePreviewHtml(catName)}</h3>
-                                <span class="px-2.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-600 dark:text-sky-300 text-xs font-bold">${catExams.length} ชุด</span>
+                    <div
+                        class="category-group-card hitech-card p-4 sm:p-5 rounded-2xl space-y-2 transition-all"
+                        ondragover="handleCategoryDragOver(event, '${grp.catId || ''}')"
+                        ondragleave="handleCategoryDragLeave(event)"
+                        ondrop="handleCategoryDrop(event, '${grp.catId || ''}')"
+                    >
+                        <div onclick="toggleCategorySection('${domCatId}')" class="flex flex-wrap justify-between items-center gap-2 cursor-pointer select-none border-b border-sky-500/20 pb-2.5">
+                            <div class="flex items-center gap-2 min-w-0">
+                                ${dragHandleHtml}
+                                <i class="fas fa-chevron-down text-sky-500 transition-transform duration-200" id="icon-${domCatId}"></i>
+                                <span class="w-3 h-5 bg-gradient-to-b from-sky-400 to-blue-600 rounded-full shrink-0"></span>
+                                <h3 class="font-extrabold text-base text-slate-900 dark:text-white truncate">${escapePreviewHtml(grp.catName)}</h3>
+                                <span class="px-2.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950 text-sky-600 dark:text-sky-300 text-xs font-bold shrink-0">${catExams.length} ชุด</span>
                             </div>
-                            <span class="text-[11px] text-slate-400 font-semibold">คลิกเพื่อ ยุบ/ขยาย</span>
+                            <div class="flex items-center gap-2.5">
+                                ${categoryOrderControls}
+                                <span class="hidden sm:inline text-[11px] text-slate-400 font-semibold">คลิกเพื่อ ยุบ/ขยาย</span>
+                            </div>
                         </div>
-                        <div id="${catId}" class="cat-content-box">${contentHtml}</div>
+                        <div id="${domCatId}" class="cat-content-box">${contentHtml}</div>
                     </div>
                 `;
             }).join('');
@@ -1080,7 +1434,7 @@
             return `<span class="inline-flex items-center gap-1 px-2 py-0.5 bg-teal-500/15 text-teal-600 dark:text-teal-300 border border-teal-500/30 text-[10px] font-bold rounded-md"><i class="fas fa-gift"></i> โจทย์แจกฟรี (ไม่สังกัดคอร์ส)</span>`;
         }
 
-        function renderExamCard(e, hasEssay) {
+        function renderExamCard(e, hasEssay, catKey = '__uncategorized__', examIndex = 0, totalInCat = 1) {
             const statusBadge = getStatusBadge(e);
             const deliveryBadge = getDeliveryBadge(e.delivery_type || e.exam_type);
             const avgScore = getExamAverageScore(e.id);
@@ -1091,6 +1445,9 @@
             const examDesc = getExamDescription(e);
             const fileCfg = getExamFileConfig(e);
             const safeTitle = encodeURIComponent(e.title || 'ชุดข้อสอบ');
+
+            const canMovePrev = examIndex > 0;
+            const canMoveNext = examIndex < totalInCat - 1;
 
             let scheduleInfo = '';
             if (e.status === 'countdown' && e.start_time) {
@@ -1123,8 +1480,43 @@
             ` : '';
 
             return `
-                <div class="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800/80 flex flex-col justify-between space-y-3.5 hover:border-sky-500/40">
+                <div
+                    draggable="true"
+                    ondragstart="handleExamDragStart(event, '${e.id}', '${catKey}')"
+                    ondragend="handleExamDragEnd(event)"
+                    ondragover="handleExamDragOver(event, '${e.id}', '${catKey}')"
+                    ondragleave="handleExamDragLeave(event)"
+                    ondrop="handleExamDrop(event, '${e.id}', '${catKey}')"
+                    class="exam-reorder-item p-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800/80 flex flex-col justify-between space-y-3.5 hover:border-sky-500/40 transition-all"
+                >
                     <div class="space-y-2">
+                        <div class="flex justify-between items-center gap-1 pb-1 border-b border-slate-100 dark:border-slate-800/80">
+                            <div class="flex items-center gap-1.5 text-[10px] text-slate-400 font-semibold cursor-grab active:cursor-grabbing" title="ลากการ์ดเพื่อสลับลำดับหน้า–หลัง">
+                                <i class="fas fa-grip-horizontal text-slate-400"></i>
+                                <span>ลำดับที่ ${examIndex + 1}</span>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    onclick="moveExamOrderByDelta('${e.id}', '${catKey}', -1)"
+                                    ${canMovePrev ? '' : 'disabled'}
+                                    title="เลื่อนไปข้างหน้า"
+                                    class="w-6 h-6 flex items-center justify-center rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-sky-500 text-slate-500 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all text-[10px]"
+                                >
+                                    <i class="fas fa-arrow-left"></i>
+                                </button>
+                                <button
+                                    type="button"
+                                    onclick="moveExamOrderByDelta('${e.id}', '${catKey}', 1)"
+                                    ${canMoveNext ? '' : 'disabled'}
+                                    title="เลื่อนไปข้างหลัง"
+                                    class="w-6 h-6 flex items-center justify-center rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-sky-500 text-slate-500 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-all text-[10px]"
+                                >
+                                    <i class="fas fa-arrow-right"></i>
+                                </button>
+                            </div>
+                        </div>
+
                         <div class="flex justify-between items-center gap-1">
                             <span class="font-mono text-[11px] font-bold glow-badge-sky px-2 py-0.5 rounded-md">${e.exam_code || 'CODE'}</span>
                             ${statusBadge}
@@ -1173,7 +1565,7 @@
             `;
         }
 
-        function renderExamListRow(e, hasEssay) {
+        function renderExamListRow(e, hasEssay, catKey = '__uncategorized__', examIndex = 0, totalInCat = 1) {
             const statusBadge = getStatusBadge(e);
             const deliveryBadge = getDeliveryBadge(e.delivery_type || e.exam_type);
             const avgScore = getExamAverageScore(e.id);
@@ -1185,9 +1577,46 @@
             const fileCfg = getExamFileConfig(e);
             const safeTitle = encodeURIComponent(e.title || 'ชุดข้อสอบ');
 
+            const canMovePrev = examIndex > 0;
+            const canMoveNext = examIndex < totalInCat - 1;
+
             return `
-                <div class="p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 hover:border-sky-500/50 transition-colors">
-                    <div class="flex items-start sm:items-center gap-3 min-w-0">
+                <div
+                    draggable="true"
+                    ondragstart="handleExamDragStart(event, '${e.id}', '${catKey}')"
+                    ondragend="handleExamDragEnd(event)"
+                    ondragover="handleExamDragOver(event, '${e.id}', '${catKey}')"
+                    ondragleave="handleExamDragLeave(event)"
+                    ondrop="handleExamDrop(event, '${e.id}', '${catKey}')"
+                    class="exam-reorder-item p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 hover:border-sky-500/50 transition-all"
+                >
+                    <div class="flex items-start sm:items-center gap-2.5 min-w-0">
+                        <div class="flex items-center gap-1 shrink-0">
+                            <span title="ลากเพื่อสลับลำดับขึ้น–ลง" class="cursor-grab active:cursor-grabbing px-1 py-1 text-slate-400 hover:text-sky-500">
+                                <i class="fas fa-grip-vertical text-xs"></i>
+                            </span>
+                            <div class="flex flex-col gap-0.5">
+                                <button
+                                    type="button"
+                                    onclick="moveExamOrderByDelta('${e.id}', '${catKey}', -1)"
+                                    ${canMovePrev ? '' : 'disabled'}
+                                    title="เลื่อนขึ้น (ก่อนหน้า)"
+                                    class="w-5 h-4 flex items-center justify-center rounded bg-slate-100 dark:bg-slate-800 hover:bg-sky-500 text-slate-500 hover:text-white disabled:opacity-30 disabled:pointer-events-none text-[9px]"
+                                >
+                                    <i class="fas fa-chevron-up"></i>
+                                </button>
+                                <button
+                                    type="button"
+                                    onclick="moveExamOrderByDelta('${e.id}', '${catKey}', 1)"
+                                    ${canMoveNext ? '' : 'disabled'}
+                                    title="เลื่อนลง (ถัดไป)"
+                                    class="w-5 h-4 flex items-center justify-center rounded bg-slate-100 dark:bg-slate-800 hover:bg-sky-500 text-slate-500 hover:text-white disabled:opacity-30 disabled:pointer-events-none text-[9px]"
+                                >
+                                    <i class="fas fa-chevron-down"></i>
+                                </button>
+                            </div>
+                        </div>
+
                         <span class="font-mono text-xs font-bold glow-badge-sky px-2.5 py-1 rounded-lg shrink-0">${e.exam_code || 'CODE'}</span>
                         <div class="space-y-1 min-w-0">
                             <div class="flex items-center gap-2 flex-wrap">
@@ -2505,7 +2934,23 @@
             openTagManagerModal();
         }
 
+        window.moveCategoryInModal = async function(catId, delta) {
+            const catIds = categoriesList.map(c => String(c.id));
+            const currIdx = catIds.indexOf(String(catId));
+            const targetIdx = currIdx + delta;
+            if (currIdx < 0 || targetIdx < 0 || targetIdx >= catIds.length) return;
+
+            const updated = [...catIds];
+            const [moved] = updated.splice(currIdx, 1);
+            updated.splice(targetIdx, 0, moved);
+
+            await persistCategoryOrder(updated);
+            renderExamsContainer();
+            openCategoryManagerModal();
+        };
+
         async function openCategoryManagerModal() {
+            categoriesList = sortCategoriesInMemory(categoriesList);
             const countByCat = {};
             allExamsRawData.forEach(e => {
                 if (e.category_id) {
@@ -2514,14 +2959,22 @@
                 }
             });
 
-            const catHtml = categoriesList.map(c => {
+            const catHtml = categoriesList.map((c, idx) => {
                 const cnt = countByCat[String(c.id)] || 0;
                 const safeName = encodeURIComponent(c.name || '');
+                const canUp = idx > 0;
+                const canDown = idx < categoriesList.length - 1;
                 return `
                     <div class="flex justify-between items-center gap-2 p-2.5 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs border border-slate-200/70 dark:border-slate-700/70">
-                        <div class="min-w-0">
-                            <span class="font-bold text-slate-900 dark:text-white block truncate">${escapePreviewHtml(c.name)}</span>
-                            <span class="text-[10px] text-slate-500 dark:text-slate-400">${cnt} ชุดข้อสอบในหมวดนี้</span>
+                        <div class="flex items-center gap-2 min-w-0">
+                            <div class="flex flex-col gap-0.5 shrink-0">
+                                <button type="button" onclick="moveCategoryInModal('${c.id}', -1)" ${canUp ? '' : 'disabled'} title="เลื่อนขึ้น" class="w-5 h-4 flex items-center justify-center rounded bg-white dark:bg-slate-700 hover:bg-indigo-600 text-slate-600 dark:text-slate-200 hover:text-white disabled:opacity-30 text-[9px]"><i class="fas fa-chevron-up"></i></button>
+                                <button type="button" onclick="moveCategoryInModal('${c.id}', 1)" ${canDown ? '' : 'disabled'} title="เลื่อนลง" class="w-5 h-4 flex items-center justify-center rounded bg-white dark:bg-slate-700 hover:bg-indigo-600 text-slate-600 dark:text-slate-200 hover:text-white disabled:opacity-30 text-[9px]"><i class="fas fa-chevron-down"></i></button>
+                            </div>
+                            <div class="min-w-0">
+                                <span class="font-bold text-slate-900 dark:text-white block truncate">${idx + 1}. ${escapePreviewHtml(c.name)}</span>
+                                <span class="text-[10px] text-slate-500 dark:text-slate-400">${cnt} ชุดข้อสอบในหมวดนี้</span>
+                            </div>
                         </div>
                         <div class="flex items-center gap-1 shrink-0">
                             <button onclick="openCategoryExamsEditor('${c.id}', decodeURIComponent('${safeName}'))" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold text-[11px] transition-all" title="ติ๊กเลือกชุดข้อสอบในหมวดนี้">
@@ -2539,12 +2992,12 @@
             }).join('');
 
             const { value: newCatName } = await Swal.fire({
-                title: 'จัดการหมวดหมู่ชุดข้อสอบ',
-                width: '560px',
+                title: 'จัดการหมวดหมู่ & จัดลำดับบน–ล่าง',
+                width: '580px',
                 html: `
                     <div class="space-y-3 text-left text-xs">
                         <div class="text-[11px] text-slate-500 dark:text-slate-400">
-                            กด <strong>ชุดสอบ</strong> เพื่อติ๊กเพิ่ม/ถอดชุดข้อสอบในหมวดนั้น (1 ชุดอยู่ได้ 1 หมวดหมู่ และดึงได้เฉพาะชุดที่ยังไม่มีหมวดหมู่)
+                            กดลูกศรขึ้น/ลงเพื่อจัดลำดับหมวดหมู่ และกด <strong>ชุดสอบ</strong> เพื่อติ๊กเพิ่ม/ถอดชุดข้อสอบในหมวดนั้น (1 ชุดอยู่ได้ 1 หมวดหมู่)
                         </div>
                         <div class="space-y-1.5 max-h-56 overflow-y-auto pr-1">${catHtml || '<div class="text-center text-slate-400 py-4">ยังไม่มีหมวดหมู่</div>'}</div>
                         <div class="pt-2 border-t dark:border-slate-800">
@@ -2560,12 +3013,18 @@
             });
 
             if (newCatName) {
-                const { error } = await mySupabase.from('exam_categories').insert([{ name: newCatName }]);
+                const nextOrder = categoriesList.length;
+                let { error } = await mySupabase.from('exam_categories').insert([{ name: newCatName, sort_order: nextOrder }]);
+                if (error) {
+                    const retry = await mySupabase.from('exam_categories').insert([{ name: newCatName }]);
+                    error = retry.error;
+                }
                 if (error) {
                     Swal.fire('เพิ่มหมวดหมู่ไม่สำเร็จ', error.message, 'error');
                     return;
                 }
                 await loadCategories();
+                renderExamsContainer();
                 openCategoryManagerModal();
             }
         }
@@ -2598,8 +3057,8 @@
         }
 
         async function openCategoryExamsEditor(catId, catName) {
-            const inThisCat = allExamsRawData.filter(e => String(e.category_id || '') === String(catId));
-            const unassignedExams = allExamsRawData.filter(e => !e.category_id);
+            const inThisCat = sortExamsInMemory(allExamsRawData.filter(e => String(e.category_id || '') === String(catId)));
+            const unassignedExams = sortExamsInMemory(allExamsRawData.filter(e => !e.category_id));
 
             const inCatRows = inThisCat.length > 0
                 ? inThisCat.map(e => `
