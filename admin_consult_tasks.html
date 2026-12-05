@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="th" class="light">
+<head>
+    <script src="lms_core.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KRUDREAM LAND | จัดการ Consult Tasks & Comment รายเดือน</title>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { fontFamily: { sans: ['Prompt', 'sans-serif'] }, colors: { darkbg: '#020617', darkbox: '#090d16', darkinput: '#0f172a' } } }
+        }
+    </script>
+    <style>
+        body { font-family: 'Prompt', sans-serif; }
+        div:where(.swal2-container) { font-family: 'Prompt', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-100 dark:bg-darkbg min-h-screen text-slate-900 dark:text-slate-100 pb-20">
+
+    <nav class="bg-white/90 dark:bg-darkbox/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <a href="admin.html" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-darkinput flex items-center justify-center hover:bg-sky-600 hover:text-white transition-all">
+                    <i class="fas fa-arrow-left text-xs"></i>
+                </a>
+                <div>
+                    <h1 class="font-extrabold text-sm sm:text-lg">ระบบจัดการ Consult Tasks & Comment รายเดือน</h1>
+                    <p class="text-[11px] text-sky-600 dark:text-sky-400 font-semibold">สร้างรอบ Consult รวมคอร์ส/รายคน เช็กสถานะ และบันทึก Comment ให้นักเรียนเห็น</p>
+                </div>
+            </div>
+            <button onclick="openCreateTaskModal()" class="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-extrabold shadow-lg shadow-emerald-500/20 flex items-center gap-1.5">
+                <i class="fas fa-plus"></i> สร้างรอบ Consult ใหม่
+            </button>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left: Consult Tasks List (4 cols) -->
+        <div class="lg:col-span-4 space-y-3">
+            <div class="bg-white dark:bg-darkbox p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-extrabold text-sm"><i class="fas fa-tasks text-emerald-500 mr-1.5"></i> รายการรอบ Consult</h2>
+                    <span id="taskCountBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">0 รอบ</span>
+                </div>
+                <select id="adminTaskCategoryFilter" onchange="renderTaskSidebar()" class="w-full px-3 py-2 bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold outline-none">
+                    <option value="all">ทุกหมวดหมู่</option>
+                </select>
+                <div id="adminTasksList" class="space-y-2 max-h-[70vh] overflow-y-auto pr-1">
+                    <div class="text-center py-8 text-xs text-slate-400">กำลังโหลด...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Student Check-in & Monthly Comments for Selected Task (8 cols) -->
+        <div class="lg:col-span-8">
+            <div id="taskWorkspaceEmpty" class="bg-white dark:bg-darkbox p-12 rounded-3xl border border-slate-200 dark:border-slate-800 text-center space-y-2">
+                <i class="fas fa-clipboard-check text-4xl text-emerald-500/40"></i>
+                <h3 class="font-extrabold text-base">เลือกรอบ Consult ทางซ้ายมือ</h3>
+                <p class="text-xs text-slate-400">เพื่อเช็กสถานะ "Consult แล้ว / ไม่มา Consult" และกรอก Comment รายเดือนให้นักเรียน</p>
+            </div>
+
+            <div id="taskWorkspacePanel" class="hidden bg-white dark:bg-darkbox p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4 shadow-sm">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span id="activeTaskCatBadge" class="px-2.5 py-0.5 rounded-lg bg-sky-500/15 text-sky-600 text-[10px] font-extrabold">-</span>
+                            <span id="activeTaskMonthBadge" class="px-2.5 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-600 text-[10px] font-bold">-</span>
+                        </div>
+                        <h3 id="activeTaskTitle" class="font-extrabold text-base sm:text-lg mt-1">-</h3>
+                    </div>
+                    <div class="flex items-center gap-2 w-full sm:w-auto">
+                        <input type="text" id="searchStudentRecordInput" oninput="renderTaskStudentRows()" placeholder="ค้นหาชื่อนักเรียน..." class="w-full sm:w-52 px-3 py-2 bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800 rounded-xl text-xs outline-none">
+                        <button onclick="deleteSelectedTask()" class="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500 text-rose-600 hover:text-white text-xs font-bold transition-all" title="ลบรอบ Consult นี้">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="taskStudentRecordsList" class="space-y-3 max-h-[68vh] overflow-y-auto pr-1"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Create Consult Task Modal -->
+    <div id="createTaskModal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-darkbox w-full max-w-xl rounded-3xl p-6 border border-slate-200 dark:border-slate-800 space-y-4 shadow-2xl">
+            <div class="flex justify-between items-center pb-2 border-b border-slate-200 dark:border-slate-800">
+                <h3 class="font-extrabold text-base"><i class="fas fa-calendar-plus text-emerald-500 mr-1.5"></i> สร้างรอบ Consult ใหม่</h3>
+                <button onclick="closeCreateTaskModal()" class="text-slate-400 hover:text-rose-500"><i class="fas fa-times"></i></button>
+            </div>
+            <form onsubmit="submitCreateConsultTask(event)" class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold mb-1">ชื่อรอบ / หัวข้อ Consult <span class="text-rose-500">*</span></label>
+                    <input type="text" id="newTaskTitle" required placeholder="เช่น Consult วางแผนอ่านหนังสือ เดือนธันวาคม" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800 rounded-xl font-bold outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold mb-1">หมวดหมู่ (ใช้จัดกลุ่มรวมคอร์ส) <span class="text-rose-500">*</span></label>
+                        <input type="text" id="newTaskCategory" required placeholder="เช่น คอร์สสอบเข้า ม.4 / ทั่วไป" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800 rounded-xl font-bold outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold mb-1">ประจำเดือน <span class="text-rose-500">*</span></label>
+                        <input type="month" id="newTaskMonth" required class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800 rounded-xl font-bold outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold mb-1">รูปแบบกลุ่มเป้าหมาย</label>
+                    <select id="newTaskTargetMode" onchange="toggleTargetModeInputs()" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800 rounded-xl font-bold outline-none">
+                        <option value="courses">เลือกคอร์สที่ใช้ Consult ร่วมกัน (หรือปล่อยว่าง = ทุกคน)</option>
+                        <option value="individual">สร้างเฉพาะนักเรียนรายบุคคล (1 คน)</option>
+                    </select>
+                </div>
+                <div id="targetCoursesWrapper" class="space-y-1.5">
+                    <label class="block font-bold text-slate-500">เลือกคอร์สที่ใช้รอบนี้ร่วมกัน (เลือกได้หลายคอร์ส):</label>
+                    <div id="courseCheckboxesContainer" class="max-h-32 overflow-y-auto p-2.5 rounded-xl bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800 space-y-1.5"></div>
+                </div>
+                <div id="targetIndividualWrapper" class="hidden">
+                    <label class="block font-bold mb-1">เลือกนักเรียนรายบุคคล <span class="text-rose-500">*</span></label>
+                    <select id="newTaskSingleStudent" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800 rounded-xl font-bold outline-none"></select>
+                </div>
+                <div>
+                    <label class="block font-bold mb-1">รายละเอียดเพิ่มเติม</label>
+                    <textarea id="newTaskDesc" rows="2" placeholder="รายละเอียดหรือสิ่งที่ต้องเตรียมก่อนเข้า Consult..." class="w-full px-3.5 py-2 bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800 rounded-xl outline-none"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeCreateTaskModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">ยกเลิก</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 text-white font-extrabold shadow-md">บันทึกสร้างรอบ Consult</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
+        const mySupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let allCourses = [];
+        let allStudents = [];
+        let allEnrollments = [];
+        let consultTasks = [];
+        let selectedTask = null;
+        let currentTaskRecordsMap = {};
+
+        function escapeHtml(str = '') {
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        async function initAdminConsultTasks() {
+            const [{ data: courses }, { data: profiles }, { data: en1 }] = await Promise.all([
+                mySupabase.from('courses').select('*'),
+                mySupabase.from('profiles').select('*').order('full_name'),
+                mySupabase.from('course_enrollments').select('*')
+            ]);
+            allCourses = courses || [];
+            allStudents = (profiles || []).filter(p => p.role !== 'admin');
+            allEnrollments = en1 || [];
+
+            document.getElementById('courseCheckboxesContainer').innerHTML = allCourses.map(c => `
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" name="taskCourseIds" value="${c.id}" class="rounded text-emerald-600">
+                    <span>${escapeHtml(c.title || c.name || 'คอร์สเรียน')}</span>
+                </label>
+            `).join('');
+
+            document.getElementById('newTaskSingleStudent').innerHTML = allStudents.map(s => `
+                <option value="${s.id}">${escapeHtml(s.full_name || s.username || 'นักเรียน')} (${escapeHtml(s.nickname || '-')})</option>
+            `).join('');
+
+            const now = new Date();
+            document.getElementById('newTaskMonth').value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+            await loadTasks();
+        }
+
+        async function loadTasks() {
+            const { data } = await mySupabase.from('consult_tasks').select('*').order('month_year', { ascending: false }).order('created_at', { ascending: false });
+            consultTasks = data || [];
+
+            const cats = ['all', ...new Set(consultTasks.map(t => t.category || 'ทั่วไป'))];
+            document.getElementById('adminTaskCategoryFilter').innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${c === 'all' ? 'ทุกหมวดหมู่' : escapeHtml(c)}</option>`).join('');
+            renderTaskSidebar();
+        }
+
+        function renderTaskSidebar() {
+            const catFilter = document.getElementById('adminTaskCategoryFilter').value;
+            const filtered = consultTasks.filter(t => catFilter === 'all' || (t.category || 'ทั่วไป') === catFilter);
+            document.getElementById('taskCountBadge').textContent = `${filtered.length} รอบ`;
+
+            document.getElementById('adminTasksList').innerHTML = filtered.map(t => {
+                const isSelected = selectedTask && String(selectedTask.id) === String(t.id);
+                return `
+                    <div onclick="selectConsultTask('${t.id}')" class="p-3.5 rounded-2xl border cursor-pointer transition-all ${isSelected ? 'border-emerald-500 bg-emerald-500/10' : 'border-slate-200 dark:border-slate-800 hover:border-emerald-400'}">
+                        <div class="flex justify-between items-center text-[10px] font-bold text-slate-400">
+                            <span class="text-sky-600 dark:text-sky-400">#${escapeHtml(t.category || 'ทั่วไป')}</span>
+                            <span>${escapeHtml(t.month_year)}</span>
+                        </div>
+                        <h4 class="font-extrabold text-xs sm:text-sm mt-1">${escapeHtml(t.title)}</h4>
+                        <span class="text-[10px] text-slate-500">${t.student_id ? '👤 เฉพาะรายคน' : '👥 กลุ่ม / รวมคอร์ส'}</span>
+                    </div>
+                `;
+            }).join('') || `<div class="text-center py-6 text-xs text-slate-400">ยังไม่มีรอบ Consult</div>`;
+        }
+
+        async function selectConsultTask(taskId) {
+            selectedTask = consultTasks.find(t => String(t.id) === String(taskId));
+            if (!selectedTask) return;
+            renderTaskSidebar();
+
+            document.getElementById('taskWorkspaceEmpty').classList.add('hidden');
+            document.getElementById('taskWorkspacePanel').classList.remove('hidden');
+            document.getElementById('activeTaskCatBadge').textContent = selectedTask.category || 'ทั่วไป';
+            document.getElementById('activeTaskMonthBadge').textContent = `เดือน ${selectedTask.month_year}`;
+            document.getElementById('activeTaskTitle').textContent = selectedTask.title;
+
+            const { data: recs } = await mySupabase.from('consult_task_records').select('*').eq('task_id', selectedTask.id);
+            currentTaskRecordsMap = {};
+            (recs || []).forEach(r => { currentTaskRecordsMap[String(r.student_id)] = r; });
+
+            renderTaskStudentRows();
+        }
+
+        function getTargetStudentsForSelectedTask() {
+            if (!selectedTask) return [];
+            if (selectedTask.student_id) {
+                return allStudents.filter(s => String(s.id) === String(selectedTask.student_id));
+            }
+            const cIds = Array.isArray(selectedTask.course_ids) ? selectedTask.course_ids.map(String) : [];
+            if (cIds.length === 0) return allStudents;
+
+            const enrolledStudentSet = new Set(
+                allEnrollments
+                    .filter(e => cIds.includes(String(e.course_id || e.courseid || '')))
+                    .map(e => String(e.student_id || e.user_id || ''))
+            );
+            return allStudents.filter(s => enrolledStudentSet.has(String(s.id)));
+        }
+
+        function renderTaskStudentRows() {
+            const kw = document.getElementById('searchStudentRecordInput').value.toLowerCase();
+            const students = getTargetStudentsForSelectedTask().filter(s =>
+                (s.full_name || '').toLowerCase().includes(kw) || (s.nickname || '').toLowerCase().includes(kw)
+            );
+
+            document.getElementById('taskStudentRecordsList').innerHTML = students.map(s => {
+                const rec = currentTaskRecordsMap[String(s.id)] || { status: 'pending', comment: '' };
+                return `
+                    <div class="p-4 rounded-2xl bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h4 class="font-extrabold text-xs sm:text-sm">${escapeHtml(s.full_name || s.username || 'นักเรียน')} <span class="text-sky-600">(${escapeHtml(s.nickname || '-')})</span></h4>
+                                <span class="text-[11px] text-slate-400">${escapeHtml(s.grade_level || '')} • ${escapeHtml(s.school || '')}</span>
+                            </div>
+                            <div class="flex items-center gap-1.5 text-[11px] font-extrabold">
+                                <button type="button" onclick="setStudentConsultStatus('${s.id}', 'completed')" class="px-3 py-1.5 rounded-xl transition-all ${rec.status === 'completed' ? 'bg-emerald-600 text-white shadow' : 'bg-white dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700'}">
+                                    ✅ Consult แล้ว
+                                </button>
+                                <button type="button" onclick="setStudentConsultStatus('${s.id}', 'missed')" class="px-3 py-1.5 rounded-xl transition-all ${rec.status === 'missed' ? 'bg-rose-600 text-white shadow' : 'bg-white dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700'}">
+                                    ❌ ไม่มา Consult
+                                </button>
+                                <button type="button" onclick="setStudentConsultStatus('${s.id}', 'pending')" class="px-2.5 py-1.5 rounded-xl transition-all ${rec.status === 'pending' ? 'bg-amber-500 text-white shadow' : 'bg-white dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700'}">
+                                    ⏳ รอ
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <textarea id="commentInput_${s.id}" rows="2" placeholder="พิมพ์ Comment / ข้อเสนอแนะประจำเดือนให้นักเรียนเห็น..." class="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs outline-none focus:border-emerald-500">${escapeHtml(rec.comment || '')}</textarea>
+                            <button type="button" onclick="saveStudentComment('${s.id}')" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-extrabold shrink-0 self-end">
+                                <i class="fas fa-save mr-1"></i> บันทึก
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('') || `<div class="text-center py-8 text-xs text-slate-400">ไม่พบรายชื่อนักเรียนในรอบนี้</div>`;
+        }
+
+        async function setStudentConsultStatus(studentId, status) {
+            const commentVal = document.getElementById(`commentInput_${studentId}`)?.value ?? (currentTaskRecordsMap[String(studentId)]?.comment || '');
+            const payload = { task_id: selectedTask.id, student_id: studentId, status, comment: commentVal, updated_at: new Date().toISOString() };
+            const { error } = await mySupabase.from('consult_task_records').upsert([payload], { onConflict: 'task_id,student_id' });
+            if (!error) {
+                currentTaskRecordsMap[String(studentId)] = payload;
+                renderTaskStudentRows();
+                Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1200 }).fire({ icon: 'success', title: 'อัปเดตสถานะแล้ว' });
+            }
+        }
+
+        async function saveStudentComment(studentId) {
+            const commentVal = document.getElementById(`commentInput_${studentId}`)?.value || '';
+            const currentStatus = currentTaskRecordsMap[String(studentId)]?.status || 'pending';
+            const payload = { task_id: selectedTask.id, student_id: studentId, status: currentStatus, comment: commentVal, updated_at: new Date().toISOString() };
+            const { error } = await mySupabase.from('consult_task_records').upsert([payload], { onConflict: 'task_id,student_id' });
+            if (!error) {
+                currentTaskRecordsMap[String(studentId)] = payload;
+                Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1400 }).fire({ icon: 'success', title: 'บันทึก Comment ให้นักเรียนเห็นแล้ว' });
+            }
+        }
+
+        function openCreateTaskModal() { document.getElementById('createTaskModal').classList.remove('hidden'); }
+        function closeCreateTaskModal() { document.getElementById('createTaskModal').classList.add('hidden'); }
+        function toggleTargetModeInputs() {
+            const mode = document.getElementById('newTaskTargetMode').value;
+            document.getElementById('targetCoursesWrapper').classList.toggle('hidden', mode !== 'courses');
+            document.getElementById('targetIndividualWrapper').classList.toggle('hidden', mode !== 'individual');
+        }
+
+        async function submitCreateConsultTask(e) {
+            e.preventDefault();
+            const mode = document.getElementById('newTaskTargetMode').value;
+            const checkedCourses = [...document.querySelectorAll('input[name="taskCourseIds"]:checked')].map(el => el.value);
+            const payload = {
+                title: document.getElementById('newTaskTitle').value.trim(),
+                category: document.getElementById('newTaskCategory').value.trim(),
+                month_year: document.getElementById('newTaskMonth').value,
+                description: document.getElementById('newTaskDesc').value.trim(),
+                course_ids: mode === 'courses' ? checkedCourses : [],
+                student_id: mode === 'individual' ? document.getElementById('newTaskSingleStudent').value : null
+            };
+
+            const { error } = await mySupabase.from('consult_tasks').insert([payload]);
+            if (!error) {
+                closeCreateTaskModal();
+                await loadTasks();
+                Swal.fire({ icon: 'success', title: 'สร้างรอบ Consult สำเร็จ!', timer: 1400, showConfirmButton: false });
+            } else {
+                Swal.fire('เกิดข้อผิดพลาด', error.message, 'error');
+            }
+        }
+
+        async function deleteSelectedTask() {
+            if (!selectedTask) return;
+            const res = await Swal.fire({ title: 'ลบรอบ Consult นี้?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#ef4444', confirmButtonText: 'ลบเลย' });
+            if (res.isConfirmed) {
+                await mySupabase.from('consult_tasks').delete().eq('id', selectedTask.id);
+                selectedTask = null;
+                document.getElementById('taskWorkspacePanel').classList.add('hidden');
+                document.getElementById('taskWorkspaceEmpty').classList.remove('hidden');
+                await loadTasks();
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', initAdminConsultTasks);
+    </script>
+</body>
+</html>
