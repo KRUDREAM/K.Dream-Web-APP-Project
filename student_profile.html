@@ -124,9 +124,6 @@
             </div>
 
             <div class="flex items-center gap-1.5 shrink-0">
-                <button onclick="goBackToPortal()" class="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-sky-500/10 hover:bg-sky-600 hover:text-white text-sky-600 dark:text-sky-400 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border border-sky-500/25">
-                    <i class="fas fa-file-signature"></i> <span>ทำข้อสอบ</span>
-                </button>
                 <button id="themeToggle" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl glass-input text-sky-600 dark:text-slate-300 flex items-center justify-center hover:border-sky-500 transition-all" title="สลับธีม">
                     <i class="fas fa-moon text-xs" id="themeIcon"></i>
                 </button>
@@ -137,7 +134,7 @@
     <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-20 sm:pt-24 space-y-5 sm:space-y-6">
 
         <!-- ===================================================================== -->
-        <!-- Banner ด้านบน (ตามรูปแนบ) -->
+        <!-- Banner ด้านบน -->
         <!-- ===================================================================== -->
         <div class="glass-card p-5 sm:p-8 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-sky-600/90 via-blue-700/90 to-indigo-800/95 text-white shadow-xl shadow-sky-500/10 relative overflow-hidden space-y-4 sm:space-y-6">
             <div class="absolute -right-16 -bottom-16 w-64 h-64 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -149,13 +146,13 @@
                     <p class="text-xs sm:text-sm text-sky-100 max-w-2xl font-light">เลือกทำชุดข้อสอบตามรายวิชาหรือโจทย์แจกฟรี ทบทวนเทปเรียนย้อนหลัง หรือตรวจสอบประวัติการสอบได้จากเมนูด้านล่างนี้</p>
                 </div>
 
-                <!-- ปุ่มสลับ: ทำข้อสอบ | ประวัติการทำข้อสอบ -->
+                <!-- ปุ่มสลับ: ทำข้อสอบ | โปรไฟล์ของฉัน -->
                 <div class="flex items-center gap-1 bg-black/35 backdrop-blur-md p-1.5 rounded-2xl border border-white/20 shrink-0 w-full lg:w-auto">
-                    <button type="button" onclick="goBackToPortal('exam')" class="flex-1 lg:flex-none px-4 py-2 rounded-xl font-extrabold text-xs transition-all bg-white text-blue-950 shadow-md flex items-center justify-center gap-1.5 cursor-pointer">
-                        <i class="fas fa-file-signature text-sky-600"></i> ทำข้อสอบ
+                    <button type="button" onclick="goBackToPortal()" class="flex-1 lg:flex-none px-4 py-2 rounded-xl font-bold text-xs transition-all text-white/90 hover:text-white hover:bg-white/10 flex items-center justify-center gap-1.5 cursor-pointer">
+                        <i class="fas fa-file-signature"></i> ทำข้อสอบ
                     </button>
-                    <button type="button" onclick="goBackToPortal('history')" class="flex-1 lg:flex-none px-4 py-2 rounded-xl font-bold text-xs transition-all text-white/90 hover:text-white hover:bg-white/10 flex items-center justify-center gap-1.5 cursor-pointer">
-                        <i class="fas fa-history"></i> ประวัติการทำข้อสอบ
+                    <button type="button" class="flex-1 lg:flex-none px-4 py-2 rounded-xl font-extrabold text-xs transition-all bg-white text-blue-950 shadow-md flex items-center justify-center gap-1.5">
+                        <i class="fas fa-user-circle text-sky-600"></i> โปรไฟล์ของฉัน
                     </button>
                 </div>
             </div>
@@ -521,12 +518,11 @@
             typesetMath();
         });
 
-        function goBackToPortal(targetTab = 'exam') {
+        function goBackToPortal() {
             const params = new URLSearchParams();
             if (currentStudentId) params.set('student_id', String(currentStudentId));
             const qs = params.toString();
-            const baseUrl = qs ? `student.html?${qs}` : 'student.html';
-            window.location.href = targetTab === 'history' ? `${baseUrl}#history` : baseUrl;
+            window.location.href = qs ? `student.html?${qs}` : 'student.html';
         }
 
         function openResultPage(attemptId, examId) {
@@ -1458,6 +1454,17 @@
             renderBenchmarkSection();
         }
 
+        // คำนวณ Percentile (P_k = ดีกว่านักเรียนคนอื่น ๆ k% หรืออยู่กลุ่ม Top (100 - k)%)
+        function calculatePercentileBetterThan(scoresArray, myScore) {
+            if (!scoresArray || scoresArray.length === 0 || myScore === null || myScore === undefined) return null;
+            if (scoresArray.length === 1) return 100;
+            const strictlyBelow = scoresArray.filter(s => s < myScore).length;
+            const equalCount = scoresArray.filter(s => s === myScore).length;
+            const othersCount = scoresArray.length - 1;
+            const betterThanCount = strictlyBelow + Math.max(0, equalCount - 1) * 0.5;
+            return Math.max(0, Math.min(99, Math.round((betterThanCount / othersCount) * 100)));
+        }
+
         function renderBenchmarkSection() {
             const courseId = document.getElementById('benchmarkCourseSelect').value;
             const candidateExams = getAttemptedCourseExamsForBenchmark(courseId);
@@ -1521,8 +1528,8 @@
                     allPeerMaxPcts.push(peerMax);
                     if (myPct !== null) {
                         allMyFirstPcts.push(myPct);
-                        const belowOrEqual = pctList.filter(x => x.pct <= myPct).length;
-                        percentiles.push(Math.round((belowOrEqual / pctList.length) * 100));
+                        const pctileVal = calculatePercentileBetterThan(pctList.map(x => x.pct), myPct);
+                        if (pctileVal !== null) percentiles.push(pctileVal);
                     }
                 }
             });
@@ -1550,7 +1557,7 @@
                 ? Math.max(...combPctEntries.map(x => x.pct))
                 : null;
             const combPctile = myCombEntry
-                ? Math.round((combPctEntries.filter(x => x.pct <= myCombEntry.pct).length / combPctEntries.length) * 100)
+                ? calculatePercentileBetterThan(combPctEntries.map(x => x.pct), myCombEntry.pct)
                 : null;
 
             if (isCombined) {
@@ -1566,9 +1573,9 @@
                 document.getElementById('statPeerMax').textContent = combPeerMax !== null ? `${combPeerMax}%` : '-%';
                 document.getElementById('statPeerMaxRaw').textContent = '';
 
-                document.getElementById('statMyPercentileLabel').textContent = 'Percentile คะแนนรวม';
-                document.getElementById('statMyPercentile').textContent = combPctile !== null ? `Top ${Math.max(1, 100 - combPctile)}%` : '-';
-                document.getElementById('statPercentileDesc').textContent = combPctile !== null ? `ดีกว่าเพื่อน ${combPctile}%` : 'เลือกชุดข้อสอบที่ทำแล้ว';
+                document.getElementById('statMyPercentileLabel').textContent = 'ตำแหน่ง Percentile';
+                document.getElementById('statMyPercentile').textContent = combPctile !== null ? `P${combPctile} (Top ${Math.max(1, 100 - combPctile)}%)` : '-';
+                document.getElementById('statPercentileDesc').textContent = combPctile !== null ? `ดีกว่านักเรียนคนอื่น ๆ ${combPctile}%` : 'เลือกชุดข้อสอบที่ทำแล้ว';
             } else {
                 document.getElementById('statMyFirstLabel').textContent = 'ครั้งแรกของคุณ (เฉลี่ย %)';
                 document.getElementById('statMyFirstAvg').textContent = sepMyAvg !== null ? `${sepMyAvg}%` : '-%';
@@ -1583,8 +1590,8 @@
                 document.getElementById('statPeerMaxRaw').textContent = '';
 
                 document.getElementById('statMyPercentileLabel').textContent = 'ตำแหน่ง Percentile';
-                document.getElementById('statMyPercentile').textContent = sepPctile !== null ? `Top ${Math.max(1, 100 - sepPctile)}%` : '-';
-                document.getElementById('statPercentileDesc').textContent = sepPctile !== null ? `ดีกว่าเพื่อน ${sepPctile}%` : 'เลือกชุดข้อสอบที่ทำแล้ว';
+                document.getElementById('statMyPercentile').textContent = sepPctile !== null ? `P${sepPctile} (Top ${Math.max(1, 100 - sepPctile)}%)` : '-';
+                document.getElementById('statPercentileDesc').textContent = sepPctile !== null ? `ดีกว่านักเรียนคนอื่น ๆ ${sepPctile}%` : 'เลือกชุดข้อสอบที่ทำแล้ว';
             }
 
             const ctx = document.getElementById('benchmarkChart').getContext('2d');
