@@ -611,7 +611,6 @@
             return Number.isNaN(ms) ? 0 : ms;
         }
 
-        // ถ้าทำข้อสอบชุดนั้นแล้วอย่างน้อย 1 ครั้ง จะไม่ขึ้นว่า "หมดสิทธิ์ทำ"
         function isExamQuotaExhausted(exam, attemptsCount) {
             if (!exam) return false;
             if (Number(attemptsCount || 0) > 0) return false;
@@ -634,59 +633,72 @@
             return false;
         }
 
+        // คะแนนต่อข้อเหมือนหน้า student_result.html: points ?? score ?? 1 (หาก <= 0 ให้เป็น 1)
         function getQuestionPointValue(q) {
-            const raw = q?.points !== undefined && q?.points !== null && q?.points !== ''
+            const raw = (q?.points !== undefined && q?.points !== null && q?.points !== '')
                 ? Number(q.points)
-                : (q?.score !== undefined && q?.score !== null && q?.score !== '' ? Number(q.score) : 1);
+                : ((q?.score !== undefined && q?.score !== null && q?.score !== '') ? Number(q.score) : 1);
             return (!Number.isNaN(raw) && raw > 0) ? raw : 1;
         }
 
-        // ดึงคำถามแบบ paginate ทีละ 1,000 แถว เพื่อนับจำนวนข้อจริงและคะแนนเต็มจริง (ผลรวม points/score ทุกข้อ)
+        // ดึงคำถามทีละชุดข้อสอบ (รองรับทั้ง exam_id แบบ string และ number และดึงครบทุกแถวด้วย range)
         async function loadQuestionsStatsForExams(examIdsList) {
             examQuestionCounts = {};
             examMaxPointTotals = {};
             const uniqueIds = [...new Set((examIdsList || []).map(x => String(x).trim()).filter(Boolean))];
             if (uniqueIds.length === 0) return;
 
-            const chunkSize = 20;
-            for (let i = 0; i < uniqueIds.length; i += chunkSize) {
-                const chunk = uniqueIds.slice(i, i + chunkSize);
+            for (const eid of uniqueIds) {
+                const candidates = [eid];
+                if (/^\d+$/.test(eid)) candidates.push(Number(eid));
+
                 let tableName = 'questions';
-                let page = 0;
-                const pageSize = 1000;
-                let fetchedAny = false;
+                let matchedRows = [];
 
-                while (true) {
-                    const from = page * pageSize;
-                    const to = from + pageSize - 1;
-                    const { data: rows, error } = await mySupabase
-                        .from(tableName)
-                        .select('exam_id, points, score')
-                        .in('exam_id', chunk)
-                        .range(from, to);
-
-                    if (error) break;
-                    if (rows && rows.length > 0) {
-                        fetchedAny = true;
-                        rows.forEach(q => {
-                            const key = String(q.exam_id).trim();
-                            examQuestionCounts[key] = (examQuestionCounts[key] || 0) + 1;
-                            examMaxPointTotals[key] = (examMaxPointTotals[key] || 0) + getQuestionPointValue(q);
-                        });
-                        if (rows.length < pageSize) break;
-                        page++;
-                    } else {
-                        if (!fetchedAny && tableName === 'questions') {
-                            tableName = 'exam_questions';
-                            page = 0;
-                            continue;
+                for (const tName of ['questions', 'exam_questions']) {
+                    let tempRows = [];
+                    for (const val of candidates) {
+                        let page = 0;
+                        const pageSize = 1000;
+                        while (true) {
+                            const { data: rows, error } = await mySupabase
+                                .from(tName)
+                                .select('*')
+                                .eq('exam_id', val)
+                                .range(page * pageSize, (page + 1) * pageSize - 1);
+                            if (error || !rows || rows.length === 0) break;
+                            tempRows = tempRows.concat(rows);
+                            if (rows.length < pageSize) break;
+                            page++;
                         }
+                        if (tempRows.length > 0) break;
+                    }
+                    if (tempRows.length > 0) {
+                        tableName = tName;
+                        matchedRows = tempRows;
                         break;
                     }
+                }
+
+                if (matchedRows.length > 0) {
+                    const seenQIds = new Set();
+                    let qCount = 0;
+                    let ptsSum = 0;
+                    matchedRows.forEach((q, idx) => {
+                        const qKey = q.id !== undefined && q.id !== null ? String(q.id) : `row_${idx}`;
+                        if (seenQIds.has(qKey)) return;
+                        seenQIds.add(qKey);
+                        qCount++;
+                        ptsSum += getQuestionPointValue(q);
+                    });
+                    examQuestionCounts[eid] = qCount;
+                    examMaxPointTotals[eid] = Number(ptsSum.toFixed(2));
                 }
             }
         }
 
+        // คำนวณคะแนนเต็มเหมือนหน้า student_result.html:
+        // calcMaxSum > 0 ? calcMaxSum : (questionCount > 0 ? questionCount : (examObj.max_score ?? examObj.full_score ?? attMax ?? 10))
         function getExamRealStats(examId, att = null) {
             const key = String(examId).trim();
             const countedQ = examQuestionCounts[key] || 0;
@@ -697,19 +709,17 @@
             const metaMaxScore = Number(examObj.max_score ?? examObj.full_score ?? examObj.total_points ?? examObj.total_score ?? 0);
             const attMax = att ? Number(att.max_score ?? att.full_score ?? 0) : 0;
 
-            const questionCount = countedQ > 0
-                ? countedQ
-                : (metaQCount > 0 ? metaQCount : (attMax > 0 ? attMax : 0));
+            const questionCount = countedQ > 0 ? countedQ : (metaQCount > 0 ? metaQCount : 0);
 
-            let maxScore = 1;
+            let maxScore = 10;
             if (countedPts > 0) {
                 maxScore = Number(countedPts.toFixed(2));
+            } else if (questionCount > 0) {
+                maxScore = questionCount;
             } else if (metaMaxScore > 0) {
                 maxScore = Number(metaMaxScore.toFixed(2));
             } else if (attMax > 0) {
                 maxScore = Number(attMax.toFixed(2));
-            } else if (questionCount > 0) {
-                maxScore = questionCount;
             }
 
             return { questionCount, maxScore };
