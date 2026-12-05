@@ -177,9 +177,9 @@
             <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-3xl bg-rose-500/10 text-rose-500 flex items-center justify-center text-xl sm:text-2xl mx-auto shadow-inner">
                 <i class="fas fa-ban"></i>
             </div>
-            <h3 class="font-extrabold text-sm sm:text-xl text-slate-900 dark:text-white">คอร์สเรียนของคุณไม่มีสิทธิ์จองคิว Consult</h3>
+            <h3 id="accessDeniedTitle" class="font-extrabold text-sm sm:text-xl text-slate-900 dark:text-white">ไม่มีสิทธิ์ Consult</h3>
             <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed" id="accessDeniedReasonText">
-                ระบบตรวจสอบพบว่าบัญชีของคุณไม่ได้ลงทะเบียนในรายวิชาที่แอดมินกำหนดให้เปิดจอง Consult ในรอบนี้
+                บัญชีของคุณไม่มีสิทธิ์ Consult จึงจะ Consult ไม่ได้นะ
             </p>
         </div>
 
@@ -258,6 +258,7 @@
         let allTotalSlots = [];
         let systemSettings = null;
         let myCurrentBooking = null;
+        let isBlockedFromConsult = false;
         let hasValidCourseAccess = false;
         let allowedCourseIdsSet = new Set();
 
@@ -306,6 +307,40 @@
             return startMs > referenceTimeMs;
         }
 
+        function showNoConsultAccess(reasonText) {
+            document.getElementById('accessDeniedTitle').textContent = 'ไม่มีสิทธิ์ Consult';
+            document.getElementById('accessDeniedReasonText').textContent = reasonText;
+            document.getElementById('bookingInterface').classList.add('hidden');
+            document.getElementById('accessDeniedSection').classList.remove('hidden');
+            document.getElementById('systemStatusBanner').classList.add('hidden');
+            document.getElementById('slotStatsOverview').classList.add('hidden');
+        }
+
+        async function checkIsBlockedFromConsult() {
+            const profileFlag = Boolean(
+                studentProfile?.is_consult_blocked ||
+                studentProfile?.consult_blocked ||
+                studentProfile?.blocked_consult
+            );
+            const settingsBlockedList = Array.isArray(systemSettings?.blocked_students)
+                ? systemSettings.blocked_students.map(String)
+                : [];
+            if (profileFlag || settingsBlockedList.includes(String(currentStudentId))) {
+                return true;
+            }
+
+            try {
+                const { data, error } = await mySupabase
+                    .from('consult_blocked_students')
+                    .select('student_id')
+                    .eq('student_id', currentStudentId)
+                    .maybeSingle();
+                if (!error && data) return true;
+            } catch (e) {}
+
+            return false;
+        }
+
         async function authenticateStudent() {
             let userId = localStorage.getItem('student_id') || localStorage.getItem('id');
             for (let i = 0; i < localStorage.length; i++) {
@@ -340,13 +375,17 @@
         async function initStudentConsult() {
             if (!await authenticateStudent()) return;
             await loadSystemStatus();
+            isBlockedFromConsult = await checkIsBlockedFromConsult();
+
+            if (isBlockedFromConsult) {
+                showNoConsultAccess('คุณถูกบล็อกจากการ Consult จึงไม่มีสิทธิ์ Consult และจะ Consult ไม่ได้นะ');
+                return;
+            }
+
             await checkStudentCourseAccess();
 
             if (!hasValidCourseAccess) {
-                document.getElementById('bookingInterface').classList.add('hidden');
-                document.getElementById('accessDeniedSection').classList.remove('hidden');
-                document.getElementById('systemStatusBanner').classList.add('hidden');
-                document.getElementById('slotStatsOverview').classList.add('hidden');
+                showNoConsultAccess('บัญชีของคุณไม่มีสิทธิ์ Consult จึงจะ Consult ไม่ได้นะ (ต้องเป็นคอร์สที่อาจารย์เปิดให้จองเท่านั้น)');
                 return;
             }
 
@@ -354,7 +393,6 @@
             await loadAvailableSlots();
             setupStudentConsultRealtime();
 
-            // รีเฟรชการกรองเวลาที่ยังไม่ถึงทุก 30 วินาทีอัตโนมัติ
             if (refreshTimer) clearInterval(refreshTimer);
             refreshTimer = setInterval(() => {
                 recomputeSlotCountsAndViews();
@@ -414,7 +452,7 @@
                     countdownBox.classList.add('hidden');
                 }
 
-                if (hasValidCourseAccess && !myCurrentBooking) bookingInterface.classList.remove('hidden');
+                if (!isBlockedFromConsult && hasValidCourseAccess && !myCurrentBooking) bookingInterface.classList.remove('hidden');
             } else {
                 banner.className = 'glossy-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl border-l-4 border-l-amber-500 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4';
                 bannerTitle.textContent = 'ระบบปิดรับจอง Consult ในขณะนี้';
@@ -476,11 +514,6 @@
 
                 enrolledCourseIds = [...new Set(enrolledCourseIds)];
                 hasValidCourseAccess = enrolledCourseIds.some(courseId => allowedCourseIdsSet.has(String(courseId)));
-
-                if (!hasValidCourseAccess) {
-                    document.getElementById('accessDeniedReasonText').textContent = 
-                        `ระบบตรวจสอบพบว่าคุณลงทะเบียนเรียนในคอร์สที่ไม่มีสิทธิ์จอง Consult รอบนี้ (ต้องเป็นคอร์สที่อาจารย์เปิดให้จองเท่านั้น)`;
-                }
             } catch (err) {
                 console.warn("Course access check warning:", err);
                 hasValidCourseAccess = true;
@@ -559,7 +592,6 @@
                 return isNaN(endMs) || endMs > nowMs;
             });
 
-            // แสดงและนับเฉพาะช่องที่ว่างอยู่และเวลาเริ่มต้นยังไม่ถึง (รวมถึงเคารพ prune_hours ถ้าตั้งไว้)
             allAvailableSlots = allTotalSlots.filter(s => {
                 if (!isUpcomingAvailableSlot(s, nowMs)) return false;
                 const startMs = new Date(s.start_time).getTime();
@@ -695,6 +727,11 @@
         }
 
         async function bookSlot(slotId, startStr, endStr) {
+            if (isBlockedFromConsult || !hasValidCourseAccess) {
+                Swal.fire('ไม่มีสิทธิ์ Consult', 'บัญชีของคุณไม่มีสิทธิ์ Consult จึงจะ Consult ไม่ได้นะ', 'error');
+                return;
+            }
+
             if (myCurrentBooking) {
                 Swal.fire('คุณมีคิวจองแล้ว', 'คุณได้จองสิทธิ์ Consult ไปแล้ว 1 สิทธิ์', 'warning');
                 return;
