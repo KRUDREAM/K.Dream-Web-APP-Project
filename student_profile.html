@@ -485,7 +485,7 @@
         let consultRecordsMap = {};
         let selectedConsultCategory = 'all';
         let courseExamStatusFilter = 'all';
-        let benchmarkChartMode = 'separate'; // 'separate' | 'combined'
+        let benchmarkChartMode = 'separate';
         let selectedBenchmarkExamIds = new Set();
         let benchmarkChartInstance = null;
 
@@ -611,8 +611,11 @@
             return Number.isNaN(ms) ? 0 : ms;
         }
 
+        // ถ้าทำข้อสอบชุดนั้นแล้วอย่างน้อย 1 ครั้ง จะไม่ขึ้นว่า "หมดสิทธิ์ทำ"
         function isExamQuotaExhausted(exam, attemptsCount) {
             if (!exam) return false;
+            if (Number(attemptsCount || 0) > 0) return false;
+
             const nowMs = Date.now();
             if (exam.due_date_policy === 'strict' && exam.due_date) {
                 const dueMs = new Date(exam.due_date).getTime();
@@ -626,58 +629,77 @@
                     if (!Number.isNaN(expMs) && nowMs > expMs) return true;
                 }
             }
-            const maxAtt = Number(exam.max_attempts ?? exam.attempts_allowed ?? 0);
+            const maxAtt = Number(exam.max_attempts ?? exam.attempts_allowed ?? exam.attempt_limit ?? exam.allowed_attempts ?? 0);
             if (!Number.isNaN(maxAtt) && maxAtt > 0 && attemptsCount >= maxAtt) return true;
             return false;
         }
 
-        // ดึงจำนวนข้อจริงและคะแนนเต็มจริงแบบไม่ติดลิมิต 1,000 แถว
+        function getQuestionPointValue(q) {
+            const raw = q?.points !== undefined && q?.points !== null && q?.points !== ''
+                ? Number(q.points)
+                : (q?.score !== undefined && q?.score !== null && q?.score !== '' ? Number(q.score) : 1);
+            return (!Number.isNaN(raw) && raw > 0) ? raw : 1;
+        }
+
+        // ดึงคำถามแบบ paginate ทีละ 1,000 แถว เพื่อนับจำนวนข้อจริงและคะแนนเต็มจริง (ผลรวม points/score ทุกข้อ)
         async function loadQuestionsStatsForExams(examIdsList) {
             examQuestionCounts = {};
             examMaxPointTotals = {};
             const uniqueIds = [...new Set((examIdsList || []).map(x => String(x).trim()).filter(Boolean))];
             if (uniqueIds.length === 0) return;
 
-            const chunkSize = 25;
+            const chunkSize = 20;
             for (let i = 0; i < uniqueIds.length; i += chunkSize) {
                 const chunk = uniqueIds.slice(i, i + chunkSize);
-                let { data: rows } = await mySupabase
-                    .from('questions')
-                    .select('exam_id, points, score')
-                    .in('exam_id', chunk)
-                    .limit(5000);
+                let tableName = 'questions';
+                let page = 0;
+                const pageSize = 1000;
+                let fetchedAny = false;
 
-                if (!rows || rows.length === 0) {
-                    const { data: altRows } = await mySupabase
-                        .from('exam_questions')
+                while (true) {
+                    const from = page * pageSize;
+                    const to = from + pageSize - 1;
+                    const { data: rows, error } = await mySupabase
+                        .from(tableName)
                         .select('exam_id, points, score')
                         .in('exam_id', chunk)
-                        .limit(5000);
-                    rows = altRows || [];
-                }
+                        .range(from, to);
 
-                (rows || []).forEach(q => {
-                    const key = String(q.exam_id).trim();
-                    examQuestionCounts[key] = (examQuestionCounts[key] || 0) + 1;
-                    const pt = Number(q.points ?? q.score ?? 1);
-                    examMaxPointTotals[key] = (examMaxPointTotals[key] || 0) + (Number.isNaN(pt) || pt <= 0 ? 1 : pt);
-                });
+                    if (error) break;
+                    if (rows && rows.length > 0) {
+                        fetchedAny = true;
+                        rows.forEach(q => {
+                            const key = String(q.exam_id).trim();
+                            examQuestionCounts[key] = (examQuestionCounts[key] || 0) + 1;
+                            examMaxPointTotals[key] = (examMaxPointTotals[key] || 0) + getQuestionPointValue(q);
+                        });
+                        if (rows.length < pageSize) break;
+                        page++;
+                    } else {
+                        if (!fetchedAny && tableName === 'questions') {
+                            tableName = 'exam_questions';
+                            page = 0;
+                            continue;
+                        }
+                        break;
+                    }
+                }
             }
         }
 
         function getExamRealStats(examId, att = null) {
             const key = String(examId).trim();
+            const countedQ = examQuestionCounts[key] || 0;
+            const countedPts = examMaxPointTotals[key] || 0;
+
             const examObj = examsMap[key] || {};
             const metaQCount = Number(examObj.question_count ?? examObj.total_questions ?? examObj.num_questions ?? 0);
             const metaMaxScore = Number(examObj.max_score ?? examObj.full_score ?? examObj.total_points ?? examObj.total_score ?? 0);
             const attMax = att ? Number(att.max_score ?? att.full_score ?? 0) : 0;
 
-            const countedQ = examQuestionCounts[key] || 0;
-            const countedPts = examMaxPointTotals[key] || 0;
-
             const questionCount = countedQ > 0
                 ? countedQ
-                : (metaQCount > 0 ? metaQCount : (attMax > 0 ? attMax : (metaMaxScore > 0 ? metaMaxScore : 0)));
+                : (metaQCount > 0 ? metaQCount : (attMax > 0 ? attMax : 0));
 
             let maxScore = 1;
             if (countedPts > 0) {
@@ -814,7 +836,6 @@
             allSubmittedAttemptsGlobal = validAttempts;
             myAttempts = validAttempts.filter(isAttemptMine);
 
-            // โหลดคำถามเฉพาะชุดข้อสอบที่เกี่ยวข้อง (ทุกชุดในคอร์สที่ลงทะเบียน + ทุกชุดที่เคยสอบ)
             const relevantExamIds = new Set([
                 ...allExams.filter(e => activeEnrolledCourseIds.includes(extractExamCourseId(e)) || isFreeOutsideExam(e)).map(e => String(e.id).trim()),
                 ...myAttempts.map(a => String(a.exam_id).trim()),
@@ -1196,8 +1217,8 @@
 
             const enriched = allCourseExams.map(exam => {
                 const attemptsForExam = myAttempts.filter(a => String(a.exam_id).trim() === String(exam.id).trim());
-                const exhausted = isExamQuotaExhausted(exam, attemptsForExam.length);
                 const hasDone = attemptsForExam.length > 0;
+                const exhausted = !hasDone && isExamQuotaExhausted(exam, attemptsForExam.length);
                 const stateKey = hasDone ? 'done' : (exhausted ? 'exhausted' : 'undone');
                 return { exam, attemptsForExam, exhausted, hasDone, stateKey };
             });
@@ -1227,7 +1248,7 @@
                     const stats = getExamRealStats(exam.id, bestAtt);
                     const pct = getAttemptPercentage(bestAtt, exam.id);
                     const barGrad = getProgressBarColor(pct);
-                    const leftTabColor = exhausted ? 'border-l-4 border-l-rose-500' : 'border-l-4 border-l-emerald-500';
+                    const leftTabColor = 'border-l-4 border-l-emerald-500';
 
                     let trendBadge = '';
                     if (attemptsForExam.length > 1) {
@@ -1262,7 +1283,6 @@
                                         <span class="text-slate-600 dark:text-slate-300 font-extrabold">${stats.questionCount} ข้อ</span>
                                         <span class="text-slate-400">• ${attemptsForExam.length} ครั้ง${maxAtt > 0 ? `/${maxAtt}` : ''}</span>
                                         ${trendBadge}
-                                        ${exhausted ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 font-extrabold">หมดสิทธิ์ทำ</span>` : ''}
                                     </div>
                                     <h4 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white group-hover:text-indigo-600 truncate rich-inline">${renderMarkdown(exam.title || '', { inline: true })}</h4>
                                 </div>
@@ -1388,7 +1408,6 @@
             });
         }
 
-        // 3.2 เลือกคอร์ส + ติ๊กเลือกข้อสอบ + กราฟแบบใหม่ (Horizontal Grouped Bar) + สลับ คะแนนแยก / คะแนนรวมกัน
         function renderBenchmarkExamCheckboxes(autoSelectAll = false) {
             const courseId = document.getElementById('benchmarkCourseSelect').value;
             const exams = sortExamsByAdminOrderAndCategory(getCourseExamsByCourseId(courseId));
@@ -1452,8 +1471,7 @@
             const allPeerMaxPcts = [];
             const percentiles = [];
 
-            // สำหรับโหมดคะแนนรวมกัน (รวมคะแนนดิบและคะแนนเต็มของชุดข้อสอบที่เลือก)
-            const studentCombinedTotals = new Map(); // studentKey -> { isMine, earnedSum, maxSum }
+            const studentCombinedTotals = new Map();
             let combinedMaxSum = 0;
 
             targetExams.forEach(exam => {
@@ -1596,7 +1614,6 @@
                 return;
             }
 
-            // โหมดคะแนนแยก (Horizontal Grouped Bar รายชุดข้อสอบ)
             const avg = arr => arr.length ? (Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10) + '%' : '-%';
             const avgPercentile = percentiles.length ? Math.round(percentiles.reduce((a, b) => a + b, 0) / percentiles.length) : null;
 
@@ -1647,7 +1664,6 @@
             });
         }
 
-        // 3.3 คะแนนสอบนอกคอร์สเรียน (ข้อสอบฟรี) + ประวัติทั้งหมดที่ทำจริง
         function renderOutsideCourseExams() {
             const container = document.getElementById('outsideCourseExamsContainer');
             const freeExams = sortExamsByAdminOrderAndCategory(allExams.filter(isFreeOutsideExam));
