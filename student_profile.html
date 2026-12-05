@@ -180,7 +180,7 @@
                         </div>
                     </div>
 
-                    <!-- Enrolled Courses Box (No "ดูปกคอร์ส" text) -->
+                    <!-- Enrolled Courses Box -->
                     <div onclick="openEnrolledCoursesModal()" class="relative z-10 bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 rounded-xl p-3 transition-all cursor-pointer group flex items-center justify-between">
                         <div>
                             <span class="text-[11px] font-bold text-sky-100 block">คอร์สที่ลงทะเบียน</span>
@@ -328,20 +328,28 @@
                 <h2 class="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">ผลการเรียน & สถิติเปรียบเทียบ (%)</h2>
             </div>
 
-            <!-- 3.1 คะแนนในคอร์สเรียน -->
+            <!-- 3.1 คะแนนในคอร์สเรียน + Progress Bar % + ตัวกรองสถานะ + ประวัติรายครั้ง -->
             <div class="glass-card rounded-2xl p-3.5 sm:p-5 space-y-3">
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pb-2.5 border-b border-slate-300/40 dark:border-slate-700/60">
                     <div>
                         <h3 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
                             <i class="fas fa-graduation-cap text-indigo-500"></i> ผลการสอบตามคอร์สเรียน
                         </h3>
-                        <p class="text-[10px] text-slate-500 dark:text-slate-400">กดที่รายการที่ทำแล้วเพื่อดูประวัติรายครั้ง</p>
+                        <p class="text-[10px] text-slate-500 dark:text-slate-400">กดที่รายการข้อสอบที่ทำแล้วเพื่อดูประวัติการสอบและเปิดหน้าวิเคราะห์ผล/เฉลย</p>
                     </div>
                     <div class="w-full sm:w-64">
                         <select id="academicCourseSelect" onchange="onAcademicCourseChange()" class="w-full px-3 py-1.5 glass-input rounded-xl text-xs font-extrabold outline-none focus:border-indigo-500">
                             <option value="all">📚 ทุกคอร์สเรียนของฉัน</option>
                         </select>
                     </div>
+                </div>
+
+                <!-- Status Filter Pills -->
+                <div class="flex flex-wrap items-center gap-1.5" id="courseExamStatusFilterBar">
+                    <button type="button" onclick="setCourseExamStatusFilter('all')" data-status="all" class="course-status-pill px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-indigo-600 text-white transition-all">ทั้งหมด</button>
+                    <button type="button" onclick="setCourseExamStatusFilter('done')" data-status="done" class="course-status-pill px-2.5 py-1 rounded-lg text-[11px] font-bold glass-input text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition-all">ทำแล้ว</button>
+                    <button type="button" onclick="setCourseExamStatusFilter('undone')" data-status="undone" class="course-status-pill px-2.5 py-1 rounded-lg text-[11px] font-bold glass-input text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition-all">ยังไม่ได้ทำ</button>
+                    <button type="button" onclick="setCourseExamStatusFilter('exhausted')" data-status="exhausted" class="course-status-pill px-2.5 py-1 rounded-lg text-[11px] font-bold glass-input text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition-all">หมดสิทธิ์ทำ</button>
                 </div>
 
                 <div id="courseExamResultsContainer" class="space-y-2">
@@ -444,6 +452,7 @@
         let consultTasks = [];
         let consultRecordsMap = {};
         let selectedConsultCategory = 'all';
+        let courseExamStatusFilter = 'all';
         let selectedBenchmarkExamIds = new Set();
         let benchmarkChartInstance = null;
 
@@ -557,27 +566,40 @@
             return false;
         }
 
-        // คำนวณจำนวนข้อจริง และคะแนนเต็มจริงของแต่ละชุดข้อสอบ
+        // อิงตาม student_result.html: จำนวนข้อจริงจากแถวคำถาม และคะแนนเต็มรวมจาก points ?? score ?? 1
         function getExamRealStats(examId, att = null) {
             const key = String(examId);
             const qCount = examQuestionCounts[key] || 0;
             const pointTotal = examMaxPointTotals[key] || 0;
             const attMax = att ? Number(att.max_score || att.full_score || 0) : 0;
 
-            let totalItems = qCount > 0 ? qCount : (attMax > 0 ? attMax : 1);
-            let maxScoreDenom = qCount > 0 ? qCount : (pointTotal > 0 ? pointTotal : (attMax > 0 ? attMax : 1));
-
-            // หากคะแนนเต็มรวมของข้อสอบ (เช่น ข้อละ 1 คะแนน หรือมี max_score ชัดเจน) มากกว่าจำนวนข้อ ให้ใช้คะแนนเต็มจริงเป็นฐาน % แต่แสดงจำนวนข้อจริง
-            if (pointTotal > maxScoreDenom) maxScoreDenom = pointTotal;
-            if (attMax > 0 && qCount === 0) {
-                totalItems = attMax;
-                maxScoreDenom = attMax;
-            }
+            const questionCount = qCount > 0 ? qCount : (attMax > 0 ? attMax : 0);
+            const maxScore = pointTotal > 0 ? Number(pointTotal.toFixed(2)) : (qCount > 0 ? qCount : (attMax > 0 ? attMax : 1));
 
             return {
-                questionCount: totalItems,
-                maxScore: maxScoreDenom
+                questionCount,
+                maxScore
             };
+        }
+
+        function getAttemptScoreValue(att) {
+            const raw = att?.total_score !== undefined && att?.total_score !== null
+                ? Number(att.total_score)
+                : (att?.score !== undefined && att?.score !== null ? Number(att.score) : 0);
+            return Number.isNaN(raw) ? 0 : Number(raw.toFixed(2));
+        }
+
+        function getAttemptPercentage(att, examId) {
+            const score = getAttemptScoreValue(att);
+            const stats = getExamRealStats(examId, att);
+            const denom = stats.maxScore > 0 ? stats.maxScore : 1;
+            return Math.max(0, Math.min(100, Math.round((score / denom) * 1000) / 10));
+        }
+
+        function getProgressBarColor(pct) {
+            if (pct >= 80) return 'from-emerald-500 to-teal-400';
+            if (pct >= 50) return 'from-sky-500 to-indigo-500';
+            return 'from-amber-500 to-rose-500';
         }
 
         async function initProfilePage() {
@@ -624,8 +646,13 @@
             const { data: examsData } = await mySupabase.from('exams').select('*');
             allExams = sortByAdminOrder((examsData || []).filter(e => e.status !== 'draft'), 'created_desc');
 
-            // ดึงคำถามทั้งหมดเพื่อเช็กจำนวนข้อจริงและคะแนนเต็มจริงต่อชุดข้อสอบ
-            const { data: qData } = await mySupabase.from('exam_questions').select('exam_id, points, score');
+            // ดึงคำถามจาก questions (และ fallback exam_questions) ให้ตรงกับ student_result.html
+            let { data: qData } = await mySupabase.from('questions').select('exam_id, points, score');
+            if (!qData || qData.length === 0) {
+                const { data: qAlt } = await mySupabase.from('exam_questions').select('exam_id, points, score');
+                qData = qAlt || [];
+            }
+
             examQuestionCounts = {};
             examMaxPointTotals = {};
             (qData || []).forEach(q => {
@@ -927,6 +954,17 @@
             document.getElementById('benchmarkCourseSelect').innerHTML = optionsHtml;
         }
 
+        function setCourseExamStatusFilter(status) {
+            courseExamStatusFilter = status;
+            document.querySelectorAll('.course-status-pill').forEach(btn => {
+                const active = btn.dataset.status === status;
+                btn.className = active
+                    ? 'course-status-pill px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-indigo-600 text-white transition-all'
+                    : 'course-status-pill px-2.5 py-1 rounded-lg text-[11px] font-bold glass-input text-slate-600 dark:text-slate-300 hover:border-indigo-400 transition-all';
+            });
+            renderCourseExamResults();
+        }
+
         function onAcademicCourseChange() {
             renderCourseExamResults();
         }
@@ -962,48 +1000,58 @@
             });
         }
 
-        function getAttemptPercentage(att, examId) {
-            const score = Number(att.total_score !== undefined ? att.total_score : (att.score || 0));
-            const stats = getExamRealStats(examId, att);
-            const denom = stats.maxScore > 0 ? stats.maxScore : 1;
-            return Math.max(0, Math.min(100, Math.round((score / denom) * 1000) / 10));
-        }
-
-        function getProgressBarColor(pct) {
-            if (pct >= 80) return 'from-emerald-500 to-teal-400';
-            if (pct >= 50) return 'from-sky-500 to-indigo-500';
-            return 'from-amber-500 to-rose-500';
-        }
-
-        // 3.1 รายการข้อสอบในคอร์ส + Progress bar % + จำนวนข้อจริง
+        // 3.1 รายการข้อสอบในคอร์ส + Progress bar % + จำนวนข้อตรงจริง + Trend Badge + ประวัติรายครั้ง
         function renderCourseExamResults() {
             const container = document.getElementById('courseExamResultsContainer');
             const selectedCourseId = document.getElementById('academicCourseSelect').value;
-            const courseExams = sortExamsByAdminOrderAndCategory(getCourseExamsByCourseId(selectedCourseId));
+            const allCourseExams = sortExamsByAdminOrderAndCategory(getCourseExamsByCourseId(selectedCourseId));
 
-            if (courseExams.length === 0) {
-                container.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">ยังไม่มีชุดข้อสอบในคอร์สเรียนที่เลือก</div>`;
+            const enriched = allCourseExams.map(exam => {
+                const attemptsForExam = myAttempts.filter(a => String(a.exam_id) === String(exam.id));
+                const exhausted = isExamQuotaExhausted(exam, attemptsForExam.length);
+                const hasDone = attemptsForExam.length > 0;
+                const stateKey = hasDone ? 'done' : (exhausted ? 'exhausted' : 'undone');
+                return { exam, attemptsForExam, exhausted, hasDone, stateKey };
+            });
+
+            const filtered = courseExamStatusFilter === 'all'
+                ? enriched
+                : enriched.filter(item => item.stateKey === courseExamStatusFilter);
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">ไม่พบชุดข้อสอบตามตัวกรองที่เลือก</div>`;
                 return;
             }
 
-            container.innerHTML = courseExams.map(exam => {
-                const attemptsForExam = myAttempts.filter(a => String(a.exam_id) === String(exam.id));
+            container.innerHTML = filtered.map(({ exam, attemptsForExam, exhausted, hasDone }) => {
                 const maxAtt = Number(exam.max_attempts ?? exam.attempts_allowed ?? 0);
-                const exhausted = isExamQuotaExhausted(exam, attemptsForExam.length);
                 const courseObj = allCourses.find(c => String(c.id) === extractExamCourseId(exam));
                 const courseName = courseObj ? (courseObj.title || courseObj.name || '') : '';
                 const catName = exam.category_id && categoriesMap[String(exam.category_id)] ? categoriesMap[String(exam.category_id)] : '';
 
-                if (attemptsForExam.length > 0) {
-                    const bestAtt = attemptsForExam.reduce((best, cur) => {
-                        const sCur = Number(cur.total_score !== undefined ? cur.total_score : (cur.score || 0));
-                        const sBest = Number(best.total_score !== undefined ? best.total_score : (best.score || 0));
-                        return sCur > sBest ? cur : best;
-                    }, attemptsForExam[0]);
-                    const bestScore = Number(bestAtt.total_score !== undefined ? bestAtt.total_score : (bestAtt.score || 0));
+                if (hasDone) {
+                    const bestAtt = attemptsForExam.reduce((best, cur) =>
+                        getAttemptScoreValue(cur) > getAttemptScoreValue(best) ? cur : best,
+                        attemptsForExam[0]
+                    );
+                    const bestScore = getAttemptScoreValue(bestAtt);
                     const stats = getExamRealStats(exam.id, bestAtt);
                     const pct = getAttemptPercentage(bestAtt, exam.id);
                     const barGrad = getProgressBarColor(pct);
+
+                    let trendBadge = '';
+                    if (attemptsForExam.length > 1) {
+                        const firstPct = getAttemptPercentage(attemptsForExam[0], exam.id);
+                        const latestPct = getAttemptPercentage(attemptsForExam[attemptsForExam.length - 1], exam.id);
+                        const diff = Math.round((latestPct - firstPct) * 10) / 10;
+                        if (diff > 0) {
+                            trendBadge = `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-extrabold">▲ +${diff}% จากครั้งแรก</span>`;
+                        } else if (diff < 0) {
+                            trendBadge = `<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 font-extrabold">▼ ${diff}% จากครั้งแรก</span>`;
+                        } else {
+                            trendBadge = `<span class="px-1.5 py-0.5 rounded bg-slate-500/15 text-slate-600 dark:text-slate-300 font-bold">คงที่จากครั้งแรก</span>`;
+                        }
+                    }
 
                     return `
                         <div onclick="openExamAttemptHistoryModal('${exam.id}')" class="p-3 rounded-xl glass-input hover:border-indigo-500 cursor-pointer transition-all space-y-2 group">
@@ -1012,18 +1060,21 @@
                                     <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
                                         ${courseName ? `<span class="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">${escapeHtml(courseName)}</span>` : ''}
                                         ${catName ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400">${escapeHtml(catName)}</span>` : ''}
-                                        <span class="text-slate-500 dark:text-slate-400">${stats.questionCount} ข้อ</span>
+                                        <span class="text-slate-600 dark:text-slate-300 font-extrabold">${stats.questionCount} ข้อ</span>
                                         <span class="text-slate-400">• ทำแล้ว ${attemptsForExam.length} ครั้ง${maxAtt > 0 ? `/${maxAtt}` : ''}</span>
+                                        ${trendBadge}
                                         ${exhausted ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 font-extrabold">หมดสิทธิ์ทำ</span>` : ''}
                                     </div>
                                     <h4 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white group-hover:text-indigo-600 truncate rich-inline">${renderMarkdown(exam.title || '', { inline: true })}</h4>
                                 </div>
-                                <div class="text-right shrink-0 flex items-center gap-2">
+                                <div class="text-right shrink-0 flex items-center gap-2.5">
                                     <div>
                                         <span class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">${bestScore}/${stats.maxScore}</span>
                                         <span class="block text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400">${pct}%</span>
                                     </div>
-                                    <i class="fas fa-chevron-right text-[10px] text-slate-400 group-hover:text-indigo-500"></i>
+                                    <span class="px-2 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 text-[10px] font-extrabold group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+                                        ประวัติ & เฉลย
+                                    </span>
                                 </div>
                             </div>
                             <div class="w-full h-2 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
@@ -1040,16 +1091,24 @@
                     : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
 
                 return `
-                    <div class="p-3 rounded-xl glass-input flex items-center justify-between gap-2">
-                        <div class="min-w-0 space-y-0.5">
-                            <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-400">
-                                ${courseName ? `<span class="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${escapeHtml(courseName)}</span>` : ''}
-                                ${catName ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400">${escapeHtml(catName)}</span>` : ''}
-                                <span>${stats.questionCount} ข้อ</span>
+                    <div class="p-3 rounded-xl glass-input space-y-2 opacity-90">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0 space-y-0.5">
+                                <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-400">
+                                    ${courseName ? `<span class="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${escapeHtml(courseName)}</span>` : ''}
+                                    ${catName ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400">${escapeHtml(catName)}</span>` : ''}
+                                    <span class="text-slate-500 dark:text-slate-400 font-extrabold">${stats.questionCount} ข้อ</span>
+                                </div>
+                                <h4 class="font-extrabold text-xs sm:text-sm text-slate-800 dark:text-slate-200 truncate rich-inline">${renderMarkdown(exam.title || '', { inline: true })}</h4>
                             </div>
-                            <h4 class="font-extrabold text-xs sm:text-sm text-slate-800 dark:text-slate-200 truncate rich-inline">${renderMarkdown(exam.title || '', { inline: true })}</h4>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="text-[11px] font-bold text-slate-400">0%</span>
+                                <span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${badgeStyle}">${statusText}</span>
+                            </div>
                         </div>
-                        <span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold shrink-0 ${badgeStyle}">${statusText}</span>
+                        <div class="w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                            <div class="h-full rounded-full bg-slate-400/50" style="width: 0%"></div>
+                        </div>
                     </div>
                 `;
             }).join('');
@@ -1064,7 +1123,7 @@
             const html = `
                 <div class="space-y-2.5 text-left max-h-[60vh] overflow-y-auto pr-1 text-xs">
                     ${attempts.map((att, idx) => {
-                        const score = Number(att.total_score !== undefined ? att.total_score : (att.score || 0));
+                        const score = getAttemptScoreValue(att);
                         const stats = getExamRealStats(examId, att);
                         const pct = getAttemptPercentage(att, examId);
                         const dt = new Date(att.submission_time || att.submitted_at || att.created_at).toLocaleString('th-TH');
@@ -1074,7 +1133,7 @@
                                     <div>
                                         <div class="flex items-center gap-1.5">
                                             <span class="font-extrabold text-slate-900 dark:text-white">ครั้งที่ ${idx + 1} (${stats.questionCount} ข้อ)</span>
-                                            ${idx === 0 ? '<span class="px-1.5 py-0.5 rounded bg-sky-600 text-white text-[9px] font-bold">ใช้เทียบสถิติ</span>' : ''}
+                                            ${idx === 0 ? '<span class="px-1.5 py-0.5 rounded bg-sky-600 text-white text-[9px] font-bold">ครั้งแรก</span>' : ''}
                                         </div>
                                         <span class="text-[11px] text-slate-400">${dt}</span>
                                     </div>
@@ -1083,7 +1142,9 @@
                                             <strong class="text-sm text-emerald-600">${score}/${stats.maxScore}</strong>
                                             <span class="block text-[10px] font-bold text-indigo-500">${pct}%</span>
                                         </div>
-                                        <button onclick="window.location.href='student_result.html?attempt_id=${att.id}&exam_id=${examId}&student_id=${currentStudentId}'" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white font-bold text-xs">ดูเฉลย</button>
+                                        <button onclick="window.location.href='student_result.html?attempt_id=${att.id}&exam_id=${examId}&student_id=${currentStudentId}'" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs cursor-pointer">
+                                            ดูผลสอบ & เฉลย
+                                        </button>
                                     </div>
                                 </div>
                                 <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
@@ -1098,7 +1159,7 @@
             Swal.fire({
                 title: `📊 ประวัติการสอบ: ${escapeHtml(exam.title || '')}`,
                 html,
-                width: '560px',
+                width: '580px',
                 confirmButtonText: 'ปิด',
                 confirmButtonColor: '#0284c7',
                 background: isDark ? '#090d16' : '#ffffff',
@@ -1258,12 +1319,11 @@
 
             container.innerHTML = attemptedFreeExams.map(exam => {
                 const attempts = myAttempts.filter(a => String(a.exam_id) === String(exam.id));
-                const bestAtt = attempts.reduce((best, cur) => {
-                    const sCur = Number(cur.total_score !== undefined ? cur.total_score : (cur.score || 0));
-                    const sBest = Number(best.total_score !== undefined ? best.total_score : (best.score || 0));
-                    return sCur > sBest ? cur : best;
-                }, attempts[0]);
-                const bestScore = Number(bestAtt.total_score !== undefined ? bestAtt.total_score : (bestAtt.score || 0));
+                const bestAtt = attempts.reduce((best, cur) =>
+                    getAttemptScoreValue(cur) > getAttemptScoreValue(best) ? cur : best,
+                    attempts[0]
+                );
+                const bestScore = getAttemptScoreValue(bestAtt);
                 const stats = getExamRealStats(exam.id, bestAtt);
                 const pct = getAttemptPercentage(bestAtt, exam.id);
 
@@ -1273,7 +1333,8 @@
                             <div class="min-w-0 space-y-0.5">
                                 <div class="flex items-center gap-1.5 text-[10px] font-bold">
                                     <span class="px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-600 dark:text-teal-300 font-extrabold">🆓 ฟรี</span>
-                                    <span class="text-slate-500 dark:text-slate-400">${stats.questionCount} ข้อ • ทำแล้ว ${attempts.length} ครั้ง</span>
+                                    <span class="text-slate-600 dark:text-slate-300 font-extrabold">${stats.questionCount} ข้อ</span>
+                                    <span class="text-slate-400">• ทำแล้ว ${attempts.length} ครั้ง</span>
                                 </div>
                                 <h4 class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white truncate rich-inline">${renderMarkdown(exam.title || '', { inline: true })}</h4>
                             </div>
