@@ -12,6 +12,8 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
     
     <!-- INSTANT ADMIN AUTH GUARD -->
     <script>
@@ -71,6 +73,62 @@
         }
         .calendar-day { transition: all 0.2s ease; }
         .calendar-day:hover { transform: translateY(-1px); }
+
+        /* Rich Markdown + LaTeX Styling */
+        .rich-md { line-height: 1.65; word-break: break-word; }
+        .rich-md p { margin: 0.25rem 0; }
+        .rich-md p:first-child { margin-top: 0; }
+        .rich-md p:last-child { margin-bottom: 0; }
+        .rich-md ul, .rich-md ol { padding-left: 1.25rem; margin: 0.35rem 0; }
+        .rich-md ul { list-style-type: disc; }
+        .rich-md ol { list-style-type: decimal; }
+        .rich-md li { margin: 0.15rem 0; }
+        .rich-md blockquote {
+            border-left: 3px solid #0284c7;
+            padding-left: 0.75rem;
+            margin: 0.4rem 0;
+            color: #64748b;
+        }
+        .dark .rich-md blockquote { color: #94a3b8; }
+        .rich-md code {
+            background: rgba(148, 163, 184, 0.16);
+            padding: 0.1rem 0.35rem;
+            border-radius: 0.35rem;
+            font-size: 0.85em;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        .rich-md pre {
+            background: #0f172a;
+            color: #f8fafc;
+            padding: 0.65rem 0.85rem;
+            border-radius: 0.6rem;
+            overflow-x: auto;
+            margin: 0.4rem 0;
+            font-size: 0.82em;
+        }
+        .rich-md pre code { background: transparent; padding: 0; color: inherit; }
+        .rich-md table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 0.45rem 0;
+            font-size: 0.9em;
+        }
+        .rich-md th, .rich-md td {
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            padding: 0.35rem 0.55rem;
+        }
+        .rich-md th { background: rgba(148, 163, 184, 0.12); font-weight: 700; }
+        .rich-md img {
+            max-width: 100%;
+            max-height: 280px;
+            border-radius: 0.75rem;
+            margin: 0.4rem 0;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            object-fit: contain;
+            background: #ffffff;
+        }
+        .rich-md strong, .rich-md b { font-weight: 700; }
+        .rich-md .katex-display { margin: 0.45rem 0; overflow-x: auto; overflow-y: hidden; }
     </style>
 </head>
 <body class="bg-slate-50 dark:bg-darkbg min-h-screen transition-colors duration-300 text-slate-900 dark:text-slate-100 pb-20">
@@ -537,7 +595,7 @@
                         <div class="space-y-2">
                             <div class="flex items-center justify-between">
                                 <h4 class="font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                    <i class="fas fa-clipboard-check text-sky-500"></i> ประวัติการทำข้อสอบ (กดตรวจรายข้อเพื่อดูคำตอบและเฉลย)
+                                    <i class="fas fa-clipboard-check text-sky-500"></i> ประวัติการทำข้อสอบ (กดตรวจรายข้อเพื่อดูคำถาม รูปภาพ คำตอบ และเฉลย)
                                 </h4>
                             </div>
                             <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-2xl max-h-72 overflow-y-auto">
@@ -683,36 +741,184 @@ const BLOCKED_STUDENTS_FALLBACK_KEY = 'consult_blocked_students_v1';
             return `${names[(m || 1) - 1]} ${y + 543}`;
         }
 
-        function renderInlineMathHtml(rawText) {
-            const text = String(rawText || '');
+        /**
+         * ถอดรหัส Markdown + Math LaTeX (KaTeX) ให้แสดงผลครบทั้งสมการคณิตศาสตร์, ตัวหนา/เอียง, รายการ, ตาราง, โค้ด และรูปภาพในเนื้อหา
+         */
+        function renderRichMarkdownAndMath(rawText) {
+            const text = String(rawText ?? '');
             if (!text.trim()) return '';
-            if (typeof katex === 'undefined' || typeof katex.renderToString !== 'function') {
-                return escapeHtml(text).replace(/\r?\n/g, '<br>');
-            }
 
             const tokens = [];
             const pushMath = (tex, displayMode) => {
                 const idx = tokens.length;
-                try {
-                    tokens.push(katex.renderToString(String(tex).trim(), {
-                        displayMode: !!displayMode,
-                        throwOnError: false,
-                        strict: false
-                    }));
-                } catch (_) {
+                if (typeof katex !== 'undefined' && typeof katex.renderToString === 'function') {
+                    try {
+                        tokens.push(katex.renderToString(String(tex).trim(), {
+                            displayMode: !!displayMode,
+                            throwOnError: false,
+                            strict: false
+                        }));
+                    } catch (_) {
+                        tokens.push(escapeHtml(tex));
+                    }
+                } else {
                     tokens.push(escapeHtml(tex));
                 }
-                return `@@MATH_${idx}@@`;
+                return `@@MATHTOKEN_${idx}@@`;
             };
 
+            // ปกป้องสมการ LaTeX ก่อนแปลง Markdown เพื่อไม่ให้เครื่องหมาย _, *, \ ถูก Markdown กิน
             let protectedStr = text
                 .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => pushMath(expr, true))
                 .replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => pushMath(expr, true))
                 .replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => pushMath(expr, false))
                 .replace(/(?<!\\)\$(?!\$)([^$\n]+?)(?<!\\)\$(?!\$)/g, (_, expr) => pushMath(expr, false));
 
-            let safeHtml = escapeHtml(protectedStr).replace(/\r?\n/g, '<br>');
-            return safeHtml.replace(/@@MATH_(\d+)@@/g, (_, idxStr) => tokens[parseInt(idxStr, 10)] ?? '');
+            let renderedHtml = '';
+            if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
+                try {
+                    renderedHtml = marked.parse(protectedStr, {
+                        breaks: true,
+                        gfm: true
+                    });
+                } catch (_) {
+                    renderedHtml = escapeHtml(protectedStr).replace(/\r?\n/g, '<br>');
+                }
+            } else {
+                renderedHtml = escapeHtml(protectedStr).replace(/\r?\n/g, '<br>');
+            }
+
+            if (typeof DOMPurify !== 'undefined' && typeof DOMPurify.sanitize === 'function') {
+                renderedHtml = DOMPurify.sanitize(renderedHtml, {
+                    ADD_TAGS: ['img'],
+                    ADD_ATTR: ['src', 'alt', 'title', 'target', 'rel', 'class', 'style']
+                });
+            }
+
+            renderedHtml = renderedHtml.replace(/@@MATHTOKEN_(\d+)@@/g, (_, idxStr) => tokens[parseInt(idxStr, 10)] ?? '');
+            return `<div class="rich-md">${renderedHtml}</div>`;
+        }
+
+        function renderInlineMathHtml(rawText) {
+            return renderRichMarkdownAndMath(rawText);
+        }
+
+        function extractImageUrlsFromRecord(obj) {
+            if (!obj || typeof obj !== 'object') return [];
+            const urls = [];
+            const addUrl = (val) => {
+                if (!val) return;
+                if (Array.isArray(val)) {
+                    val.forEach(addUrl);
+                    return;
+                }
+                const str = String(val).trim();
+                if (!str) return;
+                if (str.startsWith('[') && str.endsWith(']')) {
+                    try {
+                        const parsed = JSON.parse(str);
+                        if (Array.isArray(parsed)) {
+                            parsed.forEach(addUrl);
+                            return;
+                        }
+                    } catch (_) {}
+                }
+                if (/^(https?:\/\/|data:image\/|\/)/i.test(str) && !urls.includes(str)) {
+                    urls.push(str);
+                }
+            };
+
+            const candidateFields = [
+                'image_url', 'question_image', 'question_image_url',
+                'img_url', 'image', 'media_url', 'picture_url',
+                'photo_url', 'images', 'image_urls', 'attachments'
+            ];
+            candidateFields.forEach(key => addUrl(obj[key]));
+            return urls;
+        }
+
+        function getQuestionPromptText(q) {
+            if (!q) return '';
+            const candidates = [
+                q.question_text,
+                q.question,
+                q.content,
+                q.prompt,
+                q.title,
+                q.body,
+                q.text,
+                q.description
+            ];
+            for (const c of candidates) {
+                if (c !== undefined && c !== null && String(c).trim() !== '') {
+                    return String(c);
+                }
+            }
+            return '';
+        }
+
+        function getQuestionExplanationText(q) {
+            if (!q) return '';
+            const candidates = [
+                q.explanation,
+                q.solution_detail,
+                q.solution_text,
+                q.rationale,
+                q.hint,
+                q.detail
+            ];
+            for (const c of candidates) {
+                if (c !== undefined && c !== null && String(c).trim() !== '') {
+                    return String(c);
+                }
+            }
+            return '';
+        }
+
+        function getOptionImageList(q) {
+            if (!q) return [];
+            let raw = q.option_images ?? q.choice_images ?? q.options_images ?? null;
+            if (!raw) return [];
+            if (typeof raw === 'string') {
+                try { raw = JSON.parse(raw); } catch (_) { return []; }
+            }
+            return Array.isArray(raw) ? raw : [];
+        }
+
+        function renderImagesGalleryHtml(urls, altPrefix = 'รูปประกอบคำถาม') {
+            if (!Array.isArray(urls) || urls.length === 0) return '';
+            return `
+                <div class="flex flex-wrap gap-2.5 pt-1.5">
+                    ${urls.map((u, idx) => `
+                        <a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer" class="group relative inline-block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 shadow-sm hover:border-sky-500 transition-all" title="คลิกเพื่อเปิดดูรูปขนาดเต็ม">
+                            <img src="${escapeHtml(u)}" alt="${escapeHtml(altPrefix)} ${idx + 1}" loading="lazy" class="max-h-56 w-auto max-w-full object-contain block" onerror="this.closest('a').style.display='none'">
+                            <span class="opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold">
+                                <i class="fas fa-expand mr-1"></i> ขยาย
+                            </span>
+                        </a>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function buildParentPassageMap(rawQuestions) {
+            const ordered = sortQuestionsInOrder(rawQuestions || []);
+            const map = {};
+            let currentPassage = null;
+            ordered.forEach(item => {
+                if (isPassageHeaderQuestion(item)) {
+                    currentPassage = item;
+                } else if (item && item.id !== undefined) {
+                    if (item.parent_id || item.passage_id || item.group_id) {
+                        const pid = String(item.parent_id || item.passage_id || item.group_id);
+                        const found = ordered.find(x => String(x.id) === pid);
+                        map[String(item.id)] = found || currentPassage;
+                    } else if (currentPassage) {
+                        map[String(item.id)] = currentPassage;
+                    }
+                }
+            });
+            return map;
         }
 
         function toLocalDateKey(dateInput) {
@@ -2778,6 +2984,7 @@ const BLOCKED_STUDENTS_FALLBACK_KEY = 'consult_blocked_students_v1';
                     ensureExamQuestionsLoaded(examId),
                     att && att.id ? ensureAttemptAnswersLoaded(att.id) : Promise.resolve({})
                 ]);
+                const passageMap = buildParentPassageMap(rawQuestions || []);
                 const questions = sortQuestionsInOrder(rawQuestions || []).filter(q => !isPassageHeaderQuestion(q));
 
                 if (!questions || questions.length === 0) {
@@ -2796,6 +3003,8 @@ const BLOCKED_STUDENTS_FALLBACK_KEY = 'consult_blocked_students_v1';
                 const maxScore = calc.maxScore;
 
                 const categoryStats = {};
+                let lastRenderedPassageId = null;
+
                 const questionsHtml = questions.map((rawQ, index) => {
                     const q = hydrateQuestionDetailMeta(rawQ, examId);
                     const rawUserAns = extractStudentAnswer(att, q, index, ansMap);
@@ -2848,11 +3057,104 @@ const BLOCKED_STUDENTS_FALLBACK_KEY = 'consult_blocked_students_v1';
                         ? 'border-amber-500/40'
                         : (isCorrect ? 'border-emerald-500/40' : (isPartial ? 'border-indigo-500/40' : 'border-rose-500/40'));
 
-                    const userAnsHtml = renderInlineMathHtml(userAnsFormatted);
-                    const correctAnsHtml = renderInlineMathHtml(correctAnsFormatted);
+                    // บทความ/โจทย์ร่วม (ถ้ามี)
+                    let passageHtml = '';
+                    const parentPassage = passageMap[String(q.id)];
+                    if (parentPassage && String(parentPassage.id) !== String(lastRenderedPassageId)) {
+                        lastRenderedPassageId = String(parentPassage.id);
+                        const pText = getQuestionPromptText(parentPassage);
+                        const pImgs = extractImageUrlsFromRecord(parentPassage);
+                        if (pText || pImgs.length > 0) {
+                            passageHtml = `
+                                <div class="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-500/30 text-left space-y-2">
+                                    <div class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                                        <i class="fas fa-book-open"></i> บทความ / ข้อมูลประกอบโจทย์ร่วม
+                                    </div>
+                                    ${pText ? `<div class="text-xs text-slate-800 dark:text-slate-200">${renderRichMarkdownAndMath(pText)}</div>` : ''}
+                                    ${renderImagesGalleryHtml(pImgs, 'รูปภาพประกอบบทความ')}
+                                </div>
+                            `;
+                        }
+                    }
+
+                    // เนื้อหาคำถาม + รูปภาพประกอบคำถาม
+                    const promptText = getQuestionPromptText(q);
+                    const questionImgs = extractImageUrlsFromRecord(q);
+                    const questionPromptBlockHtml = (promptText || questionImgs.length > 0) ? `
+                        <div class="p-3 rounded-xl bg-white dark:bg-slate-950/80 border border-slate-200/80 dark:border-slate-800 space-y-2 text-slate-900 dark:text-slate-100">
+                            ${promptText ? `<div class="text-xs leading-relaxed">${renderRichMarkdownAndMath(promptText)}</div>` : ''}
+                            ${renderImagesGalleryHtml(questionImgs, `รูปประกอบข้อที่ ${q.question_number ?? (index + 1)}`)}
+                        </div>
+                    ` : '';
+
+                    // รายการตัวเลือกทั้งหมด (พร้อมรูปภาพของตัวเลือกถ้ามี) สำหรับข้อปรนัย
+                    let choicesOverviewHtml = '';
+                    if (!isEssay) {
+                        const labels = getChoiceLabelsForExam(exam);
+                        const opts = getOptionsListForQuestion(q, exam);
+                        const optImgs = getOptionImageList(q);
+                        const hasMeaningfulOpts = opts.some((opt, oIdx) => {
+                            const lbl = labels[oIdx] || String(oIdx + 1);
+                            return (opt && opt !== lbl && opt !== String(oIdx + 1) && opt !== `ตัวเลือกที่ ${lbl}`) || Boolean(optImgs[oIdx]);
+                        });
+
+                        if (hasMeaningfulOpts) {
+                            const userNormSet = new Set(normalizeAnswerTokens(rawUserAns, q, exam));
+                            const correctRaw = q.correct_answer !== undefined ? q.correct_answer : (q.answer !== undefined ? q.answer : (q.key !== undefined ? q.key : q.solution));
+                            const correctNormSet = new Set(normalizeAnswerTokens(correctRaw, q, exam));
+
+                            choicesOverviewHtml = `
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5">
+                                    ${opts.map((optText, oIdx) => {
+                                        const lbl = labels[oIdx] || String(oIdx + 1);
+                                        const tok = `idx:${oIdx}`;
+                                        const isUserPicked = userNormSet.has(tok);
+                                        const isRightKey = isBonus || correctNormSet.has(tok);
+                                        const optImgUrl = optImgs[oIdx] ? String(optImgs[oIdx]).trim() : '';
+
+                                        let rowCls = 'bg-white/70 dark:bg-slate-950/50 border-slate-200/70 dark:border-slate-800 text-slate-700 dark:text-slate-300';
+                                        let tagPill = '';
+                                        if (isRightKey && isUserPicked) {
+                                            rowCls = 'bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-200';
+                                            tagPill = `<span class="ml-auto px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold shrink-0">✓ ตอบถูก</span>`;
+                                        } else if (isRightKey) {
+                                            rowCls = 'bg-emerald-500/10 border-emerald-500/40 text-emerald-800 dark:text-emerald-200';
+                                            tagPill = `<span class="ml-auto px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[9px] font-extrabold shrink-0">เฉลย</span>`;
+                                        } else if (isUserPicked) {
+                                            rowCls = 'bg-rose-500/15 border-rose-500/50 text-rose-800 dark:text-rose-200';
+                                            tagPill = `<span class="ml-auto px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-extrabold shrink-0">✗ นักเรียนเลือก</span>`;
+                                        }
+
+                                        return `
+                                            <div class="p-2 rounded-xl border ${rowCls} flex items-start gap-2 text-[11px]">
+                                                <span class="w-5 h-5 rounded-md bg-slate-200/80 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-extrabold flex items-center justify-center text-[10px] shrink-0 mt-0.5">${escapeHtml(lbl)}</span>
+                                                <div class="min-w-0 flex-1 space-y-1">
+                                                    <div>${renderRichMarkdownAndMath(optText)}</div>
+                                                    ${optImgUrl ? `<a href="${escapeHtml(optImgUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block"><img src="${escapeHtml(optImgUrl)}" alt="ตัวเลือก ${escapeHtml(lbl)}" loading="lazy" class="max-h-28 rounded-lg border border-slate-200 dark:border-slate-700 bg-white object-contain" onerror="this.style.display='none'"></a>` : ''}
+                                                </div>
+                                                ${tagPill}
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            `;
+                        }
+                    }
+
+                    const explanationText = getQuestionExplanationText(q);
+                    const explanationHtml = explanationText ? `
+                        <div class="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-500/25 text-[11px] text-slate-700 dark:text-slate-200">
+                            <span class="font-extrabold text-amber-700 dark:text-amber-300 block mb-0.5"><i class="fas fa-lightbulb mr-1"></i> คำอธิบายเฉลย:</span>
+                            ${renderRichMarkdownAndMath(explanationText)}
+                        </div>
+                    ` : '';
+
+                    const userAnsHtml = renderRichMarkdownAndMath(userAnsFormatted);
+                    const correctAnsHtml = renderRichMarkdownAndMath(correctAnsFormatted);
 
                     return `
-                        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border ${borderStyle} space-y-2 text-xs text-left">
+                        ${passageHtml}
+                        <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border ${borderStyle} space-y-2.5 text-xs text-left">
                             <div class="flex justify-between items-center gap-2 flex-wrap">
                                 <div class="font-extrabold text-slate-900 dark:text-slate-100">
                                     <span class="text-sky-600 dark:text-sky-400">ข้อที่ ${q.question_number ?? (index + 1)}</span>
@@ -2863,16 +3165,19 @@ const BLOCKED_STUDENTS_FALLBACK_KEY = 'consult_blocked_students_v1';
                                     ${statusBadge}
                                 </div>
                             </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
+                            ${questionPromptBlockHtml}
+                            ${choicesOverviewHtml}
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5 text-[11px]">
                                 <div class="p-2.5 rounded-xl bg-white dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800">
-                                    <span class="text-slate-400 block font-semibold mb-0.5">นักเรียนตอบ:</span>
-                                    <span class="font-bold ${isEssay ? 'text-slate-800 dark:text-slate-200' : (isCorrect ? 'text-emerald-600 dark:text-emerald-400' : (isPartial ? 'text-indigo-600 dark:text-indigo-400' : 'text-rose-600 dark:text-rose-400'))}">${userAnsHtml}</span>
+                                    <span class="text-slate-400 block font-semibold mb-1">นักเรียนตอบ:</span>
+                                    <div class="font-bold ${isEssay ? 'text-slate-800 dark:text-slate-200' : (isCorrect ? 'text-emerald-600 dark:text-emerald-400' : (isPartial ? 'text-indigo-600 dark:text-indigo-400' : 'text-rose-600 dark:text-rose-400'))}">${userAnsHtml}</div>
                                 </div>
                                 <div class="p-2.5 rounded-xl bg-emerald-500/5 dark:bg-emerald-950/20 border border-emerald-500/25">
-                                    <span class="text-emerald-600/80 dark:text-emerald-400/80 block font-semibold mb-0.5">เฉลยที่ถูกต้อง:</span>
-                                    <span class="font-bold text-emerald-700 dark:text-emerald-300">${correctAnsHtml}</span>
+                                    <span class="text-emerald-600/80 dark:text-emerald-400/80 block font-semibold mb-1">เฉลยที่ถูกต้อง:</span>
+                                    <div class="font-bold text-emerald-700 dark:text-emerald-300">${correctAnsHtml}</div>
                                 </div>
                             </div>
+                            ${explanationHtml}
                         </div>
                     `;
                 }).join('');
@@ -2893,7 +3198,7 @@ const BLOCKED_STUDENTS_FALLBACK_KEY = 'consult_blocked_students_v1';
                 const totalPct = maxScore > 0 ? ((score / maxScore) * 100).toFixed(1) : '0.0';
 
                 const detailModalHtml = `
-                    <div class="space-y-4 max-h-[72vh] overflow-y-auto pr-1 text-xs">
+                    <div class="space-y-4 max-h-[75vh] overflow-y-auto pr-1 text-xs">
                         <div class="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/30 flex justify-between items-center gap-3 flex-wrap">
                             <div class="min-w-0 text-left space-y-0.5">
                                 <div class="font-extrabold text-sm text-sky-600 dark:text-sky-400 truncate">${exam ? escapeHtml(exam.title) : 'ชุดข้อสอบ'}</div>
@@ -2914,16 +3219,16 @@ const BLOCKED_STUDENTS_FALLBACK_KEY = 'consult_blocked_students_v1';
                             <div class="font-bold text-slate-700 dark:text-slate-300">📊 สรุปผลคะแนน${hasCriteria ? 'และเกณฑ์การประเมิน' : ''}แยกตามหมวดหมู่:</div>
                             <div class="grid grid-cols-1 gap-2">${categorySummaryHtml}</div>
                         </div>
-                        <div class="space-y-2.5 pt-1">
+                        <div class="space-y-3 pt-1">
                             ${questionsHtml}
                         </div>
                     </div>
                 `;
 
                 await Swal.fire({
-                    title: '📋 ตรวจสอบคำตอบนักเรียนและเฉลยรายข้อ',
+                    title: '📋 ตรวจสอบคำถาม คำตอบนักเรียน และเฉลยรายข้อ',
                     html: detailModalHtml,
-                    width: '780px',
+                    width: '860px',
                     showCloseButton: true,
                     showLoaderOnConfirm: false,
                     confirmButtonText: 'ปิดหน้าต่างตรวจรายข้อ',
@@ -3003,16 +3308,19 @@ const BLOCKED_STUDENTS_FALLBACK_KEY = 'consult_blocked_students_v1';
                     <head>
                         <title>รายงานผลการสอบรายข้อ - ${escapeHtml(name)}</title>
                         <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">
+                        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
                         <style>
                             body { font-family: 'Prompt', sans-serif; padding: 40px; color: #1e293b; }
                             h2 { color: #0284c7; margin-bottom: 5px; }
                             .box { background: #f8fafc; border: 1px solid #cbd5e1; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
                             table { width: 100%; border-collapse: collapse; margin-top: 12px; margin-bottom: 20px; font-size: 13px; }
-                            th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; }
+                            th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; vertical-align: top; }
                             th { background: #f1f5f9; }
                             .correct { color: #10b981; font-weight: bold; }
                             .partial { color: #6366f1; font-weight: bold; }
                             .wrong { color: #ef4444; font-weight: bold; }
+                            .rich-md p { margin: 2px 0; }
+                            .rich-md img, .q-img { max-width: 240px; max-height: 160px; border-radius: 6px; margin-top: 6px; display: block; }
                         </style>
                     </head>
                     <body>
@@ -3034,9 +3342,9 @@ const BLOCKED_STUDENTS_FALLBACK_KEY = 'consult_blocked_students_v1';
                             </tr>
                             ${categoryRows}
                         </table>
-                        <h3>รายละเอียดคำตอบรายข้อ</h3>
+                        <h3>รายละเอียดคำถามและคำตอบรายข้อ</h3>
                         <table>
-                            <tr><th>ข้อที่</th><th>หมวดหมู่</th><th>นักเรียนตอบ</th><th>เฉลย</th><th>ผลลัพธ์</th></tr>
+                            <tr><th style="width:55px;">ข้อที่</th><th>คำถาม / รูปภาพ</th><th>นักเรียนตอบ</th><th>เฉลย</th><th style="width:110px;">ผลลัพธ์</th></tr>
                 `);
 
                 questions.forEach((rawQ, index) => {
@@ -3057,21 +3365,25 @@ const BLOCKED_STUDENTS_FALLBACK_KEY = 'consult_blocked_students_v1';
                     const isPartial = !isBonus && qEarned > 0 && qEarned < qMax;
                     const catTag = q.category_tag && q.category_tag.trim() !== '' ? q.category_tag : 'ทั่วไป';
 
+                    const promptText = getQuestionPromptText(q);
+                    const questionImgs = extractImageUrlsFromRecord(q);
+                    const qImgsHtml = questionImgs.map(u => `<img src="${escapeHtml(u)}" class="q-img">`).join('');
+
                     const cls = isCorrect ? 'correct' : (isPartial ? 'partial' : 'wrong');
                     const lbl = isBonus ? `แจกฟรี (${qEarned}/${qMax})` : (isCorrect ? `ถูกต้อง (${qEarned}/${qMax})` : (isPartial ? `บางส่วน (${qEarned}/${qMax})` : `ตอบผิด (0/${qMax})`));
 
                     printWindow.document.write(`
                         <tr>
-                            <td>${q.question_number ?? (index + 1)}</td>
-                            <td>${escapeHtml(catTag)}</td>
-                            <td><strong>${escapeHtml(displayedUserAns)}</strong></td>
-                            <td><strong>${escapeHtml(displayedCorrectAns)}</strong></td>
+                            <td>${q.question_number ?? (index + 1)}<br><small style="color:#64748b;">[${escapeHtml(catTag)}]</small></td>
+                            <td>${promptText ? renderRichMarkdownAndMath(promptText) : '-'}${qImgsHtml}</td>
+                            <td>${renderRichMarkdownAndMath(displayedUserAns)}</td>
+                            <td>${renderRichMarkdownAndMath(displayedCorrectAns)}</td>
                             <td class="${cls}">${lbl}</td>
                         </tr>
                     `);
                 });
 
-                printWindow.document.write(`</table><script>window.print();<\/script></body></html>`);
+                printWindow.document.write(`</table><script>setTimeout(() => window.print(), 400);<\/script></body></html>`);
                 printWindow.document.close();
             });
         }
