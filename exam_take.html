@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LMS | ศูนย์สอบออนไลน์</title>
-    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
@@ -13,6 +13,7 @@
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="smart_exam_grader.js"></script>
     <script>
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
         tailwind.config = {
@@ -26,7 +27,7 @@
         }
     </script>
     <style>
-        body { font-family: 'Prompt', sans-serif; user-select: none; -webkit-user-select: none; }
+        body { font-family: 'Prompt', sans-serif; user-select: none; -webkit-user-select: none; overflow-x: hidden; }
         .math-editable, .math-editable * { user-select: text !important; -webkit-user-select: text !important; }
         .glass-nav { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(226, 232, 240, 0.8); }
         .dark .glass-nav { background: rgba(2, 6, 23, 0.95); border-bottom: 1px solid rgba(30, 41, 59, 0.8); }
@@ -36,14 +37,14 @@
         .dark .swal2-popup { background-color: #090d16 !important; color: #f8fafc !important; border: 1px solid #1e293b !important; }
 
         .omr-bubble-compact {
-            width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-            font-weight: 700; font-size: 13px; cursor: pointer; transition: all 0.15s ease; border: 2px solid #cbd5e1;
-            background-color: #ffffff; color: #334155;
+            width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-weight: 700; font-size: 12px; cursor: pointer; transition: all 0.15s ease; border: 2px solid #cbd5e1;
+            background-color: #ffffff; color: #334155; flex-shrink: 0;
         }
         .dark .omr-bubble-compact { border-color: #334155; background-color: #0f172a; color: #94a3b8; }
         .omr-bubble-compact.active {
             background-color: #0284c7 !important; color: #ffffff !important; border-color: #0284c7 !important;
-            box-shadow: 0 0 10px rgba(2, 132, 199, 0.5);
+            box-shadow: 0 0 8px rgba(2, 132, 199, 0.45);
         }
         .question-unanswered-highlight {
             border: 2px solid #ef4444 !important;
@@ -58,57 +59,132 @@
         .hide-scrollbar::-webkit-scrollbar { width: 4px; height: 4px; }
         .hide-scrollbar::-webkit-scrollbar-thumb { background: rgba(2, 132, 199, 0.4); border-radius: 9999px; }
 
-        .math-prose h1 { font-size: 1.25rem; font-weight: 800; margin: 0.35rem 0; }
-        .math-prose h2 { font-size: 1.1rem; font-weight: 700; margin: 0.35rem 0; }
-        .math-prose h3 { font-size: 1rem; font-weight: 700; margin: 0.35rem 0; }
-        .math-prose p { margin-bottom: 0.4rem; }
-        .math-prose ul { list-style-type: disc; padding-left: 1.35rem; margin: 0.35rem 0; }
-        .math-prose ol { list-style-type: decimal; padding-left: 1.35rem; margin: 0.35rem 0; }
-        .math-prose code { background: rgba(148, 163, 184, 0.18); padding: 0.1rem 0.35rem; border-radius: 0.35rem; font-size: 0.85em; }
-        .math-prose img { border-radius: 0.75rem; max-height: 340px; object-fit: contain; margin: 0.5rem auto; cursor: zoom-in; transition: transform 0.2s ease; }
+        .math-prose h1 { font-size: 1.2rem; font-weight: 800; margin: 0.3rem 0; }
+        .math-prose h2 { font-size: 1.05rem; font-weight: 700; margin: 0.3rem 0; }
+        .math-prose h3 { font-size: 0.95rem; font-weight: 700; margin: 0.3rem 0; }
+        .math-prose p { margin-bottom: 0.35rem; }
+        .math-prose ul { list-style-type: disc; padding-left: 1.3rem; margin: 0.3rem 0; }
+        .math-prose ol { list-style-type: decimal; padding-left: 1.3rem; margin: 0.3rem 0; }
+        .math-prose code { background: rgba(148, 163, 184, 0.18); padding: 0.1rem 0.3rem; border-radius: 0.3rem; font-size: 0.85em; }
+        .math-prose img { border-radius: 0.75rem; max-height: 300px; object-fit: contain; margin: 0.4rem auto; cursor: zoom-in; transition: transform 0.2s ease; }
         .math-prose img:hover { transform: scale(1.01); }
-        .math-prose .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.25rem 0; margin: 0.35rem 0; }
-        .math-prose .katex { font-size: 1.03em; }
+        .math-prose .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2rem 0; margin: 0.3rem 0; }
+        .math-prose .katex { font-size: 1.02em; }
 
         .math-prose table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 0.65rem 0;
-            border: 1.5px solid #94a3b8;
-            font-size: 0.88em;
-            background-color: #ffffff;
+            width: 100%; border-collapse: collapse; margin: 0.5rem 0;
+            border: 1.5px solid #94a3b8; font-size: 0.85em; background-color: #ffffff;
         }
-        .dark .math-prose table {
-            border-color: #475569;
+        .dark .math-prose table { border-color: #475569; background-color: #0f172a; }
+        .math-prose th, .math-prose td { border: 1px solid #94a3b8; padding: 0.4rem 0.55rem; text-align: left; vertical-align: middle; }
+        .dark .math-prose th, .dark .math-prose td { border-color: #475569; }
+        .math-prose thead th { background-color: #e2e8f0; color: #0f172a; font-weight: 700; border-bottom: 1.5px solid #64748b; }
+        .dark .math-prose thead th { background-color: #1e293b; color: #f8fafc; border-bottom: 1.5px solid #64748b; }
+        .math-prose tbody tr:nth-child(even) td { background-color: #f8fafc; }
+        .dark .math-prose tbody tr:nth-child(even) td { background-color: rgba(30, 41, 59, 0.45); }
+
+        /* สไตล์ช่องว่างรูปแบบใหม่ (Inline Blank / Dropdown / Drag & Drop) */
+        .inline-blank-input {
+            display: inline-block;
+            min-width: 110px;
+            max-width: 240px;
+            padding: 3px 10px;
+            margin: 2px 4px;
+            border-radius: 0.65rem;
+            border: 2px solid #0284c7;
+            background: rgba(2, 132, 199, 0.08);
+            color: inherit;
+            font-family: 'Prompt', sans-serif;
+            font-weight: 700;
+            font-size: 0.92em;
+            text-align: center;
+            outline: none;
+            transition: all 0.15s ease;
+            vertical-align: baseline;
+        }
+        .inline-blank-input:focus {
+            box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.25);
+            background: rgba(255, 255, 255, 0.95);
+        }
+        .dark .inline-blank-input:focus {
+            background: #0f172a;
+        }
+        .inline-dropdown-select {
+            display: inline-block;
+            min-width: 120px;
+            max-width: 100%;
+            padding: 3px 26px 3px 10px;
+            margin: 2px 4px;
+            border-radius: 0.65rem;
+            border: 2px solid #0891b2;
+            background-color: rgba(8, 145, 178, 0.1);
+            font-weight: 700;
+            font-size: 0.9em;
+            outline: none;
+            cursor: pointer;
+            vertical-align: baseline;
+        }
+        .dark .inline-dropdown-select {
             background-color: #0f172a;
+            color: #e0f2fe;
         }
-        .math-prose th,
-        .math-prose td {
-            border: 1px solid #94a3b8;
-            padding: 0.45rem 0.65rem;
-            text-align: left;
+        .drag-drop-zone {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-width: 115px;
+            min-height: 32px;
+            padding: 2px 10px;
+            margin: 2px 4px;
+            border-radius: 0.65rem;
+            border: 2px dashed #c026d3;
+            background: rgba(192, 38, 211, 0.08);
+            font-weight: 700;
+            font-size: 0.88em;
+            color: #a21caf;
+            cursor: pointer;
+            transition: all 0.15s ease;
             vertical-align: middle;
         }
-        .dark .math-prose th,
-        .dark .math-prose td {
-            border-color: #475569;
+        .dark .drag-drop-zone { color: #f0abfc; border-color: #d946ef; }
+        .drag-drop-zone.filled {
+            border-style: solid;
+            background: rgba(192, 38, 211, 0.18);
         }
-        .math-prose thead th {
-            background-color: #e2e8f0;
-            color: #0f172a;
+        .drag-drop-zone.drag-over {
+            transform: scale(1.04);
+            background: rgba(192, 38, 211, 0.25);
+        }
+        .drag-word-chip {
+            padding: 5px 12px;
+            border-radius: 0.75rem;
+            border: 1.5px solid rgba(192, 38, 211, 0.45);
+            background: rgba(255, 255, 255, 0.9);
+            color: #86198f;
             font-weight: 700;
-            border-bottom: 1.5px solid #64748b;
+            font-size: 12px;
+            cursor: grab;
+            transition: all 0.15s ease;
+            user-select: none;
         }
-        .dark .math-prose thead th {
-            background-color: #1e293b;
-            color: #f8fafc;
-            border-bottom: 1.5px solid #64748b;
+        .dark .drag-word-chip {
+            background: #0f172a;
+            color: #f5d0fe;
+            border-color: rgba(217, 70, 239, 0.45);
         }
-        .math-prose tbody tr:nth-child(even) td {
-            background-color: #f8fafc;
+        .drag-word-chip:hover {
+            border-color: #c026d3;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 10px rgba(192, 38, 211, 0.18);
         }
-        .dark .math-prose tbody tr:nth-child(even) td {
-            background-color: rgba(30, 41, 59, 0.45);
+        .drag-word-chip.selected-chip {
+            background: #c026d3 !important;
+            color: #ffffff !important;
+            border-color: #c026d3 !important;
+        }
+        .drag-word-chip.used-chip {
+            opacity: 0.45;
         }
     </style>
 </head>
@@ -116,174 +192,200 @@
 
     <!-- Modal ดูรูปภาพเต็มหน้าจอ (Image Lightbox) -->
     <div id="imageLightboxModal" onclick="if (event.target === this || event.target.id === 'imageLightboxBackdrop') closeImageLightbox()" class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/90 backdrop-blur-md p-4 sm:p-8 cursor-zoom-out">
-        <button type="button" onclick="closeImageLightbox()" class="fixed top-4 right-4 z-[110] w-11 h-11 rounded-full bg-white/15 hover:bg-red-500 text-white border border-white/25 flex items-center justify-center text-lg shadow-xl transition-all cursor-pointer" title="ปิดหน้าต่างรูปภาพ (ESC)">
+        <button type="button" onclick="closeImageLightbox()" class="fixed top-4 right-4 z-[110] w-10 h-10 rounded-full bg-white/15 hover:bg-red-500 text-white border border-white/25 flex items-center justify-center text-base shadow-xl transition-all cursor-pointer" title="ปิดหน้าต่างรูปภาพ (ESC)">
             <i class="fas fa-times"></i>
         </button>
 
         <div id="imageLightboxBackdrop" class="w-full h-full flex flex-col items-center justify-center gap-3">
             <img id="imageLightboxImg" src="" alt="รูปภาพขยายเต็มหน้าจอ" onclick="event.stopPropagation()" class="max-w-[95vw] max-h-[82vh] object-contain rounded-2xl shadow-2xl border border-white/15 bg-white/5 cursor-default select-none" />
-            <div onclick="event.stopPropagation()" class="px-4 py-1.5 rounded-full bg-black/60 text-slate-200 text-xs font-medium border border-white/15 flex items-center gap-2">
-                <i class="fas fa-hand-pointer text-sky-400"></i> คลิกพื้นที่ว่างนอกกรอบภาพ หรือกดปุ่มกากบาท (✕) เพื่อปิด
+            <div onclick="event.stopPropagation()" class="px-3.5 py-1 rounded-full bg-black/60 text-slate-200 text-xs font-medium border border-white/15 flex items-center gap-2">
+                <i class="fas fa-hand-pointer text-sky-400"></i> คลิกพื้นที่ว่างหรือกดปุ่มกากบาท (✕) เพื่อปิด
             </div>
         </div>
     </div>
 
-    <!-- แผงภาพรวมข้อสอบ ลอยอยู่กึ่งกลางซ้าย พร้อมปุ่มซ่อน/แสดง -->
-    <div id="leftFloatOverview" class="fixed left-3 top-1/2 -translate-y-1/2 z-40 hidden lg:flex items-center transition-all duration-300">
-        <div id="overviewCardBody" class="hitech-card rounded-2xl p-3.5 shadow-2xl backdrop-blur-md bg-white/95 dark:bg-darkbox/95 border border-sky-500/40 w-56 space-y-2.5 transition-all duration-300">
-            <div class="flex justify-between items-center pb-2 border-b border-slate-200 dark:border-slate-800">
-                <div class="flex items-center gap-2">
-                    <div class="w-6 h-6 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center text-[11px] font-bold">
+    <!-- Modal ภาพรวมข้อสอบสำหรับจอเล็ก/แท็บเล็ต -->
+    <div id="mobileOverviewModal" onclick="if (event.target === this) toggleMobileOverviewModal(false)" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3">
+        <div class="hitech-card w-full max-w-md rounded-2xl p-4 space-y-3 shadow-2xl border border-sky-500/30">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+                <span class="font-extrabold text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <i class="fas fa-th-large text-sky-500"></i> ภาพรวมข้อสอบ (<span id="mobileOverviewCount">0/0</span>)
+                </span>
+                <button type="button" onclick="toggleMobileOverviewModal(false)" class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center text-xs">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="flex items-center justify-between text-[10px] text-slate-500 font-medium px-1">
+                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-500 inline-block"></span> ปัจจุบัน</span>
+                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> ตอบแล้ว</span>
+                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span> ปักธง</span>
+            </div>
+            <div id="mobileOverviewGridContainer" class="grid grid-cols-6 gap-1.5 max-h-64 overflow-y-auto p-1"></div>
+        </div>
+    </div>
+
+    <!-- แผงภาพรวมข้อสอบ ลอยอยู่กึ่งกลางซ้าย (เริ่มต้นพับเก็บเพื่อไม่บังพื้นที่และไม่ตกขอบ) -->
+    <div id="leftFloatOverview" class="fixed left-0 top-1/2 -translate-y-1/2 z-40 hidden xl:flex items-center transition-all duration-300">
+        <div id="overviewCardBody" style="opacity:0; width:0px; padding:0px; overflow:hidden; pointer-events:none;" class="hitech-card rounded-r-2xl shadow-2xl backdrop-blur-md bg-white/95 dark:bg-darkbox/95 border border-sky-500/40 space-y-2 transition-all duration-300">
+            <div class="flex justify-between items-center pb-1.5 border-b border-slate-200 dark:border-slate-800">
+                <div class="flex items-center gap-1.5">
+                    <div class="w-5 h-5 rounded-md bg-sky-500/10 text-sky-500 flex items-center justify-center text-[10px] font-bold">
                         <i class="fas fa-th-large"></i>
                     </div>
-                    <span class="font-extrabold text-xs text-slate-900 dark:text-white">ภาพรวมข้อสอบ</span>
+                    <span class="font-extrabold text-[11px] text-slate-900 dark:text-white">ภาพรวมข้อสอบ</span>
                 </div>
                 <span id="floatOverviewCount" class="text-[10px] font-bold text-sky-600 dark:text-sky-400">0/0</span>
             </div>
 
-            <!-- แสดงข้อปัจจุบันที่กำลังทำอยู่ -->
-            <div class="px-2.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-between text-[11px]">
-                <span class="text-slate-600 dark:text-slate-300 font-medium flex items-center gap-1.5">
-                    <span class="w-2 h-2 rounded-full bg-sky-500 animate-ping"></span> กำลังอยู่ที่:
+            <div class="px-2 py-1 rounded-lg bg-sky-500/10 border border-sky-500/25 flex items-center justify-between text-[10px]">
+                <span class="text-slate-600 dark:text-slate-300 font-medium flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-sky-500 animate-ping"></span> ข้อปัจจุบัน:
                 </span>
                 <span id="floatCurrentQuestionLabel" class="font-extrabold text-sky-600 dark:text-sky-400">ข้อ 1</span>
             </div>
 
-            <div class="flex items-center justify-between text-[10px] text-slate-500 font-medium px-1">
-                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-500 ring-2 ring-sky-300 inline-block"></span> ปัจจุบัน</span>
-                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> ตอบ</span>
-                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span> ธง</span>
+            <div class="flex items-center justify-between text-[9px] text-slate-500 font-medium px-0.5">
+                <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-sky-500 inline-block"></span> ปัจจุบัน</span>
+                <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span> ตอบ</span>
+                <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span> ธง</span>
             </div>
 
-            <div id="overviewGridContainer" class="grid grid-cols-5 gap-1.5 max-h-56 overflow-y-auto p-1 hide-scrollbar"></div>
+            <div id="overviewGridContainer" class="grid grid-cols-5 gap-1 max-h-52 overflow-y-auto p-0.5 hide-scrollbar"></div>
         </div>
 
-        <button onclick="toggleOverviewSidebar()" id="toggleSidebarBtn" class="ml-1.5 w-6 h-12 bg-white dark:bg-darkbox border border-slate-200 dark:border-slate-800 rounded-r-xl shadow-md text-slate-500 hover:text-sky-500 flex items-center justify-center text-xs transition-all cursor-pointer" title="ซ่อน/แสดง แผงภาพรวม">
-            <i id="toggleSidebarIcon" class="fas fa-chevron-left"></i>
+        <button onclick="toggleOverviewSidebar()" id="toggleSidebarBtn" class="w-7 h-14 bg-white dark:bg-darkbox border border-l-0 border-slate-200 dark:border-slate-800 rounded-r-xl shadow-lg text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-slate-900 flex flex-col items-center justify-center gap-1 text-[10px] transition-all cursor-pointer" title="เปิด/ซ่อน แผงภาพรวมข้อสอบ">
+            <i id="toggleSidebarIcon" class="fas fa-chevron-right"></i>
+            <span class="text-[8px] font-extrabold leading-none">ข้อ</span>
         </button>
     </div>
 
-    <!-- แถบ Navbar ด้านบน -->
+    <!-- แถบ Navbar ด้านบน (กระชับ ไม่ตกขอบทุกขนาดหน้าจอ) -->
     <nav class="glass-nav fixed w-full top-0 z-30">
-        <div class="max-w-7xl mx-auto px-4 h-16 flex justify-between items-center gap-2">
-            <div class="flex items-center gap-3 min-w-0">
-                <div class="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center font-bold text-sm shadow-md shrink-0">
+        <div class="max-w-7xl mx-auto px-3 sm:px-4 h-14 flex justify-between items-center gap-2">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+                <div class="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center font-bold text-xs shadow-sm shrink-0">
                     <i class="fas fa-file-lines"></i>
                 </div>
-                <div class="min-w-0">
+                <div class="min-w-0 flex-1">
                     <h1 id="examTitleNav" class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white truncate">กำลังโหลดข้อสอบ...</h1>
-                    <p id="examSubNav" class="text-[10px] sm:text-[11px] text-slate-500 truncate">กรุณารอสักครู่...</p>
+                    <p id="examSubNav" class="text-[10px] text-slate-500 truncate">กรุณารอสักครู่...</p>
                 </div>
             </div>
 
-            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-                <button id="topSubmitBtn" onclick="confirmSubmitExam()" class="px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5 shrink-0">
-                    <i class="fas fa-paper-plane"></i> <span class="hidden sm:inline">ส่งข้อสอบ</span>
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button type="button" onclick="toggleMobileOverviewModal(true)" class="xl:hidden px-2.5 py-1.5 bg-slate-100 dark:bg-darkinput border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-[11px] font-bold flex items-center gap-1">
+                    <i class="fas fa-th-large text-sky-500"></i>
+                    <span id="navCompactProgressText">0/0</span>
                 </button>
 
-                <div class="hidden md:flex flex-col gap-1 w-28 sm:w-32">
-                    <div class="flex justify-between text-[10px] font-bold">
+                <div class="hidden lg:flex flex-col gap-0.5 w-24">
+                    <div class="flex justify-between text-[9px] font-bold">
                         <span id="autoSaveStatus" class="text-emerald-500 flex items-center gap-1"><i class="fas fa-check-circle"></i> บันทึกแล้ว</span>
                         <span id="navProgressText" class="text-slate-400">0/0</span>
                     </div>
-                    <div class="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                    <div class="w-full bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
                         <div id="navProgressBar" class="bg-sky-500 h-full transition-all duration-300" style="width: 0%"></div>
                     </div>
                 </div>
 
-                <div class="px-3 sm:px-4 py-2 bg-amber-500/15 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-xl font-mono font-bold text-xs flex items-center gap-1.5">
-                    <i class="fas fa-clock animate-pulse"></i>
+                <div class="px-2.5 py-1.5 bg-amber-500/15 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-lg font-mono font-bold text-xs flex items-center gap-1 shrink-0">
+                    <i class="fas fa-clock animate-pulse text-[11px]"></i>
                     <span id="timerDisplay">--:--</span>
                 </div>
-                <button id="themeToggle" class="w-9 h-9 flex items-center justify-center rounded-xl bg-white dark:bg-darkinput border border-slate-200 dark:border-slate-800">
-                    <i class="fas fa-moon text-sm" id="themeIcon"></i>
+
+                <button id="topSubmitBtn" onclick="confirmSubmitExam()" class="px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs rounded-lg shadow-sm transition-all flex items-center gap-1.5 shrink-0">
+                    <i class="fas fa-paper-plane text-[11px]"></i> <span>ส่งข้อสอบ</span>
+                </button>
+
+                <button id="themeToggle" class="w-8 h-8 flex items-center justify-center rounded-lg bg-white dark:bg-darkinput border border-slate-200 dark:border-slate-800 shrink-0" title="สลับธีม">
+                    <i class="fas fa-moon text-xs" id="themeIcon"></i>
                 </button>
             </div>
         </div>
     </nav>
 
-    <main class="max-w-[96rem] mx-auto px-4 pt-24 space-y-6 lg:pl-20">
-        <div id="previewBanner" class="hidden p-4 bg-indigo-500/10 border border-indigo-500/30 rounded-2xl flex justify-between items-center text-xs font-bold text-indigo-600 dark:text-indigo-400">
-            <span><i class="fas fa-eye mr-1.5"></i> โหมดดูตัวอย่างข้อสอบ (Preview Mode - คะแนนจะไม่ถูกบันทึก)</span>
-            <button onclick="window.close()" class="px-3 py-1 bg-indigo-600 text-white rounded-lg">ปิดหน้าต่างนี้</button>
+    <main class="max-w-7xl mx-auto px-3 sm:px-5 pt-18 sm:pt-20 space-y-4">
+        <div id="previewBanner" class="hidden p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl flex justify-between items-center gap-2 text-xs font-bold text-indigo-600 dark:text-indigo-400">
+            <span class="truncate"><i class="fas fa-eye mr-1"></i> โหมดดูตัวอย่างข้อสอบ (Preview Mode - คะแนนจะไม่ถูกบันทึก)</span>
+            <button onclick="window.close()" class="px-2.5 py-1 bg-indigo-600 text-white rounded-lg text-[11px] shrink-0">ปิดหน้าต่าง</button>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             <!-- ฝั่งซ้าย: PDF Viewer -->
-            <div id="pdfViewerCard" class="hidden lg:col-span-8 hitech-card p-4 rounded-3xl space-y-3 sticky top-24">
-                <div class="flex justify-between items-center flex-wrap gap-2">
-                    <h3 class="font-bold text-xs text-red-600 flex items-center gap-1.5"><i class="fas fa-file-pdf"></i> เอกสารข้อสอบ (คลิกค้างแล้วลากดูได้อิสระ)</h3>
+            <div id="pdfViewerCard" class="hidden lg:col-span-7 hitech-card p-3 sm:p-4 rounded-2xl space-y-2.5 sticky top-18">
+                <div class="flex justify-between items-center flex-wrap gap-1.5">
+                    <h3 class="font-bold text-xs text-red-600 flex items-center gap-1.5"><i class="fas fa-file-pdf"></i> เอกสารข้อสอบ</h3>
 
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <button onclick="toggleZoomLock()" id="lockZoomBtn" class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1 transition-all">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button onclick="toggleZoomLock()" id="lockZoomBtn" class="px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1 transition-all">
                             <i class="fas fa-lock-open"></i> ล็อกซูม
                         </button>
 
-                        <div class="flex items-center bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-0.5 shadow-sm">
-                            <button onclick="zoomOut()" class="w-7 h-7 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-sky-500 font-bold rounded-lg transition-all" title="ซูมออก"><i class="fas fa-search-minus text-xs"></i></button>
-                            <span id="pdfZoomLabel" class="px-2 text-[11px] font-mono font-bold text-slate-500">100%</span>
-                            <button onclick="zoomIn()" class="w-7 h-7 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-sky-500 font-bold rounded-lg transition-all" title="ซูมเข้า"><i class="fas fa-search-plus text-xs"></i></button>
-                            <button onclick="resetZoom()" class="px-2 text-[10px] font-bold text-slate-500 hover:text-sky-500" title="รีเซ็ตขนาด">Reset</button>
+                        <div class="flex items-center bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5">
+                            <button onclick="zoomOut()" class="w-6 h-6 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-sky-500 font-bold rounded transition-all" title="ซูมออก"><i class="fas fa-search-minus text-[10px]"></i></button>
+                            <span id="pdfZoomLabel" class="px-1.5 text-[10px] font-mono font-bold text-slate-500">100%</span>
+                            <button onclick="zoomIn()" class="w-6 h-6 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-sky-500 font-bold rounded transition-all" title="ซูมเข้า"><i class="fas fa-search-plus text-[10px]"></i></button>
+                            <button onclick="resetZoom()" class="px-1.5 text-[10px] font-bold text-slate-500 hover:text-sky-500" title="รีเซ็ตขนาด">Reset</button>
                         </div>
 
-                        <button id="pdfDownloadBtn" type="button" onclick="triggerExamFileDownload()" class="hidden px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold rounded-lg shadow-sm flex items-center gap-1.5 transition-all cursor-pointer">
-                            <i class="fas fa-download"></i> <span id="pdfDownloadLabel">ดาวน์โหลดไฟล์ข้อสอบ</span>
+                        <button id="pdfDownloadBtn" type="button" onclick="triggerExamFileDownload()" class="hidden px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded-lg shadow-sm flex items-center gap-1 transition-all cursor-pointer">
+                            <i class="fas fa-download"></i> <span id="pdfDownloadLabel" class="max-w-[120px] truncate">ดาวน์โหลด</span>
                         </button>
 
-                        <span id="pdfNoDownloadBadge" class="px-2.5 py-1 bg-red-500/10 text-red-600 text-[10px] font-bold rounded-lg border border-red-500/20"><i class="fas fa-shield-alt mr-1"></i> ป้องกันดาวน์โหลด</span>
+                        <span id="pdfNoDownloadBadge" class="px-2 py-0.5 bg-red-500/10 text-red-600 text-[10px] font-bold rounded-lg border border-red-500/20"><i class="fas fa-shield-alt mr-1"></i> ป้องกันดาวน์โหลด</span>
                     </div>
                 </div>
 
-                <div id="pdfContainer" class="w-full h-[76vh] bg-slate-100 dark:bg-slate-900 rounded-2xl overflow-auto border p-4 relative select-none cursor-grab active:cursor-grabbing" oncontextmenu="return false;">
-                    <div id="pdfScaleWrapper" class="transition-transform duration-75 origin-top-left flex flex-col items-center gap-4 w-full">
-                        <div class="text-slate-400 text-xs py-20">กำลังเรนเดอร์เอกสารข้อสอบความคมชัดสูง...</div>
+                <div id="pdfContainer" class="w-full h-[76vh] bg-slate-100 dark:bg-slate-900 rounded-xl overflow-auto border p-3 relative select-none cursor-grab active:cursor-grabbing" oncontextmenu="return false;">
+                    <div id="pdfScaleWrapper" class="transition-transform duration-75 origin-top-left flex flex-col items-center gap-3 w-full">
+                        <div class="text-slate-400 text-xs py-16">กำลังเรนเดอร์เอกสารข้อสอบความคมชัดสูง...</div>
                     </div>
                 </div>
             </div>
 
             <!-- ฝั่งขวา: กระดาษคำตอบ OMR / โจทย์ข้อสอบ -->
-            <div id="rightAnswerCard" class="lg:col-span-4 hitech-card p-6 rounded-3xl space-y-6">
-                <div class="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 flex-wrap gap-2">
-                    <div>
-                        <h2 id="answerCardTitle" class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+            <div id="rightAnswerCard" class="lg:col-span-5 hitech-card p-4 sm:p-5 rounded-2xl space-y-4">
+                <div class="flex justify-between items-center pb-2.5 border-b border-slate-200 dark:border-slate-800 flex-wrap gap-2">
+                    <div class="min-w-0">
+                        <h2 id="answerCardTitle" class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
                             <i class="fas fa-list-check text-sky-500"></i> กระดาษคำตอบ
                         </h2>
-                        <p id="choiceFormatSubLabel" class="text-[11px] text-slate-400 mt-1">รูปแบบตัวเลือก: กำลังโหลด...</p>
+                        <p id="choiceFormatSubLabel" class="text-[10px] text-slate-400 mt-0.5">รูปแบบตัวเลือก: กำลังโหลด...</p>
                     </div>
 
-                    <div id="viewModeToggleContainer" class="flex items-center bg-slate-100 dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 text-[11px]">
-                        <button onclick="switchViewMode('step')" id="modeStepBtn" class="px-3 py-1.5 rounded-lg font-bold transition-all bg-sky-600 text-white shadow-sm">ทีละข้อ</button>
-                        <button onclick="switchViewMode('scroll')" id="modeScrollBtn" class="px-3 py-1.5 rounded-lg font-bold transition-all text-slate-500 hover:text-slate-900 dark:hover:text-white">เลื่อนลง</button>
+                    <div id="viewModeToggleContainer" class="flex items-center bg-slate-100 dark:bg-slate-900 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800 text-[11px] shrink-0">
+                        <button onclick="switchViewMode('step')" id="modeStepBtn" class="px-2.5 py-1 rounded-md font-bold transition-all bg-sky-600 text-white shadow-sm">ทีละข้อ</button>
+                        <button onclick="switchViewMode('scroll')" id="modeScrollBtn" class="px-2.5 py-1 rounded-md font-bold transition-all text-slate-500 hover:text-slate-900 dark:hover:text-white">เลื่อนลง</button>
                     </div>
                 </div>
 
                 <!-- แถบดาวน์โหลดไฟล์ข้อสอบสำหรับโหมดออนไลน์/เมื่อเปิดให้ดาวน์โหลดได้ -->
-                <div id="onlineExamDownloadBanner" class="hidden p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-3 flex-wrap">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                            <i class="fas fa-file-arrow-down text-sm"></i>
+                <div id="onlineExamDownloadBanner" class="hidden p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                        <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <i class="fas fa-file-arrow-down text-xs"></i>
                         </div>
                         <div class="min-w-0">
-                            <div class="text-xs font-bold text-emerald-700 dark:text-emerald-300">เปิดให้ดาวน์โหลดไฟล์ข้อสอบได้</div>
-                            <div id="onlineDownloadFileName" class="text-[11px] text-slate-600 dark:text-slate-300 truncate">ไฟล์ข้อสอบ</div>
+                            <div class="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">เปิดให้ดาวน์โหลดไฟล์ข้อสอบได้</div>
+                            <div id="onlineDownloadFileName" class="text-[10px] text-slate-600 dark:text-slate-300 truncate">ไฟล์ข้อสอบ</div>
                         </div>
                     </div>
-                    <button type="button" onclick="triggerExamFileDownload()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 shrink-0 cursor-pointer">
-                        <i class="fas fa-download"></i> ดาวน์โหลดข้อสอบ
+                    <button type="button" onclick="triggerExamFileDownload()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-sm transition-all flex items-center gap-1 shrink-0 cursor-pointer">
+                        <i class="fas fa-download"></i> ดาวน์โหลด
                     </button>
                 </div>
 
-                <div id="questionsListContainer" class="space-y-6">
-                    <div class="text-center py-12 text-slate-400 text-xs">กรุณากดเริ่มทำข้อสอบเพื่อแสดงชุดข้อสอบ</div>
+                <div id="questionsListContainer" class="space-y-4">
+                    <div class="text-center py-10 text-slate-400 text-xs">กำลังโหลดชุดข้อสอบ...</div>
                 </div>
 
-                <div id="stepPaginationFooter" class="hidden pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center">
-                    <button onclick="prevStepQuestion()" id="prevStepBtn" class="px-4 py-2.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed">
-                        <i class="fas fa-arrow-left"></i> ข้อก่อนหน้า
+                <div id="stepPaginationFooter" class="hidden pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center gap-2">
+                    <button onclick="prevStepQuestion()" id="prevStepBtn" class="px-3.5 py-2 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl font-bold text-xs transition-all flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed">
+                        <i class="fas fa-arrow-left"></i> ก่อนหน้า
                     </button>
                     <span id="stepIndicatorText" class="font-mono font-bold text-xs text-sky-600 dark:text-sky-400">ข้อ 1 / 10</span>
-                    <button onclick="nextStepQuestion()" id="nextStepBtn" class="px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed">
-                        ข้อถัดไป <i class="fas fa-arrow-right"></i>
+                    <button onclick="nextStepQuestion()" id="nextStepBtn" class="px-3.5 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed">
+                        ถัดไป <i class="fas fa-arrow-right"></i>
                     </button>
                 </div>
             </div>
@@ -295,6 +397,7 @@
         const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
         const mySupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         const LOCAL_EXAM_FILES_KEY = 'lms_exam_files_fallback_v1';
+        const LOCAL_Q_CONFIG_KEY = 'lms_question_multiblank_meta_v1';
 
         const urlParams = new URLSearchParams(window.location.search);
         const examId = urlParams.get('id') || urlParams.get('exam_id');
@@ -312,18 +415,31 @@
 
         let halfTimeTriggered = false;
         let fiveMinsTriggered = false;
-        let isOverviewHidden = false;
+        let isOverviewHidden = true; // เริ่มต้นซ่อนเพื่อประหยัดพื้นที่หน้าจอและกันตกขอบ
         let isSubmitting = false;
 
         let pdfGlobalDoc = null;
         let currentZoom = 1.0;
         let isZoomLocked = false;
 
-        // ค่าเริ่มต้นเป็นแบบดูทีละข้อ ('step') สามารถสลับเป็น 'scroll' ได้
         let currentViewMode = 'step';
         let currentStepIndex = 0;
         let examRealtimeChannel = null;
         let activeAttemptRecordId = null;
+        let selectedDragWordState = {}; // { [qId]: wordText } สำหรับโหมดคลิกเลือกคำแล้วคลิกวาง
+
+        // ==================== Modal ภาพรวมข้อสอบบนมือถือ/จอเล็ก ====================
+        function toggleMobileOverviewModal(show) {
+            const modal = document.getElementById('mobileOverviewModal');
+            if (!modal) return;
+            if (show) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
 
         // ==================== ระบบดูรูปภาพเต็มหน้าจอ (Image Lightbox) ====================
         function openImageLightbox(src) {
@@ -345,33 +461,27 @@
             if (img) img.src = '';
         }
 
-        // รองรับคลิกที่รูปภาพใด ๆ ภายในเนื้อหาโจทย์ (เช่น รูปใน Markdown) เพื่อขยายเต็มจอด้วย
         document.addEventListener('click', (e) => {
             if (e.target && e.target.tagName === 'IMG' && e.target.closest('.math-prose')) {
                 openImageLightbox(e.target.src);
             }
         });
 
-        function buildExpandableImageBlock(imageUrl, maxHeightClass = 'max-h-72', borderClass = 'border-slate-200 dark:border-slate-700') {
+        function buildExpandableImageBlock(imageUrl, maxHeightClass = 'max-h-60', borderClass = 'border-slate-200 dark:border-slate-700') {
             if (!imageUrl) return '';
             const safeUrl = escapeHtmlText(imageUrl);
             return `
-                <div class="my-4 flex flex-col items-center">
+                <div class="my-3 flex flex-col items-center">
                     <div onclick="openImageLightbox('${safeUrl}')" class="group relative inline-block cursor-zoom-in rounded-xl overflow-hidden border ${borderClass} shadow-sm bg-white/40 dark:bg-slate-900/40" title="คลิกเพื่อขยายดูแบบเต็มหน้าจอ">
                         <img src="${safeUrl}" class="${maxHeightClass} rounded-xl object-contain transition-transform duration-200 group-hover:scale-[1.01]" />
-                        <div class="absolute top-2 right-2 w-8 h-8 rounded-lg bg-slate-900/70 text-white flex items-center justify-center text-xs opacity-85 group-hover:opacity-100 group-hover:bg-sky-600 transition-all shadow">
+                        <div class="absolute top-2 right-2 w-7 h-7 rounded-lg bg-slate-900/70 text-white flex items-center justify-center text-[11px] opacity-85 group-hover:opacity-100 group-hover:bg-sky-600 transition-all shadow">
                             <i class="fas fa-expand"></i>
                         </div>
                     </div>
-                    <button type="button" onclick="openImageLightbox('${safeUrl}')" class="mt-1.5 text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline flex items-center gap-1.5 cursor-pointer">
-                        <i class="fas fa-search-plus"></i> กดที่รูปภาพเพื่อขยายดูแบบเต็มหน้าจอ
-                    </button>
                 </div>
             `;
         }
-        // ================================================================================
 
-        // จัดเรียงลำดับข้อตามเลขข้อ (1, 2, 3, ..., 10, 11) ไม่สลับข้อ
         function sortQuestionsInOrder(list) {
             return [...(list || [])].sort((a, b) => {
                 const strA = String(a?.question_number ?? '').trim();
@@ -392,10 +502,28 @@
         function getQuestionMetaMap() {
             try {
                 const raw = localStorage.getItem(`question_meta_${examId}`);
-                return raw ? JSON.parse(raw) : {};
+                const sharedRaw = localStorage.getItem(LOCAL_Q_CONFIG_KEY);
+                const m1 = raw ? JSON.parse(raw) : {};
+                const m2 = sharedRaw ? JSON.parse(sharedRaw) : {};
+                const merged = { ...m2 };
+                Object.keys(m1).forEach(k => {
+                    merged[k] = { ...(merged[k] || {}), ...(m1[k] || {}) };
+                });
+                return merged;
             } catch (e) {
                 return {};
             }
+        }
+
+        function parseInteractiveConfig(q, meta = {}) {
+            let cfg = q.interactive_config || meta.interactive_config || null;
+            if (typeof cfg === 'string') {
+                try { cfg = JSON.parse(cfg); } catch (e) { cfg = null; }
+            }
+            if (!cfg && q.options && typeof q.options === 'object' && !Array.isArray(q.options) && q.options.__interactive_type) {
+                cfg = q.options;
+            }
+            return cfg || {};
         }
 
         function resolveSharedPassages(examObj) {
@@ -418,7 +546,10 @@
         function hydrateQuestionMeta(q) {
             const metaMap = getQuestionMetaMap();
             const meta = metaMap[String(q.id)] || {};
+            const interactiveCfg = parseInteractiveConfig(q, meta);
+            const resolvedType = String(interactiveCfg.__interactive_type || q.question_type || meta.question_type || 'multiple_choice').toLowerCase();
             const modeStr = String(q.multiple_grading_mode || meta.multiple_grading_mode || '').toLowerCase();
+
             const isBonus = Boolean(
                 q.is_bonus_all ||
                 meta.is_bonus_all ||
@@ -447,15 +578,59 @@
                 ? String(rawPassageId).trim()
                 : null;
 
+            const blanks = Array.isArray(q.blanks) && q.blanks.length > 0
+                ? q.blanks
+                : (Array.isArray(interactiveCfg.blanks) && interactiveCfg.blanks.length > 0
+                    ? interactiveCfg.blanks
+                    : (Array.isArray(meta.blanks) && meta.blanks.length > 0
+                        ? meta.blanks
+                        : (window.SmartExamGrader ? window.SmartExamGrader.parseMultiBlankPrompt(q.question_text || '') : [])));
+
+            let maxScore = (q.score !== undefined && q.score !== null) ? Number(q.score) : (meta.score !== undefined ? Number(meta.score) : 1);
+            if (blanks.length > 0 && blanks.some(b => b.score !== undefined && b.score !== null && b.score !== '')) {
+                const sum = blanks.reduce((acc, b) => acc + (Number(b.score) || 0), 0);
+                if (sum > 0) maxScore = Number(sum.toFixed(4));
+            }
+
             return {
                 ...q,
-                score: (q.score !== undefined && q.score !== null) ? Number(q.score) : (meta.score !== undefined ? Number(meta.score) : 1),
+                question_type: resolvedType,
+                interactive_config: interactiveCfg,
+                blanks,
+                score: maxScore,
                 shared_passage_id: resolvedPassageId,
                 is_bonus_all: isBonus,
                 allow_multi_correct_keys: isSingleMultiKey,
                 is_multiple_answers: isMultiple,
                 multiple_grading_mode: isBonus ? 'bonus_all' : (isSingleMultiKey ? 'single_multi_key' : (q.multiple_grading_mode || meta.multiple_grading_mode || 'all'))
             };
+        }
+
+        function isNewInteractiveBlankType(q) {
+            const t = String(q?.question_type || '').toLowerCase();
+            return ['fill_blank', 'short_answer', 'multi_fill_blank', 'dropdown', 'drag_drop'].includes(t);
+        }
+
+        function isManualOnlyQuestion(q) {
+            const t = String(q?.question_type || '').toLowerCase();
+            if (t === 'essay') return true;
+            const cfg = q?.interactive_config || {};
+            const mode = q?.grading_type || q?.grading_mode || cfg.grading_mode || 'auto';
+            return mode === 'manual';
+        }
+
+        function extractClozeBlanksFromText(rawText) {
+            const blanks = [];
+            const regex = /\[\[(.*?)\]\]/g;
+            let match;
+            while ((match = regex.exec(String(rawText || ''))) !== null) {
+                const parts = match[1].split('|').map(s => s.trim()).filter(Boolean);
+                blanks.push({
+                    answer: parts[0] || '',
+                    choices: parts
+                });
+            }
+            return blanks;
         }
 
         function readLocalExamFilesMetaForExam(targetExamId) {
@@ -544,18 +719,15 @@
             if (pdfBtn) {
                 if (info.canDownload) {
                     pdfBtn.classList.remove('hidden');
-                    if (pdfLabel) pdfLabel.textContent = `ดาวน์โหลด (${info.fileName})`;
+                    if (pdfLabel) pdfLabel.textContent = info.fileName;
                 } else {
                     pdfBtn.classList.add('hidden');
                 }
             }
 
             if (pdfNoBadge) {
-                if (info.canDownload) {
-                    pdfNoBadge.classList.add('hidden');
-                } else {
-                    pdfNoBadge.classList.remove('hidden');
-                }
+                if (info.canDownload) pdfNoBadge.classList.add('hidden');
+                else pdfNoBadge.classList.remove('hidden');
             }
 
             if (onlineBanner) {
@@ -610,7 +782,6 @@
                     setTimeout(() => URL.revokeObjectURL(downloadHref), 60000);
                 }
             } catch (err) {
-                console.error('Download exam file error:', err);
                 window.open(info.url, '_blank', 'noopener');
             }
         };
@@ -683,6 +854,202 @@
             });
         }
 
+        // ==================== ระบบจัดการคำตอบรูปแบบใหม่ (Fill Blank / Multi-Blank / Dropdown / Drag & Drop) ====================
+        function getStudentBlankArray(qId, slotCount) {
+            const raw = studentAnswers[qId];
+            let arr = [];
+            if (Array.isArray(raw)) {
+                arr = [...raw];
+            } else if (typeof raw === 'string' && raw.trim() !== '') {
+                if (raw.trim().startsWith('[')) {
+                    try {
+                        const parsed = JSON.parse(raw);
+                        if (Array.isArray(parsed)) arr = parsed;
+                    } catch (_) {
+                        arr = [raw];
+                    }
+                } else {
+                    arr = [raw];
+                }
+            }
+            while (arr.length < slotCount) arr.push('');
+            return arr;
+        }
+
+        function persistStudentAnswersToLocal(qId) {
+            try {
+                localStorage.setItem(`exam_answers_${examId}_${currentStudentId}`, JSON.stringify(studentAnswers));
+            } catch (e) {}
+            const box = document.getElementById(`q-box-${qId}`);
+            if (box) box.classList.remove('question-unanswered-highlight');
+            updateAutoSaveStatus();
+            updateExamProgress();
+        }
+
+        window.saveSingleBlankAnswer = function(qId, val) {
+            setCurrentQuestionFocus(qId);
+            if (!val || String(val).trim() === '') {
+                delete studentAnswers[qId];
+            } else {
+                studentAnswers[qId] = String(val);
+            }
+            persistStudentAnswersToLocal(qId);
+        };
+
+        window.saveSlotBlankAnswer = function(qId, slotIdx, val, totalSlots, rerenderAfter = false) {
+            setCurrentQuestionFocus(qId);
+            const arr = getStudentBlankArray(qId, totalSlots);
+            arr[slotIdx] = String(val ?? '');
+            const hasAnyVal = arr.some(v => String(v).trim() !== '');
+            if (hasAnyVal) {
+                studentAnswers[qId] = arr;
+            } else {
+                delete studentAnswers[qId];
+            }
+            persistStudentAnswersToLocal(qId);
+            if (rerenderAfter) {
+                renderQuestionsContainer();
+            }
+        };
+
+        // Drag & Drop handlers
+        window.handleWordChipDragStart = function(event, qId, wordText) {
+            event.dataTransfer.setData('text/plain', JSON.stringify({ qId: String(qId), word: String(wordText) }));
+        };
+
+        window.selectDragWordChip = function(qId, wordText) {
+            const key = String(qId);
+            if (selectedDragWordState[key] === wordText) {
+                delete selectedDragWordState[key];
+            } else {
+                selectedDragWordState[key] = wordText;
+            }
+            renderQuestionsContainer();
+        };
+
+        window.handleDropZoneDrop = function(event, qId, slotIdx, totalSlots) {
+            event.preventDefault();
+            event.currentTarget.classList.remove('drag-over');
+            try {
+                const payload = JSON.parse(event.dataTransfer.getData('text/plain') || '{}');
+                if (String(payload.qId) === String(qId) && payload.word) {
+                    delete selectedDragWordState[String(qId)];
+                    saveSlotBlankAnswer(qId, slotIdx, payload.word, totalSlots, true);
+                }
+            } catch (_) {}
+        };
+
+        window.handleDropZoneClick = function(qId, slotIdx, totalSlots) {
+            const key = String(qId);
+            const pickedWord = selectedDragWordState[key];
+            const arr = getStudentBlankArray(qId, totalSlots);
+            if (pickedWord) {
+                delete selectedDragWordState[key];
+                saveSlotBlankAnswer(qId, slotIdx, pickedWord, totalSlots, true);
+            } else if (arr[slotIdx]) {
+                saveSlotBlankAnswer(qId, slotIdx, '', totalSlots, true);
+            }
+        };
+
+        function getDeterministicChoiceOrder(qId, slotIdx, items) {
+            const list = [...items];
+            if (list.length <= 1) return list;
+            const seedBase = String(qId).split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) + (slotIdx * 31);
+            return list
+                .map((item, idx) => ({ item, sortKey: ((seedBase + (idx + 1) * 97) % 101) }))
+                .sort((a, b) => a.sortKey - b.sortKey)
+                .map(x => x.item);
+        }
+
+        function renderInteractiveClozeHtml(q, rawText) {
+            const qId = String(q.id);
+            const qType = String(q.question_type || '').toLowerCase();
+            const extracted = extractClozeBlanksFromText(rawText);
+            const totalSlots = Math.max(extracted.length, Array.isArray(q.blanks) ? q.blanks.length : 0);
+            const currentArr = getStudentBlankArray(qId, totalSlots);
+
+            let slotCounter = 0;
+            const withTokens = String(rawText || '').replace(/\[\[(.*?)\]\]/g, (_, inner) => {
+                const idx = slotCounter++;
+                const parts = inner.split('|').map(s => s.trim()).filter(Boolean);
+                const val = currentArr[idx] || '';
+
+                if (qType === 'dropdown') {
+                    const shuffled = getDeterministicChoiceOrder(qId, idx, parts);
+                    const optionsHtml = [`<option value="">-- เลือกคำตอบ --</option>`]
+                        .concat(shuffled.map(opt => `<option value="${escapeHtmlText(opt)}" ${val === opt ? 'selected' : ''}>${escapeHtmlText(opt)}</option>`))
+                        .join('');
+                    return `CLZSLOT_${idx}_START<select onchange="saveSlotBlankAnswer('${qId}', ${idx}, this.value, ${totalSlots}, false)" class="inline-dropdown-select text-cyan-800 dark:text-cyan-200">${optionsHtml}</select>CLZSLOT_${idx}_END`;
+                }
+
+                if (qType === 'drag_drop') {
+                    const filledCls = val ? 'filled' : '';
+                    const labelHtml = val
+                        ? `<span>${escapeHtmlText(val)}</span><i class="fas fa-times-circle text-[10px] opacity-70" title="คลิกเพื่อลบคำออก"></i>`
+                        : `<span class="opacity-70 text-[11px]">วางคำที่ ${idx + 1}</span>`;
+                    return `CLZSLOT_${idx}_START<span ondragover="event.preventDefault(); this.classList.add('drag-over');" ondragleave="this.classList.remove('drag-over');" ondrop="handleDropZoneDrop(event, '${qId}', ${idx}, ${totalSlots})" onclick="handleDropZoneClick('${qId}', ${idx}, ${totalSlots})" class="drag-drop-zone ${filledCls}">${labelHtml}</span>CLZSLOT_${idx}_END`;
+                }
+
+                return `CLZSLOT_${idx}_START<input type="text" value="${escapeHtmlText(val)}" oninput="saveSlotBlankAnswer('${qId}', ${idx}, this.value, ${totalSlots}, false)" placeholder="ช่องที่ ${idx + 1}" class="math-editable inline-blank-input" />CLZSLOT_${idx}_END`;
+            });
+
+            // แยก HTML ของ input/select/dropzone ออกก่อนผ่าน Markdown เพื่อไม่ให้ Marked แปลงเพี้ยน
+            const slotHtmlMap = [];
+            const protectedSlotText = withTokens.replace(/CLZSLOT_(\d+)_START([\s\S]*?)CLZSLOT_\1_END/g, (_, idxStr, innerHtml) => {
+                const tokenIdx = slotHtmlMap.length;
+                slotHtmlMap.push(innerHtml);
+                return `SLOTPLACEHOLDER${tokenIdx}ENDSLOT`;
+            });
+
+            let rendered = renderStudentMathText(protectedSlotText);
+            rendered = rendered.replace(/SLOTPLACEHOLDER(\d+)ENDSLOT/g, (_, idxStr) => {
+                const i = parseInt(idxStr, 10);
+                return slotHtmlMap[i] !== undefined ? slotHtmlMap[i] : '';
+            });
+            return rendered;
+        }
+
+        function buildDragWordBankHtml(q, rawText) {
+            const qId = String(q.id);
+            const extracted = extractClozeBlanksFromText(rawText);
+            const cfg = q.interactive_config || {};
+            const extraDistractors = Array.isArray(cfg.distractors) ? cfg.distractors : [];
+            const allWords = [];
+            extracted.forEach(item => {
+                (item.choices || []).forEach(w => {
+                    if (w && !allWords.includes(w)) allWords.push(w);
+                });
+            });
+            extraDistractors.forEach(w => {
+                const clean = String(w || '').trim();
+                if (clean && !allWords.includes(clean)) allWords.push(clean);
+            });
+
+            const orderedWords = getDeterministicChoiceOrder(qId, 99, allWords);
+            const currentArr = getStudentBlankArray(qId, extracted.length);
+            const selectedWord = selectedDragWordState[qId] || '';
+
+            const chipsHtml = orderedWords.map(w => {
+                const isUsed = currentArr.includes(w);
+                const isPicked = selectedWord === w;
+                return `
+                    <button type="button" draggable="true" ondragstart="handleWordChipDragStart(event, '${qId}', '${escapeHtmlText(w).replace(/'/g, "\\'")}')" onclick="selectDragWordChip('${qId}', '${escapeHtmlText(w).replace(/'/g, "\\'")}')" class="drag-word-chip ${isUsed ? 'used-chip' : ''} ${isPicked ? 'selected-chip' : ''}">
+                        <i class="fas fa-grip-vertical text-[10px] opacity-60 mr-1"></i>${escapeHtmlText(w)}
+                    </button>
+                `;
+            }).join('');
+
+            return `
+                <div class="p-3 rounded-xl bg-fuchsia-500/10 border border-fuchsia-500/30 space-y-2">
+                    <div class="text-[11px] font-bold text-fuchsia-700 dark:text-fuchsia-300 flex items-center justify-between flex-wrap gap-1">
+                        <span><i class="fas fa-hand-pointer mr-1"></i> คลังคำศัพท์ (ลากคำไปวางในช่องว่าง หรือแตะเลือกคำแล้วแตะช่องวาง)</span>
+                        ${selectedWord ? `<span class="text-[10px] bg-fuchsia-600 text-white px-2 py-0.5 rounded-full">กำลังเลือก: "${escapeHtmlText(selectedWord)}"</span>` : ''}
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">${chipsHtml}</div>
+                </div>
+            `;
+        }
+
         window.refreshEssayMathPreview = function(qId) {
             const ta = document.getElementById(`ans-${qId}`);
             const prev = document.getElementById(`essay-math-preview-${qId}`);
@@ -731,30 +1098,29 @@
                 { label: '$\\theta$', snippet: '$\\theta$' },
                 { label: '$\\le$', snippet: '$\\le$' },
                 { label: '$\\ge$', snippet: '$\\ge$' },
-                { label: '$\\neq$', snippet: '$\\neq$' },
                 { label: '$$...$$', snippet: '\n$$\\frac{a}{b}$$\n' }
             ];
 
             const btnsHtml = mathButtons.map(b => `
-                <button type="button" onclick="insertEssayMathSymbol('${qId}', '${b.snippet.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/'/g, "\\'")}')" class="px-2 py-1 bg-purple-600/15 hover:bg-purple-600/25 text-purple-700 dark:text-purple-300 border border-purple-500/30 rounded-lg text-[11px] font-bold transition-all cursor-pointer">
+                <button type="button" onclick="insertEssayMathSymbol('${qId}', '${b.snippet.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/'/g, "\\'")}')" class="px-2 py-0.5 bg-purple-600/15 hover:bg-purple-600/25 text-purple-700 dark:text-purple-300 border border-purple-500/30 rounded-md text-[10px] font-bold transition-all cursor-pointer">
                     ${escapeHtmlText(b.label)}
                 </button>
             `).join('');
 
             return `
-                <div class="math-editable space-y-2">
-                    <div class="flex items-center justify-between flex-wrap gap-2">
-                        <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                            <i class="fas fa-square-root-variable text-purple-500 mr-1"></i> รองรับพิมพ์สมการด้วย <code class="text-purple-600 dark:text-purple-300">$...$</code> หรือ <code class="text-purple-600 dark:text-purple-300">$$...$$</code> (รวมถึงตัวเลขในสมการ)
+                <div class="math-editable space-y-1.5">
+                    <div class="flex items-center justify-between flex-wrap gap-1.5">
+                        <span class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                            <i class="fas fa-square-root-variable text-purple-500 mr-1"></i> รองรับสมการ <code>$...$</code> หรือ <code>$$...$$</code>
                         </span>
-                        <button type="button" onclick="toggleEssayMathPreview('${qId}')" class="px-2.5 py-1 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-[11px] font-bold cursor-pointer">
+                        <button type="button" onclick="toggleEssayMathPreview('${qId}')" class="px-2 py-0.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-md text-[10px] font-bold cursor-pointer">
                             <i class="fas fa-eye mr-1"></i> ดูผลสมการ
                         </button>
                     </div>
-                    <div class="flex items-center gap-1.5 flex-wrap">
+                    <div class="flex items-center gap-1 flex-wrap">
                         ${btnsHtml}
                     </div>
-                    <div id="essay-math-preview-${qId}" class="${hasMath ? '' : 'hidden'} p-3 rounded-xl bg-white dark:bg-slate-950/70 border border-purple-500/30 math-prose text-sm text-slate-900 dark:text-slate-100">${renderStudentMathText(currentVal || '')}</div>
+                    <div id="essay-math-preview-${qId}" class="${hasMath ? '' : 'hidden'} p-2.5 rounded-xl bg-white dark:bg-slate-950/70 border border-purple-500/30 math-prose text-xs text-slate-900 dark:text-slate-100">${renderStudentMathText(currentVal || '')}</div>
                 </div>
             `;
         }
@@ -773,9 +1139,7 @@
         });
 
         window.addEventListener('pageshow', function (event) {
-            if (event.persisted) {
-                window.location.reload();
-            }
+            if (event.persisted) window.location.reload();
         });
 
         const htmlElement = document.documentElement;
@@ -832,10 +1196,10 @@
                 cardBody.style.opacity = '1';
                 cardBody.style.transform = 'translateX(0)';
                 cardBody.style.pointerEvents = 'auto';
-                cardBody.style.width = '14rem';
-                cardBody.style.padding = '0.875rem';
+                cardBody.style.width = '13rem';
+                cardBody.style.padding = '0.75rem';
                 toggleIcon.className = 'fas fa-chevron-left';
-                container.style.left = '0.75rem';
+                container.style.left = '0.5rem';
             }
         }
 
@@ -843,10 +1207,10 @@
             isZoomLocked = !isZoomLocked;
             const btn = document.getElementById('lockZoomBtn');
             if (isZoomLocked) {
-                btn.className = 'px-2.5 py-1 bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[11px] font-bold rounded-lg border border-amber-500/30 flex items-center gap-1 transition-all';
+                btn.className = 'px-2 py-1 bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[10px] font-bold rounded-lg border border-amber-500/30 flex items-center gap-1 transition-all';
                 btn.innerHTML = `<i class="fas fa-lock"></i> ล็อกซูมแล้ว`;
             } else {
-                btn.className = 'px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1 transition-all';
+                btn.className = 'px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1 transition-all';
                 btn.innerHTML = `<i class="fas fa-lock-open"></i> ล็อกซูม`;
             }
         }
@@ -899,26 +1263,61 @@
             return true;
         }
 
+        function isQuestionAnsweredValue(ans) {
+            if (ans === undefined || ans === null) return false;
+            if (Array.isArray(ans)) return ans.some(v => v !== undefined && v !== null && String(v).trim() !== '');
+            return String(ans).trim() !== '';
+        }
+
         function hasAnyAnswered() {
-            return Object.values(studentAnswers).some(ans => {
-                if (ans === undefined || ans === null) return false;
-                if (Array.isArray(ans)) return ans.length > 0;
-                return String(ans).trim() !== '';
-            });
+            return Object.values(studentAnswers).some(isQuestionAnsweredValue);
         }
 
         function calculateQuestionScore(q, studentAns) {
             const hydrated = hydrateQuestionMeta(q);
-            const isEssay = hydrated.question_type === 'essay';
+            const qType = String(hydrated.question_type || '').toLowerCase();
+            const isManual = isManualOnlyQuestion(hydrated);
             const isBonusAll = !!hydrated.is_bonus_all;
             const isMultiple = !isBonusAll && !!hydrated.is_multiple_answers;
             const isSingleMultiKey = !isBonusAll && !isMultiple && !!hydrated.allow_multi_correct_keys;
             const maxQScore = Number(hydrated.score);
             const fullPoints = (!Number.isNaN(maxQScore) && maxQScore >= 0) ? maxQScore : 1;
 
-            if (isEssay) return 0;
+            if (isManual) return 0;
             if (isBonusAll) return fullPoints;
-            if (studentAns === undefined || studentAns === null) return 0;
+            if (!isQuestionAnsweredValue(studentAns)) return 0;
+
+            // รูปแบบคำตอบใหม่: เติมคำสั้น / เติมคำหลายช่อง / Dropdown / Drag & Drop
+            if (isNewInteractiveBlankType(hydrated)) {
+                const cfg = hydrated.interactive_config || {};
+                const blanks = Array.isArray(hydrated.blanks) ? hydrated.blanks : [];
+                const isMultiBlank = qType === 'multi_fill_blank' || qType === 'dropdown' || qType === 'drag_drop' || cfg.layout_mode === 'inline_multi' || blanks.length > 0;
+
+                if (window.SmartExamGrader) {
+                    if (isMultiBlank) {
+                        const res = window.SmartExamGrader.gradeMultiBlankQuestion(studentAns, {
+                            question_text: hydrated.question_text || '',
+                            blanks,
+                            correct_answer: hydrated.correct_answer,
+                            max_score: fullPoints,
+                            is_math: hydrated.is_math !== false,
+                            match_mode: cfg.match_mode || 'exact',
+                            scoring_mode: cfg.scoring_mode || 'partial',
+                            onlyFirstChoiceIsCorrect: qType === 'dropdown'
+                        });
+                        return Number((res?.earnedScore || 0).toFixed(4));
+                    }
+
+                    const acceptedSpec = Array.isArray(cfg.accepted_answers) && cfg.accepted_answers.length > 0
+                        ? cfg.accepted_answers
+                        : (hydrated.acceptable_answers || hydrated.correct_answer || '');
+                    const matched = window.SmartExamGrader.isSingleBlankMatch(studentAns, acceptedSpec, {
+                        isMathMode: hydrated.is_math !== false,
+                        matchMode: cfg.match_mode || 'exact'
+                    });
+                    return matched ? fullPoints : 0;
+                }
+            }
 
             let correctAnsArr = hydrated.correct_answer;
             if (typeof correctAnsArr === 'string') {
@@ -1028,49 +1427,44 @@
 
                 if (nums.length > 0) {
                     const isContiguous = nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
-                    if (nums.length === 1) {
-                        rangeBadge = `ใช้ตอบคำถามข้อที่ ${nums[0]}`;
-                    } else if (isContiguous) {
-                        rangeBadge = `ใช้ตอบคำถามข้อที่ ${nums[0]} - ${nums[nums.length - 1]}`;
-                    } else {
-                        rangeBadge = `ใช้ตอบคำถามข้อที่ ${nums.join(', ')}`;
-                    }
+                    if (nums.length === 1) rangeBadge = `ใช้ตอบข้อที่ ${nums[0]}`;
+                    else if (isContiguous) rangeBadge = `ใช้ตอบข้อที่ ${nums[0]}-${nums[nums.length - 1]}`;
+                    else rangeBadge = `ใช้ตอบข้อที่ ${nums.join(', ')}`;
                 }
             }
 
             if (compact) {
                 return `
-                    <div class="p-4 bg-teal-500/10 dark:bg-teal-950/30 backdrop-blur-md rounded-2xl border border-teal-500/35 space-y-2.5 shadow-sm">
-                        <div class="flex items-center justify-between flex-wrap gap-2 pb-1.5 border-b border-teal-500/20">
+                    <div class="p-3.5 bg-teal-500/10 dark:bg-teal-950/30 backdrop-blur-md rounded-xl border border-teal-500/35 space-y-2 shadow-sm">
+                        <div class="flex items-center justify-between flex-wrap gap-1.5 pb-1.5 border-b border-teal-500/20">
                             <span class="font-extrabold text-xs text-teal-700 dark:text-teal-300 flex items-center gap-1.5">
                                 <i class="fas fa-book-open"></i> ${escapeHtmlText(title)}
                             </span>
-                            ${rangeBadge ? `<span class="px-2 py-0.5 bg-teal-600 text-white font-bold text-[10px] rounded-md">${rangeBadge}</span>` : ''}
+                            ${rangeBadge ? `<span class="px-2 py-0.5 bg-teal-600 text-white font-bold text-[10px] rounded">${rangeBadge}</span>` : ''}
                         </div>
                         <div class="text-xs text-slate-800 dark:text-slate-100 leading-relaxed math-prose">
                             ${renderedContent}
                         </div>
-                        ${passageObj.image_url ? buildExpandableImageBlock(passageObj.image_url, 'max-h-52', 'border-teal-500/25') : ''}
+                        ${passageObj.image_url ? buildExpandableImageBlock(passageObj.image_url, 'max-h-48', 'border-teal-500/25') : ''}
                     </div>
                 `;
             }
 
             return `
-                <div class="p-6 sm:p-7 bg-teal-500/10 dark:bg-teal-950/30 backdrop-blur-md rounded-2xl border-2 border-teal-500/35 space-y-4 shadow-sm">
-                    <div class="flex items-center justify-between flex-wrap gap-2 pb-2.5 border-b border-teal-500/20">
-                        <span class="font-extrabold text-sm text-teal-700 dark:text-teal-300 flex items-center gap-2">
+                <div class="p-4 sm:p-5 bg-teal-500/10 dark:bg-teal-950/30 backdrop-blur-md rounded-2xl border border-teal-500/35 space-y-3 shadow-sm">
+                    <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-teal-500/20">
+                        <span class="font-extrabold text-xs sm:text-sm text-teal-700 dark:text-teal-300 flex items-center gap-1.5">
                             <i class="fas fa-book-open"></i> ${escapeHtmlText(title)}
                         </span>
-                        ${rangeBadge ? `<span class="px-3 py-1 bg-teal-600 text-white font-bold text-xs rounded-lg shadow-sm">${rangeBadge}</span>` : ''}
+                        ${rangeBadge ? `<span class="px-2.5 py-0.5 bg-teal-600 text-white font-bold text-[11px] rounded-md shadow-sm">${rangeBadge}</span>` : ''}
                     </div>
-                    <div class="text-sm sm:text-base text-slate-800 dark:text-slate-100 leading-loose math-prose">
+                    <div class="text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-relaxed math-prose">
                         ${renderedContent}
                     </div>
-                    ${passageObj.image_url ? buildExpandableImageBlock(passageObj.image_url, 'max-h-80', 'border-teal-500/25') : ''}
+                    ${passageObj.image_url ? buildExpandableImageBlock(passageObj.image_url, 'max-h-64', 'border-teal-500/25') : ''}
                 </div>
             `;
         }
-        // ================================================================================
 
         async function initPage() {
             if (!checkStudentAuth()) return;
@@ -1221,7 +1615,7 @@
 
             if (hasPdf) {
                 if (pdfCard) pdfCard.classList.remove('hidden');
-                if (rightCard) rightCard.className = 'lg:col-span-4 hitech-card p-6 rounded-3xl space-y-6';
+                if (rightCard) rightCard.className = 'lg:col-span-5 hitech-card p-4 sm:p-5 rounded-2xl space-y-4';
                 if (answerCardTitle) answerCardTitle.innerHTML = `<i class="fas fa-list-check text-sky-500"></i> กระดาษคำตอบ`;
                 if (viewModeToggleContainer) {
                     viewModeToggleContainer.classList.remove('hidden');
@@ -1231,7 +1625,7 @@
                 initPdfZoomAndPanInteractions();
             } else {
                 if (pdfCard) pdfCard.classList.add('hidden');
-                if (rightCard) rightCard.className = 'lg:col-span-12 hitech-card p-8 rounded-3xl space-y-8 max-w-4xl mx-auto w-full';
+                if (rightCard) rightCard.className = 'lg:col-span-12 hitech-card p-4 sm:p-6 rounded-2xl space-y-5 max-w-4xl mx-auto w-full';
                 if (answerCardTitle) answerCardTitle.innerHTML = `<i class="fas fa-file-lines text-sky-500"></i> แบบทดสอบออนไลน์ & ตัวเลือกคำตอบ`;
                 if (viewModeToggleContainer) {
                     viewModeToggleContainer.classList.remove('hidden');
@@ -1300,7 +1694,7 @@
 
         async function loadAndRenderPDF(url) {
             const container = document.getElementById('pdfScaleWrapper');
-            container.innerHTML = `<div class="text-slate-400 text-xs py-20">กำลังโหลดเอกสารข้อสอบ...</div>`;
+            container.innerHTML = `<div class="text-slate-400 text-xs py-16">กำลังโหลดเอกสารข้อสอบ...</div>`;
             try {
                 const loadingTask = pdfjsLib.getDocument(url);
                 pdfGlobalDoc = await loadingTask.promise;
@@ -1315,7 +1709,7 @@
                     canvas.width = viewport.width;
                     canvas.style.width = '100%';
                     canvas.style.height = 'auto';
-                    canvas.className = 'shadow-md rounded-lg mb-4 bg-white';
+                    canvas.className = 'shadow-md rounded-lg mb-3 bg-white';
 
                     await page.render({ canvasContext: context, viewport: viewport }).promise;
                     container.appendChild(canvas);
@@ -1336,11 +1730,8 @@
                 if (isZoomLocked) return;
                 e.preventDefault();
                 const zoomIntensity = 0.1;
-                if (e.deltaY < 0) {
-                    currentZoom = Math.min(currentZoom + zoomIntensity, 4.0);
-                } else {
-                    currentZoom = Math.max(currentZoom - zoomIntensity, 0.5);
-                }
+                if (e.deltaY < 0) currentZoom = Math.min(currentZoom + zoomIntensity, 4.0);
+                else currentZoom = Math.max(currentZoom - zoomIntensity, 0.5);
                 updateZoomUI();
             }, { passive: false });
 
@@ -1400,6 +1791,7 @@
         }
 
         function scrollToQuestion(qId) {
+            toggleMobileOverviewModal(false);
             const answerable = getAnswerableQuestions();
             const idx = answerable.findIndex(q => String(q.id) === String(qId));
             if (idx !== -1) {
@@ -1426,11 +1818,11 @@
             const stepBtn = document.getElementById('modeStepBtn');
 
             if (mode === 'scroll') {
-                scrollBtn.className = 'px-3 py-1.5 rounded-lg font-bold transition-all bg-sky-600 text-white shadow-sm';
-                stepBtn.className = 'px-3 py-1.5 rounded-lg font-bold transition-all text-slate-500 hover:text-slate-900 dark:hover:text-white';
+                scrollBtn.className = 'px-2.5 py-1 rounded-md font-bold transition-all bg-sky-600 text-white shadow-sm';
+                stepBtn.className = 'px-2.5 py-1 rounded-md font-bold transition-all text-slate-500 hover:text-slate-900 dark:hover:text-white';
             } else {
-                stepBtn.className = 'px-3 py-1.5 rounded-lg font-bold transition-all bg-sky-600 text-white shadow-sm';
-                scrollBtn.className = 'px-3 py-1.5 rounded-lg font-bold transition-all text-slate-500 hover:text-slate-900 dark:hover:text-white';
+                stepBtn.className = 'px-2.5 py-1 rounded-md font-bold transition-all bg-sky-600 text-white shadow-sm';
+                scrollBtn.className = 'px-2.5 py-1 rounded-md font-bold transition-all text-slate-500 hover:text-slate-900 dark:hover:text-white';
             }
             renderQuestionsContainer();
             updateExamProgress();
@@ -1457,11 +1849,38 @@
             const autoSaveEl = document.getElementById('autoSaveStatus');
             if (!autoSaveEl) return;
             autoSaveEl.className = 'text-sky-500 flex items-center gap-1 transition-all';
-            autoSaveEl.innerHTML = `<i class="fas fa-spinner fa-spin"></i> กำลังบันทึก...`;
+            autoSaveEl.innerHTML = `<i class="fas fa-spinner fa-spin"></i> บันทึก...`;
             setTimeout(() => {
                 autoSaveEl.className = 'text-emerald-500 flex items-center gap-1 transition-all';
                 autoSaveEl.innerHTML = `<i class="fas fa-check-circle"></i> บันทึกแล้ว`;
             }, 300);
+        }
+
+        function buildOverviewButtonsHtml(answerable) {
+            return answerable.map((q, idx) => {
+                const qNum = q.question_number || (idx + 1);
+                const isAnswered = isQuestionAnsweredValue(studentAnswers[q.id]);
+                const isFlagged = flaggedQuestions[q.id];
+                const isCurrent = (idx === currentStepIndex);
+
+                let bgClass = 'bg-slate-100 dark:bg-darkinput text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-sky-400';
+                if (isAnswered) bgClass = 'bg-emerald-500 text-white border-emerald-600 shadow-sm';
+                if (isFlagged) bgClass = 'bg-amber-500 text-white border-amber-600 shadow-sm';
+                if (isCurrent && !isAnswered && !isFlagged) {
+                    bgClass = 'bg-sky-600 text-white border-sky-500 shadow-md';
+                }
+
+                const currentRingClass = isCurrent
+                    ? 'ring-2 ring-sky-400 dark:ring-sky-300 scale-105 z-10 font-extrabold'
+                    : '';
+
+                return `
+                    <button onclick="scrollToQuestion('${q.id}')" title="${isCurrent ? `กำลังอยู่ที่ข้อ ${qNum}` : `ไปยังข้อ ${qNum}`}" class="h-7 rounded-md font-bold text-[10px] border flex items-center justify-center transition-all relative ${bgClass} ${currentRingClass}">
+                        ${qNum}
+                        ${isFlagged && !isAnswered ? '<span class="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-amber-500 rounded-full border border-white"></span>' : ''}
+                    </button>
+                `;
+            }).join('');
         }
 
         function updateExamProgress() {
@@ -1470,22 +1889,19 @@
             let answeredCount = 0;
 
             answerable.forEach(q => {
-                const ans = studentAnswers[q.id];
-                if (ans !== undefined && ans !== null) {
-                    if (Array.isArray(ans)) {
-                        if (ans.length > 0) answeredCount++;
-                    } else if (String(ans).trim() !== '') {
-                        answeredCount++;
-                    }
-                }
+                if (isQuestionAnsweredValue(studentAnswers[q.id])) answeredCount++;
             });
 
             const percent = total > 0 ? Math.round((answeredCount / total) * 100) : 0;
 
             const navBarProg = document.getElementById('navProgressBar');
             const navBarText = document.getElementById('navProgressText');
+            const navCompactText = document.getElementById('navCompactProgressText');
+            const mobileCount = document.getElementById('mobileOverviewCount');
             if (navBarProg) navBarProg.style.width = `${percent}%`;
             if (navBarText) navBarText.textContent = `${answeredCount}/${total}`;
+            if (navCompactText) navCompactText.textContent = `${answeredCount}/${total}`;
+            if (mobileCount) mobileCount.textContent = `${answeredCount}/${total}`;
 
             const floatOverviewCount = document.getElementById('floatOverviewCount');
             if (floatOverviewCount) floatOverviewCount.textContent = `${answeredCount}/${total}`;
@@ -1495,45 +1911,17 @@
             if (floatCurrentLabel) {
                 if (currentActiveQ) {
                     const activeNum = currentActiveQ.question_number || (currentStepIndex + 1);
-                    floatCurrentLabel.textContent = `ข้อที่ ${activeNum}`;
+                    floatCurrentLabel.textContent = `ข้อ ${activeNum}`;
                 } else {
                     floatCurrentLabel.textContent = '-';
                 }
             }
 
+            const buttonsHtml = answerable.length > 0 ? buildOverviewButtonsHtml(answerable) : '';
             const gridContainer = document.getElementById('overviewGridContainer');
-            if (gridContainer && answerable.length > 0) {
-                gridContainer.innerHTML = answerable.map((q, idx) => {
-                    const qNum = q.question_number || (idx + 1);
-                    const ans = studentAnswers[q.id];
-                    let isAnswered = false;
-                    if (ans !== undefined && ans !== null) {
-                        if (Array.isArray(ans)) isAnswered = ans.length > 0;
-                        else isAnswered = String(ans).trim() !== '';
-                    }
-                    const isFlagged = flaggedQuestions[q.id];
-                    const isCurrent = (idx === currentStepIndex);
-
-                    let bgClass = 'bg-slate-100 dark:bg-darkinput text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-sky-400';
-                    if (isAnswered) bgClass = 'bg-emerald-500 text-white border-emerald-600 shadow-sm';
-                    if (isFlagged) bgClass = 'bg-amber-500 text-white border-amber-600 shadow-sm';
-                    if (isCurrent && !isAnswered && !isFlagged) {
-                        bgClass = 'bg-sky-600 text-white border-sky-500 shadow-md';
-                    }
-
-                    const currentRingClass = isCurrent
-                        ? 'ring-2 ring-sky-400 dark:ring-sky-300 ring-offset-1 ring-offset-white dark:ring-offset-darkbox scale-105 z-10 font-extrabold'
-                        : '';
-
-                    return `
-                        <button onclick="scrollToQuestion('${q.id}')" title="${isCurrent ? `กำลังอยู่ที่ข้อ ${qNum}` : `ไปยังข้อ ${qNum}`}" class="h-8 rounded-lg font-bold text-[11px] border flex items-center justify-center transition-all relative ${bgClass} ${currentRingClass}">
-                            ${qNum}
-                            ${isFlagged && !isAnswered ? '<span class="absolute -top-1 -right-1 w-2 h-2 bg-amber-500 rounded-full border border-white"></span>' : ''}
-                            ${isCurrent ? '<span class="absolute -bottom-1 w-1.5 h-1.5 bg-sky-400 rounded-full"></span>' : ''}
-                        </button>
-                    `;
-                }).join('');
-            }
+            const mobileGridContainer = document.getElementById('mobileOverviewGridContainer');
+            if (gridContainer) gridContainer.innerHTML = buttonsHtml;
+            if (mobileGridContainer) mobileGridContainer.innerHTML = buttonsHtml;
         }
 
         function getCleanQuestionText(q) {
@@ -1553,35 +1941,90 @@
         }
 
         function buildSingleQuestionCardHtml(q, displayIdx, standardLabels, hasPdf, isStepMode = false, totalStepCount = 0) {
-            const isEssay = q.question_type === 'essay';
+            const qType = String(q.question_type || '').toLowerCase();
+            const isEssay = qType === 'essay';
+            const isInteractiveBlank = isNewInteractiveBlankType(q);
             const isMultiple = !!q.is_multiple_answers;
             const opts = getParsedOptions(q.options, standardLabels);
 
             const qNum = q.question_number || (displayIdx + 1);
             const isFlagged = flaggedQuestions[q.id];
             const cleanQText = getCleanQuestionText(q);
+            const stepSuffix = isStepMode ? ` / ${totalStepCount}` : '';
+
+            // ==================== โจทย์รูปแบบใหม่: เติมคำสั้น / เติมคำหลายช่อง / Dropdown / Drag & Drop ====================
+            if (isInteractiveBlank) {
+                const hasInlineSlots = /\[\[(.*?)\]\]/.test(cleanQText);
+                const cfg = q.interactive_config || {};
+                const unitLabel = q.unit || cfg.unit || '';
+                const singleVal = Array.isArray(studentAnswers[q.id]) ? (studentAnswers[q.id][0] || '') : (studentAnswers[q.id] || '');
+
+                let typeBadgeText = 'เติมคำตอบ';
+                let typeBadgeCls = 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30';
+                if (qType === 'dropdown') {
+                    typeBadgeText = 'เลือกคำจากรายการ (Dropdown)';
+                    typeBadgeCls = 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30';
+                } else if (qType === 'drag_drop') {
+                    typeBadgeText = 'ลากคำเติมช่องว่าง';
+                    typeBadgeCls = 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30';
+                } else if (hasInlineSlots || qType === 'multi_fill_blank') {
+                    typeBadgeText = 'เติมคำหลายช่อง';
+                    typeBadgeCls = 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
+                }
+
+                const questionBodyHtml = hasInlineSlots
+                    ? `<div class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white leading-loose math-prose">${renderInteractiveClozeHtml(q, cleanQText)}</div>`
+                    : `
+                        <div class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white leading-relaxed math-prose">${renderStudentMathText(cleanQText)}</div>
+                        <div class="pt-1 flex items-center gap-2 flex-wrap">
+                            <input type="text" value="${escapeHtmlText(singleVal)}" onfocus="setCurrentQuestionFocus('${q.id}')" oninput="saveSingleBlankAnswer('${q.id}', this.value)" placeholder="พิมพ์คำตอบสั้นๆ ของคุณที่นี่ (รองรับตัวเลข, เศษส่วน เช่น 1/2)..." class="math-editable flex-1 min-w-[200px] px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900 border-2 border-sky-500/40 focus:border-sky-500 rounded-xl text-xs sm:text-sm font-bold outline-none" />
+                            ${unitLabel ? `<span class="text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">${escapeHtmlText(unitLabel)}</span>` : ''}
+                        </div>
+                    `;
+
+                const wordBankSection = (qType === 'drag_drop' && hasInlineSlots)
+                    ? buildDragWordBankHtml(q, cleanQText)
+                    : '';
+
+                return `
+                    <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-4 sm:p-5 bg-white/80 dark:bg-darkinput/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-3 shadow-sm">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-extrabold text-xs sm:text-sm text-sky-600 dark:text-sky-400">ข้อที่ ${qNum}${stepSuffix}</span>
+                                <span class="px-2 py-0.5 border font-bold text-[10px] rounded-md ${typeBadgeCls}">${typeBadgeText}</span>
+                            </div>
+                            <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0">
+                                <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
+                            </button>
+                        </div>
+                        ${questionBodyHtml}
+                        ${q.image_url ? buildExpandableImageBlock(q.image_url, hasPdf ? 'max-h-48' : 'max-h-64') : ''}
+                        ${wordBankSection}
+                    </div>
+                `;
+            }
+
             const renderedQText = renderStudentMathText(cleanQText || (isEssay ? 'คำถามอัตนัย' : ''));
             const currentEssayVal = studentAnswers[q.id] || '';
-            const stepSuffix = isStepMode ? ` จาก ${totalStepCount}` : '';
 
             if (!hasPdf) {
                 if (isEssay) {
                     return `
-                        <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-7 sm:p-8 bg-white/70 dark:bg-darkinput/70 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-5 shadow-sm relative">
-                            <div class="flex items-center justify-between">
-                                <span class="font-extrabold text-sm text-amber-600 dark:text-amber-400">ข้อที่ ${qNum}${stepSuffix} (ข้อสอบอัตนัย)</span>
+                        <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-4 sm:p-6 bg-white/75 dark:bg-darkinput/75 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-3.5 shadow-sm relative">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <span class="font-extrabold text-xs sm:text-sm text-amber-600 dark:text-amber-400">ข้อที่ ${qNum}${stepSuffix} (อัตนัย)</span>
                                 <div class="flex items-center gap-2">
-                                    <span class="px-3 py-1 bg-amber-500/20 text-amber-600 border border-amber-500/30 font-bold text-xs rounded-lg backdrop-blur-sm">เขียนตอบ</span>
-                                    <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-xs ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
-                                        <i class="fas fa-flag"></i> <span id="flag-text-${q.id}" class="text-xs">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
+                                    <span class="px-2 py-0.5 bg-amber-500/15 text-amber-600 border border-amber-500/30 font-bold text-[10px] rounded-md">เขียนตอบ</span>
+                                    <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
+                                        <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
                                     </button>
                                 </div>
                             </div>
-                            <div class="text-sm sm:text-base font-medium text-slate-900 dark:text-white leading-loose pt-1 math-prose">
+                            <div class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white leading-relaxed math-prose">
                                 ${renderedQText}
                             </div>
-                            ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-72') : ''}
-                            <textarea id="ans-${q.id}" onfocus="setCurrentQuestionFocus('${q.id}')" oninput="saveEssayAnswer('${q.id}', this.value); refreshEssayMathPreview('${q.id}');" rows="${isStepMode ? 6 : 5}" class="math-editable w-full p-4 bg-slate-50/50 dark:bg-slate-900/50 backdrop-blur-sm border border-slate-200 dark:border-slate-800 rounded-xl text-sm leading-relaxed outline-none focus:border-sky-500" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2 + 2x + 1 = 0$...">${escapeHtmlText(currentEssayVal)}</textarea>
+                            ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-64') : ''}
+                            <textarea id="ans-${q.id}" onfocus="setCurrentQuestionFocus('${q.id}')" oninput="saveEssayAnswer('${q.id}', this.value); refreshEssayMathPreview('${q.id}');" rows="${isStepMode ? 5 : 4}" class="math-editable w-full p-3 bg-slate-50/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-xl text-xs sm:text-sm leading-relaxed outline-none focus:border-sky-500" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2 + 2x + 1 = 0$...">${escapeHtmlText(currentEssayVal)}</textarea>
                             ${buildEssayMathToolbar(q.id, currentEssayVal)}
                         </div>
                     `;
@@ -1614,36 +2057,34 @@
                     const renderedOptText = renderStudentMathText(rawText);
 
                     return `
-                        <div onclick="selectAnswer('${q.id}', '${cIdx}', ${isMultiple})" id="opt-card-${q.id}-${cIdx}" class="p-4.5 sm:p-5 rounded-xl border cursor-pointer transition-all flex items-center justify-between px-5 gap-3 backdrop-blur-sm ${isSelected ? 'bg-sky-500/15 dark:bg-sky-500/20 border-sky-500 text-sky-600 dark:text-sky-400 shadow-sm' : 'bg-white/50 dark:bg-darkinput/40 border-slate-200/80 dark:border-slate-800/80 text-slate-800 dark:text-slate-200 hover:border-sky-400'}">
-                            <div class="font-bold text-sm sm:text-base text-left math-prose flex items-baseline gap-1.5 flex-wrap">
-                                <span>${escapeHtmlText(String(displayLabel))}.</span>
-                                <span class="inline-block">${renderedOptText}</span>
+                        <div onclick="selectAnswer('${q.id}', '${cIdx}', ${isMultiple})" id="opt-card-${q.id}-${cIdx}" class="p-3 sm:p-3.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between gap-2.5 backdrop-blur-sm ${isSelected ? 'bg-sky-500/15 dark:bg-sky-500/20 border-sky-500 text-sky-600 dark:text-sky-400 shadow-sm' : 'bg-white/60 dark:bg-darkinput/50 border-slate-200/80 dark:border-slate-800/80 text-slate-800 dark:text-slate-200 hover:border-sky-400'}">
+                            <div class="font-bold text-xs sm:text-sm text-left math-prose flex items-baseline gap-1.5 min-w-0 flex-1 break-words">
+                                <span class="shrink-0">${escapeHtmlText(String(displayLabel))}.</span>
+                                <span class="min-w-0">${renderedOptText}</span>
                             </div>
-                            <div class="w-5 h-5 shrink-0 rounded ${isMultiple ? 'rounded-md' : 'rounded-full'} border flex items-center justify-center ${isSelected ? 'bg-sky-600 border-sky-600 text-white' : 'border-slate-300 dark:border-slate-700'}">
-                                ${isSelected ? '<i class="fas fa-check text-[10px]"></i>' : ''}
+                            <div class="w-4 h-4 shrink-0 ${isMultiple ? 'rounded' : 'rounded-full'} border flex items-center justify-center ${isSelected ? 'bg-sky-600 border-sky-600 text-white' : 'border-slate-300 dark:border-slate-700'}">
+                                ${isSelected ? '<i class="fas fa-check text-[9px]"></i>' : ''}
                             </div>
                         </div>
                     `;
                 }).join('');
 
                 return `
-                    <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-7 sm:p-8 bg-white/70 dark:bg-darkinput/70 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-6 shadow-sm">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center gap-2">
-                                <span class="font-extrabold text-sm sm:text-base text-sky-600 dark:text-sky-400">ข้อที่ ${qNum}${stepSuffix}</span>
-                                ${isMultiple ? '<span class="px-2 py-0.5 bg-indigo-500/20 text-indigo-500 text-[10px] font-bold rounded-md">ตอบได้หลายคำตอบ</span>' : ''}
+                    <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-4 sm:p-6 bg-white/75 dark:bg-darkinput/75 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-4 shadow-sm">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-extrabold text-xs sm:text-sm text-sky-600 dark:text-sky-400">ข้อที่ ${qNum}${stepSuffix}</span>
+                                ${isMultiple ? '<span class="px-2 py-0.5 bg-indigo-500/20 text-indigo-500 text-[10px] font-bold rounded-md">เลือกได้หลายคำตอบ</span>' : ''}
                             </div>
-                            <div class="flex items-center gap-2">
-                                <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-xs ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
-                                    <i class="fas fa-flag"></i> <span id="flag-text-${q.id}" class="text-xs">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
-                                </button>
-                            </div>
+                            <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0">
+                                <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
+                            </button>
                         </div>
-                        <div class="text-sm sm:text-base font-medium text-slate-900 dark:text-white leading-loose math-prose">
+                        <div class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white leading-relaxed math-prose">
                             ${renderedQText}
                         </div>
-                        ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-72') : ''}
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2" id="options-container-${q.id}">
+                        ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-64') : ''}
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1" id="options-container-${q.id}">
                             ${optionsHtml}
                         </div>
                     </div>
@@ -1652,19 +2093,19 @@
 
             if (isEssay) {
                 return `
-                    <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-4 bg-slate-50/50 dark:bg-slate-900/50 backdrop-blur-md rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 relative">
-                        <div class="flex items-center justify-between">
+                    <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-3.5 bg-slate-50/70 dark:bg-slate-900/70 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5 relative">
+                        <div class="flex items-center justify-between gap-2">
                             <span class="font-extrabold text-xs text-amber-600 dark:text-amber-400">ข้อ ${qNum}${stepSuffix} (อัตนัย)</span>
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-1.5">
                                 <span class="px-2 py-0.5 bg-amber-500 text-white font-bold text-[9px] rounded">เขียนตอบ</span>
-                                <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-xs ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
-                                    <i class="fas fa-flag"></i> <span id="flag-text-${q.id}" class="text-[10px]">${isFlagged ? 'ปักธงแล้ว' : ''}</span>
+                                <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
+                                    <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : ''}</span>
                                 </button>
                             </div>
                         </div>
-                        <div class="text-xs font-semibold text-slate-800 dark:text-slate-200 bg-white/60 dark:bg-slate-800/60 backdrop-blur-sm p-3 rounded-xl border leading-relaxed math-prose">${renderedQText}</div>
-                        ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-52') : ''}
-                        <textarea id="ans-${q.id}" onfocus="setCurrentQuestionFocus('${q.id}')" oninput="saveEssayAnswer('${q.id}', this.value); refreshEssayMathPreview('${q.id}');" rows="3" class="math-editable w-full p-3 bg-white/60 dark:bg-slate-800/60 backdrop-blur-sm border rounded-xl text-xs outline-none leading-relaxed" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2$...">${escapeHtmlText(currentEssayVal)}</textarea>
+                        ${cleanQText ? `<div class="text-xs font-semibold text-slate-800 dark:text-slate-200 bg-white/70 dark:bg-slate-800/70 p-2.5 rounded-lg border leading-relaxed math-prose">${renderedQText}</div>` : ''}
+                        ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-48') : ''}
+                        <textarea id="ans-${q.id}" onfocus="setCurrentQuestionFocus('${q.id}')" oninput="saveEssayAnswer('${q.id}', this.value); refreshEssayMathPreview('${q.id}');" rows="3" class="math-editable w-full p-2.5 bg-white/70 dark:bg-slate-800/70 border rounded-lg text-xs outline-none leading-relaxed" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2$...">${escapeHtmlText(currentEssayVal)}</textarea>
                         ${buildEssayMathToolbar(q.id, currentEssayVal)}
                     </div>
                 `;
@@ -1688,15 +2129,15 @@
             }).join('');
 
             return `
-                <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="px-4 py-3 bg-slate-50/50 dark:bg-slate-900/50 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                    <div class="flex items-center gap-3.5">
-                        <div class="flex flex-col">
-                            <span class="font-extrabold text-xs text-sky-600 dark:text-sky-400 w-16 shrink-0">ข้อ ${qNum}${isStepMode ? `/${totalStepCount}` : ''}</span>
+                <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="px-3 py-2.5 bg-slate-50/70 dark:bg-slate-900/70 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
+                        <div class="flex flex-col shrink-0">
+                            <span class="font-extrabold text-xs text-sky-600 dark:text-sky-400">ข้อ ${qNum}${stepSuffix}</span>
                             ${isMultiple ? '<span class="text-[9px] text-indigo-500 font-bold">หลายคำตอบ</span>' : ''}
                         </div>
-                        <div class="flex items-center gap-2.5" id="bubbles-container-${q.id}">${bubblesHtml}</div>
+                        <div class="flex items-center gap-1.5 flex-wrap" id="bubbles-container-${q.id}">${bubblesHtml}</div>
                     </div>
-                    <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-xs ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0 ml-2">
+                    <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-xs ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0">
                         <i class="fas fa-flag"></i> <span id="flag-text-${q.id}" class="text-[10px]">${isFlagged ? 'ปักธงแล้ว' : ''}</span>
                     </button>
                 </div>
@@ -1714,7 +2155,7 @@
             const answerable = orderedQuestions.filter(q => !isPassageHeader(q));
 
             if (answerable.length === 0) {
-                container.innerHTML = `<div class="text-center py-12 text-slate-400 text-xs">ยังไม่มีรายการโจทย์ในชุดข้อสอบนี้</div>`;
+                container.innerHTML = `<div class="text-center py-10 text-slate-400 text-xs">ยังไม่มีรายการโจทย์ในชุดข้อสอบนี้</div>`;
                 if (stepFooter) stepFooter.classList.add('hidden');
                 return;
             }
@@ -1750,7 +2191,7 @@
                     });
                 }
 
-                let htmlContent = `<div class="space-y-6">`;
+                let htmlContent = `<div class="space-y-4">`;
                 if (parentPassage) {
                     htmlContent += buildSharedPassageBox(parentPassage, passageChildren, hasPdf);
                 } else if (inlinePassage) {
@@ -1761,8 +2202,8 @@
 
                 if (isLastStep) {
                     htmlContent += `
-                        <div class="pt-2 flex justify-end">
-                            <button onclick="confirmSubmitExam()" class="px-6 py-3.5 bg-gradient-to-r from-emerald-600/90 to-teal-600/90 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-sm sm:text-base rounded-2xl shadow-xl backdrop-blur-md transition-all flex items-center gap-2">
+                        <div class="pt-1 flex justify-end">
+                            <button onclick="confirmSubmitExam()" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg transition-all flex items-center gap-2">
                                 <i class="fas fa-paper-plane"></i> ส่งข้อสอบ (เสร็จสิ้นทุกข้อแล้ว)
                             </button>
                         </div>
@@ -1777,7 +2218,7 @@
             // ==================== โหมดเลื่อนลง (Scroll Mode) ====================
             if (stepFooter) stepFooter.classList.add('hidden');
 
-            let htmlContent = `<div class="space-y-8">`;
+            let htmlContent = `<div class="space-y-5">`;
             let lastRenderedPassageId = null;
             let lastInlinePassageKey = null;
             let answerableCounter = 0;
@@ -1817,9 +2258,9 @@
 
                 if (isLast) {
                     htmlContent += `
-                        <div class="pt-4 pb-2 flex justify-end">
-                            <button onclick="confirmSubmitExam()" class="px-6 py-3.5 bg-gradient-to-r from-emerald-600/90 to-teal-600/90 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-sm sm:text-base rounded-2xl shadow-xl backdrop-blur-md transition-all flex items-center gap-2.5">
-                                <i class="fas fa-paper-plane text-base"></i> ส่งข้อสอบ (เสร็จสิ้นทุกข้อแล้ว)
+                        <div class="pt-2 pb-1 flex justify-end">
+                            <button onclick="confirmSubmitExam()" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg transition-all flex items-center gap-2">
+                                <i class="fas fa-paper-plane"></i> ส่งข้อสอบ (เสร็จสิ้นทุกข้อแล้ว)
                             </button>
                         </div>
                     `;
@@ -1839,17 +2280,7 @@
             } else {
                 studentAnswers[qId] = val;
             }
-
-            try {
-                localStorage.setItem(`exam_answers_${examId}_${currentStudentId}`, JSON.stringify(studentAnswers));
-            } catch (e) {}
-
-            if (val && val.trim() !== '') {
-                const box = document.getElementById(`q-box-${qId}`);
-                if (box) box.classList.remove('question-unanswered-highlight');
-            }
-            updateAutoSaveStatus();
-            updateExamProgress();
+            persistStudentAnswersToLocal(qId);
         }
 
         function playSoftAlertSound(type = 'half') {
@@ -1897,42 +2328,25 @@
                 }
 
                 const index = currentArr.indexOf(cIdx);
-                if (index > -1) {
-                    currentArr.splice(index, 1);
-                } else {
-                    currentArr.push(cIdx);
-                }
+                if (index > -1) currentArr.splice(index, 1);
+                else currentArr.push(cIdx);
 
-                if (currentArr.length > 0) {
-                    studentAnswers[qId] = currentArr;
-                } else {
-                    delete studentAnswers[qId];
-                }
+                if (currentArr.length > 0) studentAnswers[qId] = currentArr;
+                else delete studentAnswers[qId];
             } else if (String(studentAnswers[qId]) === cIdx) {
                 delete studentAnswers[qId];
             } else {
                 studentAnswers[qId] = cIdx;
             }
 
-            try {
-                localStorage.setItem(`exam_answers_${examId}_${currentStudentId}`, JSON.stringify(studentAnswers));
-            } catch (e) {}
-
-            const box = document.getElementById(`q-box-${qId}`);
-            if (box) box.classList.remove('question-unanswered-highlight');
-
-            updateAutoSaveStatus();
-            updateExamProgress();
+            persistStudentAnswersToLocal(qId);
             renderQuestionsContainer();
         }
 
         function toggleFlag(qId) {
             setCurrentQuestionFocus(qId);
-            if (flaggedQuestions[qId]) {
-                delete flaggedQuestions[qId];
-            } else {
-                flaggedQuestions[qId] = true;
-            }
+            if (flaggedQuestions[qId]) delete flaggedQuestions[qId];
+            else flaggedQuestions[qId] = true;
 
             try {
                 localStorage.setItem(`exam_flags_${examId}_${currentStudentId}`, JSON.stringify(flaggedQuestions));
@@ -1975,9 +2389,7 @@
                 const allowLate = !!currentExam?.allow_late_submission;
                 if (currentExam?.due_date && !isPreview && !allowLate) {
                     const dueSecondsLeft = Math.floor((new Date(currentExam.due_date).getTime() - nowMs) / 1000);
-                    if (dueSecondsLeft < remainingSeconds) {
-                        remainingSeconds = dueSecondsLeft;
-                    }
+                    if (dueSecondsLeft < remainingSeconds) remainingSeconds = dueSecondsLeft;
                 }
 
                 currentRemainingSeconds = remainingSeconds > 0 ? remainingSeconds : 0;
@@ -2014,13 +2426,7 @@
             let unanswered = [];
             answerable.forEach((q, idx) => {
                 const qNum = q.question_number || (idx + 1);
-                const ans = studentAnswers[q.id];
-                let isAnswered = false;
-                if (ans !== undefined && ans !== null) {
-                    if (Array.isArray(ans)) isAnswered = ans.length > 0;
-                    else isAnswered = String(ans).trim() !== '';
-                }
-                if (!isAnswered) {
+                if (!isQuestionAnsweredValue(studentAnswers[q.id])) {
                     unanswered.push(qNum);
                     const box = document.getElementById(`q-box-${q.id}`);
                     if (box) box.classList.add('question-unanswered-highlight');
@@ -2038,7 +2444,6 @@
                     confirmButtonColor: '#10b981',
                     cancelButtonColor: '#ef4444'
                 });
-
                 if (!res1.isConfirmed) return;
             } else {
                 const res1 = await Swal.fire({
@@ -2049,7 +2454,6 @@
                     confirmButtonText: 'ยืนยัน',
                     cancelButtonText: 'ตรวจสอบอีกครั้ง'
                 });
-
                 if (!res1.isConfirmed) return;
             }
 
@@ -2113,11 +2517,14 @@
             const answerableQuestions = getAnswerableQuestions();
             let totalScore = 0;
             let maxTotalScore = 0;
+            const questionScoresMap = {};
 
             answerableQuestions.forEach(q => {
                 const maxQScore = Number(q.score);
                 maxTotalScore += (!Number.isNaN(maxQScore) && maxQScore >= 0) ? maxQScore : 1;
-                totalScore += calculateQuestionScore(q, studentAnswers[q.id]);
+                const qEarned = Math.round(calculateQuestionScore(q, studentAnswers[q.id]) * 100) / 100;
+                questionScoresMap[String(q.id)] = qEarned;
+                totalScore += qEarned;
             });
 
             const roundedTotalScore = Math.round(totalScore * 100) / 100;
@@ -2139,12 +2546,15 @@
             }
 
             const nowIso = new Date().toISOString();
+            const hasManualQuestions = answerableQuestions.some(isManualOnlyQuestion);
             const attemptPayload = {
                 exam_id: examId,
                 status: 'submitted',
+                grading_status: hasManualQuestions ? 'pending' : 'graded',
                 student_id: studentId,
                 user_id: studentId,
                 answer_saved: JSON.stringify(studentAnswers),
+                question_scores: questionScoresMap,
                 remaining_time: currentRemainingSeconds,
                 total_score: roundedTotalScore,
                 score: roundedTotalScore,
@@ -2157,17 +2567,28 @@
             let finalAttemptId = activeAttemptRecordId;
 
             if (activeAttemptRecordId) {
-                const { error: updErr } = await mySupabase
+                let { error: updErr } = await mySupabase
                     .from('exam_attempts')
                     .update(attemptPayload)
                     .eq('id', activeAttemptRecordId);
+                if (updErr) {
+                    const { question_scores, grading_status, ...fallbackPayload } = attemptPayload;
+                    const retry = await mySupabase.from('exam_attempts').update(fallbackPayload).eq('id', activeAttemptRecordId);
+                    updErr = retry.error;
+                }
                 updateError = updErr;
             } else {
-                const { data: newIns, error: insErr } = await mySupabase
+                let { data: newIns, error: insErr } = await mySupabase
                     .from('exam_attempts')
                     .insert([attemptPayload])
                     .select()
                     .single();
+                if (insErr) {
+                    const { question_scores, grading_status, ...fallbackPayload } = attemptPayload;
+                    const retry = await mySupabase.from('exam_attempts').insert([fallbackPayload]).select().single();
+                    insErr = retry.error;
+                    newIns = retry.data;
+                }
                 updateError = insErr;
                 if (newIns) finalAttemptId = newIns.id;
             }
@@ -2196,11 +2617,12 @@
 
             const answersPayloads = answerableQuestions.map(q => {
                 const studentAns = studentAnswers[q.id];
-                const isEssay = q.question_type === 'essay';
-                const qScore = calculateQuestionScore(q, studentAns);
+                const qType = String(q.question_type || '').toLowerCase();
+                const isSubjectiveOrBlank = qType === 'essay' || isNewInteractiveBlankType(q);
+                const qScore = questionScoresMap[String(q.id)] ?? 0;
 
                 let selectedOptionValue = null;
-                if (!isEssay && studentAns !== undefined && studentAns !== null && studentAns !== '') {
+                if (!isSubjectiveOrBlank && studentAns !== undefined && studentAns !== null && studentAns !== '') {
                     if (Array.isArray(studentAns)) {
                         selectedOptionValue = JSON.stringify(studentAns);
                     } else {
@@ -2209,12 +2631,17 @@
                     }
                 }
 
+                let subjectiveValue = null;
+                if (isSubjectiveOrBlank && studentAns !== undefined && studentAns !== null) {
+                    subjectiveValue = Array.isArray(studentAns) ? JSON.stringify(studentAns) : String(studentAns);
+                }
+
                 return {
                     attempt_id: finalAttemptId,
                     question_id: q.id,
-                    score: Math.round(qScore * 100) / 100,
+                    score: qScore,
                     selected_option_index: selectedOptionValue,
-                    subjective_answer: isEssay ? String(studentAns || '') : null
+                    subjective_answer: subjectiveValue
                 };
             });
 
@@ -2225,7 +2652,7 @@
             Swal.fire({
                 icon: 'success',
                 title: isTimeout ? 'หมดเวลาและส่งข้อสอบอัตโนมัติแล้ว!' : 'ส่งข้อสอบสำเร็จ!',
-                text: `คะแนนของคุณ: ${roundedTotalScore} / ${Math.round(maxTotalScore * 100) / 100}`,
+                text: `คะแนนเบื้องต้นของคุณ: ${roundedTotalScore} / ${Math.round(maxTotalScore * 100) / 100}`,
                 confirmButtonText: 'ดูผลการสอบและเฉลย',
                 allowOutsideClick: false
             }).then(() => {
