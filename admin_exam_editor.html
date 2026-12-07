@@ -290,7 +290,7 @@
             <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
                 <div>
                     <h3 class="font-bold text-base flex items-center gap-2"><i class="fas fa-list-ul text-purple-500"></i> เนื้อหาคำถาม & รายการตัวเลือก (Accordion View)</h3>
-                    <p id="accordionSubtitle" class="text-xs text-slate-400 mt-0.5">รองรับปรนัย, อัตนัย, เติมคำตอบสั้น, Dropdown เติมคำ และลากคำไปเติมในช่องว่าง</p>
+                    <p id="accordionSubtitle" class="text-xs text-slate-400 mt-0.5">รองรับปรนัย, อัตนัย, เติมคำตอบสั้น (1 ช่อง / หลายช่อง), Dropdown เติมคำ และลากคำไปเติมในช่องว่าง</p>
                 </div>
 
                 <div class="flex items-center gap-2 w-full md:w-auto flex-wrap">
@@ -577,6 +577,10 @@
                     const optsPreview = parts.map((p, i) => i === 0 ? `✓ ${p}` : p).join(' / ');
                     return `<span class="inline-flex items-center gap-1 px-2 py-0.5 mx-1 rounded-lg bg-cyan-500/15 border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 font-bold text-xs">[ช่อง ${slotIndex}: ${escapeHtml(optsPreview)}]</span>`;
                 }
+                if (mode === 'fill_blank') {
+                    const optsPreview = parts.map((p, i) => i === 0 ? `✓ ${p}` : p).join(' / ');
+                    return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 mx-1 rounded-lg border-2 border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold text-xs">[ช่องพิมพ์ #${slotIndex}: ${escapeHtml(optsPreview)}]</span>`;
+                }
                 return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 mx-1 rounded-lg border-2 border-dashed border-fuchsia-500/60 bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 font-bold text-xs">[ช่องวาง #${slotIndex}: ${escapeHtml(correctWord)}]</span>`;
             });
             return renderMarkdownSafe(replaced);
@@ -782,6 +786,8 @@
                 insertTextAtTextareaCursor('qText', ' [[คำตอบที่ถูก|ตัวลวงที่ 1|ตัวลวงที่ 2]] ');
             } else if (qType === 'drag_drop') {
                 insertTextAtTextareaCursor('qText', ' [[คำศัพท์ที่ถูก]] ');
+            } else if (qType === 'fill_blank') {
+                insertTextAtTextareaCursor('qText', ' [[คำตอบที่ถูก|คำตอบสำรอง]] ');
             } else {
                 insertTextAtTextareaCursor('qText', ' ________ ');
             }
@@ -795,7 +801,8 @@
             const prev = document.getElementById(previewId);
             if (!ta || !prev) return;
             const qType = (textareaId === 'qText') ? (document.getElementById('qType')?.value || '') : '';
-            if (qType === 'dropdown' || qType === 'drag_drop') {
+            const fbLayout = document.getElementById('fbLayoutModeSelect')?.value || 'single_box';
+            if (qType === 'dropdown' || qType === 'drag_drop' || (qType === 'fill_blank' && fbLayout === 'inline_multi')) {
                 prev.innerHTML = renderClozePreviewHtml(ta.value, qType);
             } else {
                 prev.innerHTML = renderMarkdownSafe(ta.value);
@@ -1755,9 +1762,12 @@
             renderOmrGrid();
         }
 
-        function getQuestionTypeDisplayBadge(qType) {
+        function getQuestionTypeDisplayBadge(qType, cfg = {}) {
             if (qType === 'essay') return { label: 'อัตนัย', color: 'amber', icon: 'fa-pen-nib' };
-            if (qType === 'fill_blank') return { label: 'เติมคำสั้น', color: 'emerald', icon: 'fa-keyboard' };
+            if (qType === 'fill_blank') {
+                const isMultiBlank = cfg.layout_mode === 'inline_multi' || (Array.isArray(cfg.blanks) && cfg.blanks.length > 0);
+                return { label: isMultiBlank ? `เติมคำหลายช่อง (${(cfg.blanks || []).length} ช่อง)` : 'เติมคำสั้น', color: 'emerald', icon: 'fa-keyboard' };
+            }
             if (qType === 'dropdown') return { label: 'Dropdown เติมคำ', color: 'cyan', icon: 'fa-caret-square-down' };
             if (qType === 'drag_drop') return { label: 'ลากคำเติมช่องว่าง', color: 'fuchsia', icon: 'fa-hand-pointer' };
             return null;
@@ -1778,7 +1788,7 @@
                 const qType = q.question_type || 'multiple_choice';
                 const qNum = q.question_number || (idx + 1);
                 const qId = q.id;
-                const specialBadge = getQuestionTypeDisplayBadge(qType);
+                const specialBadge = getQuestionTypeDisplayBadge(qType, q.interactive_config || {});
 
                 if (specialBadge) {
                     return `
@@ -1851,6 +1861,7 @@
                 const qScore = q.score !== undefined && q.score !== null ? Number(q.score) : 1;
                 const isBonusAll = !!q.is_bonus_all;
                 const cfg = q.interactive_config || {};
+                const isInlineMultiFillBlank = isFillBlank && (cfg.layout_mode === 'inline_multi' || (Array.isArray(cfg.blanks) && cfg.blanks.length > 0));
 
                 const linkedPassage = q.shared_passage_id
                     ? sharedPassages.find(sp => String(sp.id) === String(q.shared_passage_id))
@@ -1868,21 +1879,45 @@
                         ${keywordsTag}
                        </div>`;
                 } else if (isFillBlank) {
-                    const acceptedList = Array.isArray(cfg.accepted_answers) ? cfg.accepted_answers : [];
-                    const unitTxt = cfg.unit ? ` | หน่วย: <span class="underline">${escapeHtml(cfg.unit)}</span>` : '';
-                    const matchModeLabel = cfg.match_mode === 'contains' ? 'มีคำตอบอยู่ในข้อความ' : 'ตรงตามเฉลย (ไม่สนตัวพิมพ์เล็ก/ใหญ่ และตัดช่องว่าง)';
-                    const ansBadges = acceptedList.length > 0
-                        ? acceptedList.map(a => `<span class="px-2 py-0.5 bg-emerald-600 text-white rounded-md text-[11px] font-bold">${escapeHtml(a)}</span>`).join(' ')
-                        : '<span class="text-red-500">ยังไม่ได้กำหนดเฉลย</span>';
-                    optionsListHtml = `
-                        <div class="p-3 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl border border-emerald-500/30 text-xs space-y-1.5">
-                            <div class="font-bold text-emerald-700 dark:text-emerald-300"><i class="fas fa-keyboard mr-1"></i> โจทย์เติมคำตอบสั้น (${qScore} คะแนน)${unitTxt}</div>
-                            <div class="text-[11px] text-slate-600 dark:text-slate-300">เงื่อนไขตรวจ: ${matchModeLabel}</div>
-                            <div class="flex items-center gap-1.5 flex-wrap pt-1">
-                                <span class="text-[11px] font-bold text-slate-500">เฉลยที่ยอมรับ:</span> ${ansBadges}
+                    const isManualGrade = q.grading_type === 'manual' || cfg.grading_mode === 'manual';
+                    const matchModeLabel = isManualGrade
+                        ? 'คุณครูตรวจให้คะแนนเอง (Manual 100%)'
+                        : (cfg.match_mode === 'contains' ? 'มีคำตอบอยู่ในข้อความ' : 'ตรงตามเฉลย (ไม่สนตัวพิมพ์เล็ก/ใหญ่ และตัดช่องว่าง)');
+
+                    if (isInlineMultiFillBlank) {
+                        const blanks = Array.isArray(cfg.blanks) ? cfg.blanks : [];
+                        const scoringTxt = isManualGrade
+                            ? 'คุณครูตรวจให้คะแนนเอง (รอตรวจ)'
+                            : (cfg.scoring_mode === 'all' ? 'ต้องพิมพ์ถูกครบทุกช่องจึงจะได้เต็ม' : 'ให้คะแนนตามสัดส่วนช่องที่พิมพ์ถูก (Partial Credit)');
+                        const blanksHtml = blanks.map((b, bIdx) => {
+                            const acceptedWords = (b.choices && b.choices.length > 0) ? b.choices : [b.answer];
+                            const ansStr = acceptedWords.map(w => `<span class="px-2 py-0.5 bg-emerald-600 text-white rounded-md text-[11px] font-bold">${escapeHtml(w)}</span>`).join(' <span class="text-[10px] text-slate-400">หรือ</span> ');
+                            return `<div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-500/30 text-[11px] flex items-center gap-1.5 flex-wrap"><span class="font-bold text-emerald-700 dark:text-emerald-300">ช่องที่ ${bIdx + 1}:</span> ${ansStr}</div>`;
+                        }).join('');
+
+                        optionsListHtml = `
+                            <div class="p-3 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl border border-emerald-500/30 text-xs space-y-2">
+                                <div class="font-bold text-emerald-700 dark:text-emerald-300"><i class="fas fa-keyboard mr-1"></i> โจทย์เติมคำตอบสั้นแบบหลายช่อง (${blanks.length} ช่อง | ${qScore} คะแนน)</div>
+                                <div class="text-[11px] text-slate-600 dark:text-slate-300">เงื่อนไขตรวจ: ${matchModeLabel} | เกณฑ์คะแนน: ${scoringTxt}</div>
+                                <div class="space-y-1">${blanksHtml || '<span class="text-red-500 text-[11px]">ไม่พบรูปแบบ [[เฉลย]] ในโจทย์</span>'}</div>
                             </div>
-                        </div>
-                    `;
+                        `;
+                    } else {
+                        const acceptedList = Array.isArray(cfg.accepted_answers) ? cfg.accepted_answers : [];
+                        const unitTxt = cfg.unit ? ` | หน่วย: <span class="underline">${escapeHtml(cfg.unit)}</span>` : '';
+                        const ansBadges = acceptedList.length > 0
+                            ? acceptedList.map(a => `<span class="px-2 py-0.5 bg-emerald-600 text-white rounded-md text-[11px] font-bold">${escapeHtml(a)}</span>`).join(' ')
+                            : (isManualGrade ? '<span class="text-amber-600 dark:text-amber-300 font-bold">ตรวจมือโดยครูผู้สอน</span>' : '<span class="text-red-500">ยังไม่ได้กำหนดเฉลย</span>');
+                        optionsListHtml = `
+                            <div class="p-3 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl border border-emerald-500/30 text-xs space-y-1.5">
+                                <div class="font-bold text-emerald-700 dark:text-emerald-300"><i class="fas fa-keyboard mr-1"></i> โจทย์เติมคำตอบสั้น (${qScore} คะแนน)${unitTxt}</div>
+                                <div class="text-[11px] text-slate-600 dark:text-slate-300">เงื่อนไขตรวจ: ${matchModeLabel}</div>
+                                <div class="flex items-center gap-1.5 flex-wrap pt-1">
+                                    <span class="text-[11px] font-bold text-slate-500">เฉลยที่ยอมรับ:</span> ${ansBadges}
+                                </div>
+                            </div>
+                        `;
+                    }
                 } else if (isDropdown) {
                     const blanks = Array.isArray(cfg.blanks) ? cfg.blanks : [];
                     const scoringTxt = cfg.scoring_mode === 'partial' ? 'ให้คะแนนตามสัดส่วนช่องที่ตอบถูก' : 'ต้องเลือกถูกครบทุกช่องจึงจะได้เต็ม';
@@ -1947,7 +1982,7 @@
 
                 const qNum = q.question_number || (idx+1);
                 const encodedQNum = encodeURIComponent(String(qNum));
-                const typeBadgeObj = getQuestionTypeDisplayBadge(qType);
+                const typeBadgeObj = getQuestionTypeDisplayBadge(qType, cfg);
                 const typeBadgeHtml = typeBadgeObj
                     ? `<span class="px-2 py-0.5 rounded bg-${typeBadgeObj.color}-500/15 text-${typeBadgeObj.color}-600 dark:text-${typeBadgeObj.color}-300 border border-${typeBadgeObj.color}-500/30 font-bold text-[10px]"><i class="fas ${typeBadgeObj.icon} mr-1"></i>${typeBadgeObj.label}</span>`
                     : '';
@@ -1964,7 +1999,7 @@
                     : '';
                 const qId = q.id;
 
-                const renderedQuestionBody = (isDropdown || isDragDrop)
+                const renderedQuestionBody = (isDropdown || isDragDrop || isInlineMultiFillBlank)
                     ? renderClozePreviewHtml(rawQText, qType)
                     : renderMarkdownSafe(rawQText);
 
@@ -2070,6 +2105,28 @@
             }
         }
 
+        window.toggleFillBlankLayoutMode = function(layoutModeVal) {
+            const singleSec = document.getElementById('fbSingleBoxSection');
+            const multiSec = document.getElementById('fbMultiInlineSection');
+            const clozeBtn = document.getElementById('insertClozeSlotBtn');
+            const qType = document.getElementById('qType')?.value || 'multiple_choice';
+
+            if (singleSec) singleSec.classList.toggle('hidden', layoutModeVal === 'inline_multi');
+            if (multiSec) multiSec.classList.toggle('hidden', layoutModeVal !== 'inline_multi');
+
+            if (clozeBtn && qType === 'fill_blank') {
+                clozeBtn.classList.toggle('hidden', layoutModeVal !== 'inline_multi');
+            }
+            refreshMarkdownPreview('qText', 'qTextMarkdownPreview');
+        };
+
+        window.toggleFillBlankGradingMode = function(gradingVal) {
+            const autoSettingsSec = document.getElementById('fbAutoGradingSettings');
+            if (autoSettingsSec) {
+                autoSettingsSec.classList.toggle('hidden', gradingVal === 'manual');
+            }
+        };
+
         window.toggleQuestionTypeModal = function(val) {
             const mcSec = document.getElementById('mcSection');
             const esSec = document.getElementById('essaySection');
@@ -2085,7 +2142,9 @@
             if (dgSec) dgSec.className = val === 'drag_drop' ? 'space-y-3 pt-2 border-t dark:border-slate-800' : 'hidden';
 
             if (clozeBtn) {
-                if (val === 'dropdown' || val === 'drag_drop') clozeBtn.classList.remove('hidden');
+                const fbLayout = document.getElementById('fbLayoutModeSelect')?.value || 'single_box';
+                const showCloze = (val === 'dropdown' || val === 'drag_drop' || (val === 'fill_blank' && fbLayout === 'inline_multi'));
+                if (showCloze) clozeBtn.classList.remove('hidden');
                 else clozeBtn.classList.add('hidden');
             }
             refreshMarkdownPreview('qText', 'qTextMarkdownPreview');
@@ -2296,6 +2355,12 @@
             let currentKeywords = qData?.keywords || [];
             const cfg = qData?.interactive_config || {};
 
+            const fbLayoutModeInit = (cfg.layout_mode === 'inline_multi' || (Array.isArray(cfg.blanks) && cfg.blanks.length > 0))
+                ? 'inline_multi'
+                : 'single_box';
+            const fbGradingModeInit = (qData?.grading_type === 'manual' || cfg.grading_mode === 'manual') ? 'manual' : 'auto';
+            const fbScoringModeInit = cfg.scoring_mode === 'all' ? 'all' : 'partial';
+
             const isBonusAll = !!qData?.is_bonus_all;
             const isMultiple = !isBonusAll && !!qData?.is_multiple_answers;
             const isSingleMultiKey = !isBonusAll && !isMultiple && !!qData?.allow_multi_correct_keys;
@@ -2448,7 +2513,7 @@
                                 <label class="block font-bold mb-1">ประเภทข้อสอบ</label>
                                 <select id="qType" onchange="toggleQuestionTypeModal(this.value)" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 font-bold">
                                     <option value="multiple_choice" ${currentQType === 'multiple_choice' ? 'selected' : ''}>ปรนัย (ตัวเลือก)</option>
-                                    <option value="fill_blank" ${currentQType === 'fill_blank' ? 'selected' : ''}>เติมคำตอบสั้น (Short Answer)</option>
+                                    <option value="fill_blank" ${currentQType === 'fill_blank' ? 'selected' : ''}>เติมคำตอบสั้น (1 ช่อง / หลายช่อง)</option>
                                     <option value="dropdown" ${currentQType === 'dropdown' ? 'selected' : ''}>Dropdown เติมคำในช่องว่าง</option>
                                     <option value="drag_drop" ${currentQType === 'drag_drop' ? 'selected' : ''}>ลากคำไปเติมในช่องว่าง (Drag & Drop)</option>
                                     <option value="essay" ${currentQType === 'essay' ? 'selected' : ''}>อัตนัย (ข้อเขียนยาว)</option>
@@ -2503,25 +2568,57 @@
 
                         <div id="fillBlankSection" class="${currentQType === 'fill_blank' ? '' : 'hidden'} space-y-3 pt-2 border-t dark:border-slate-800">
                             <div class="p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/30 space-y-2.5">
-                                <div class="flex justify-between items-center">
-                                    <label class="font-bold text-emerald-700 dark:text-emerald-300"><i class="fas fa-keyboard mr-1"></i> เฉลยคำตอบสั้น (เพิ่มได้หลายรูปแบบที่ยอมรับ)</label>
-                                    <button type="button" onclick="addFillBlankAcceptedAnswer()" class="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-[10px] font-bold"><i class="fas fa-plus"></i> เพิ่มรูปแบบคำตอบ</button>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="block font-bold mb-1 text-emerald-700 dark:text-emerald-300">รูปแบบช่องพิมพ์คำตอบ</label>
+                                        <select id="fbLayoutModeSelect" onchange="toggleFillBlankLayoutMode(this.value)" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs font-bold">
+                                            <option value="single_box" ${fbLayoutModeInit === 'single_box' ? 'selected' : ''}>ช่องพิมพ์ 1 ช่องด้านล่างโจทย์</option>
+                                            <option value="inline_multi" ${fbLayoutModeInit === 'inline_multi' ? 'selected' : ''}>เติมคำหลายช่องแทรกในโจทย์ [[คำตอบ]]</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block font-bold mb-1 text-emerald-700 dark:text-emerald-300">รูปแบบการตรวจให้คะแนน</label>
+                                        <select id="fbGradingModeSelect" onchange="toggleFillBlankGradingMode(this.value)" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs font-bold">
+                                            <option value="auto" ${fbGradingModeInit === 'auto' ? 'selected' : ''}>ตรวจอัตโนมัติตามเฉลย</option>
+                                            <option value="manual" ${fbGradingModeInit === 'manual' ? 'selected' : ''}>คุณครูตรวจให้คะแนนเอง (Manual 100%)</option>
+                                        </select>
+                                    </div>
                                 </div>
-                                <div id="fillBlankAnswersContainer" class="space-y-1.5">
-                                    ${fbAnswersHtml}
-                                </div>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+
+                                <div id="fbSingleBoxSection" class="${fbLayoutModeInit === 'inline_multi' ? 'hidden' : ''} space-y-2.5 pt-1 border-t border-emerald-500/20">
+                                    <div class="flex justify-between items-center">
+                                        <label class="font-bold text-emerald-700 dark:text-emerald-300"><i class="fas fa-keyboard mr-1"></i> เฉลยคำตอบสั้น (เพิ่มได้หลายรูปแบบที่ยอมรับ)</label>
+                                        <button type="button" onclick="addFillBlankAcceptedAnswer()" class="px-2.5 py-1 bg-emerald-600 text-white rounded-lg text-[10px] font-bold"><i class="fas fa-plus"></i> เพิ่มรูปแบบคำตอบ</button>
+                                    </div>
+                                    <div id="fillBlankAnswersContainer" class="space-y-1.5">
+                                        ${fbAnswersHtml}
+                                    </div>
                                     <div>
                                         <label class="block font-bold mb-1">หน่วยด้านหลังช่องคำตอบ (ถ้ามี)</label>
                                         <input id="fbUnitInput" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs" value="${escapeHtml(cfg.unit || '')}" placeholder="เช่น m/s, องศา, บาท">
                                     </div>
+                                </div>
+
+                                <div id="fbMultiInlineSection" class="${fbLayoutModeInit === 'inline_multi' ? '' : 'hidden'} space-y-2 pt-1 border-t border-emerald-500/20">
+                                    <div class="font-bold text-emerald-700 dark:text-emerald-300"><i class="fas fa-square-plus mr-1"></i> วิธีสร้างช่องพิมพ์หลายช่องในโจทย์</div>
+                                    <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                        พิมพ์รูปแบบ <code class="px-1.5 py-0.5 bg-white dark:bg-slate-800 rounded font-bold text-emerald-600">[[คำตอบที่ถูก]]</code> หรือ <code class="px-1.5 py-0.5 bg-white dark:bg-slate-800 rounded font-bold text-emerald-600">[[คำตอบหลัก|คำตอบสำรอง]]</code> ลงในช่องโจทย์ด้านบน (กดปุ่ม <b>แทรกช่องว่าง [[...]]</b> ที่แถบเครื่องมือได้เลย)
+                                    </p>
                                     <div>
-                                        <label class="block font-bold mb-1">รูปแบบการตรวจคำตอบ</label>
-                                        <select id="fbMatchModeSelect" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs font-bold">
-                                            <option value="exact" ${cfg.match_mode !== 'contains' ? 'selected' : ''}>ตรงตามเฉลย (ตัดช่องว่าง/ไม่สนตัวพิมพ์เล็กใหญ่)</option>
-                                            <option value="contains" ${cfg.match_mode === 'contains' ? 'selected' : ''}>มีคำเฉลยอยู่ในข้อความที่พิมพ์</option>
+                                        <label class="block font-bold mb-1">เกณฑ์การคิดคะแนนแยกตามช่อง (เมื่อตรวจอัตโนมัติ)</label>
+                                        <select id="fbScoringModeSelect" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs font-bold">
+                                            <option value="partial" ${fbScoringModeInit === 'partial' ? 'selected' : ''}>ให้คะแนนตามสัดส่วนช่องที่ตอบถูก (Partial Credit)</option>
+                                            <option value="all" ${fbScoringModeInit === 'all' ? 'selected' : ''}>ต้องพิมพ์ถูกครบทุกช่องจึงจะได้คะแนนเต็ม</option>
                                         </select>
                                     </div>
+                                </div>
+
+                                <div id="fbAutoGradingSettings" class="${fbGradingModeInit === 'manual' ? 'hidden' : ''} pt-1 border-t border-emerald-500/20">
+                                    <label class="block font-bold mb-1">เงื่อนไขการตรวจข้อความ</label>
+                                    <select id="fbMatchModeSelect" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs font-bold">
+                                        <option value="exact" ${cfg.match_mode !== 'contains' ? 'selected' : ''}>ตรงตามเฉลย (ตัดช่องว่าง/ไม่สนตัวพิมพ์เล็กใหญ่)</option>
+                                        <option value="contains" ${cfg.match_mode === 'contains' ? 'selected' : ''}>มีคำเฉลยอยู่ในข้อความที่พิมพ์</option>
+                                    </select>
                                 </div>
                             </div>
                         </div>
@@ -2597,18 +2694,62 @@
                     const mainImgVal = sanitizeUrl(document.getElementById('qImageUrl')?.value || '');
 
                     if (qType === 'fill_blank') {
+                        const fbLayoutMode = document.getElementById('fbLayoutModeSelect')?.value || 'single_box';
+                        const fbGradingMode = document.getElementById('fbGradingModeSelect')?.value || 'auto';
+                        const fbMatchMode = document.getElementById('fbMatchModeSelect')?.value || 'exact';
+
+                        if (fbLayoutMode === 'inline_multi') {
+                            const blanks = extractClozeBlanksFromText(txt);
+                            if (blanks.length === 0) {
+                                Swal.showValidationMessage('กรุณาใส่ [[คำตอบที่ถูก]] ลงในข้อความโจทย์อย่างน้อย 1 ช่อง');
+                                return false;
+                            }
+                            const fbScoringMode = document.getElementById('fbScoringModeSelect')?.value || 'partial';
+                            const interactiveConfig = {
+                                __interactive_type: 'fill_blank',
+                                layout_mode: 'inline_multi',
+                                blanks,
+                                grading_mode: fbGradingMode,
+                                scoring_mode: fbScoringMode,
+                                match_mode: fbMatchMode
+                            };
+                            return {
+                                exam_id: examId,
+                                question_number: qLabelRaw,
+                                question_number_label: qLabelRaw,
+                                score: scoreNum,
+                                category_tag: finalCategoryTag,
+                                shared_passage_id: sharedPassageVal || null,
+                                question_type: 'fill_blank',
+                                question_text: txt,
+                                content: txt,
+                                image_url: mainImgVal || null,
+                                options: interactiveConfig,
+                                interactive_config: interactiveConfig,
+                                correct_answer: JSON.stringify(blanks.map(b => b.answer)),
+                                is_multiple_answers: false,
+                                allow_multi_correct_keys: false,
+                                is_bonus_all: false,
+                                multiple_grading_mode: 'all',
+                                grading_type: fbGradingMode === 'manual' ? 'manual' : 'auto',
+                                keywords: []
+                            };
+                        }
+
                         const fbAnswers = Array.from(document.querySelectorAll('.fb-ans-input'))
                             .map(inp => inp.value.trim())
                             .filter(Boolean);
-                        if (fbAnswers.length === 0) {
-                            Swal.showValidationMessage('กรุณากรอกเฉลยคำตอบสั้นอย่างน้อย 1 คำตอบ');
+                        if (fbGradingMode !== 'manual' && fbAnswers.length === 0) {
+                            Swal.showValidationMessage('กรุณากรอกเฉลยคำตอบสั้นอย่างน้อย 1 คำตอบ (หรือเลือกโหมดตรวจเอง)');
                             return false;
                         }
                         const interactiveConfig = {
                             __interactive_type: 'fill_blank',
+                            layout_mode: 'single_box',
                             accepted_answers: fbAnswers,
                             unit: document.getElementById('fbUnitInput')?.value.trim() || '',
-                            match_mode: document.getElementById('fbMatchModeSelect')?.value || 'exact'
+                            grading_mode: fbGradingMode,
+                            match_mode: fbMatchMode
                         };
                         return {
                             exam_id: examId,
@@ -2628,7 +2769,7 @@
                             allow_multi_correct_keys: false,
                             is_bonus_all: false,
                             multiple_grading_mode: 'all',
-                            grading_type: 'auto',
+                            grading_type: fbGradingMode === 'manual' ? 'manual' : 'auto',
                             keywords: []
                         };
                     }
@@ -3051,12 +3192,43 @@
             if (userAns === null || userAns === undefined || userAns === '') return 0;
 
             if (qType === 'fill_blank') {
+                if (hydrated.grading_type === 'manual' || cfg.grading_mode === 'manual') return 0;
+                const matchMode = cfg.match_mode || 'exact';
+
+                if (cfg.layout_mode === 'inline_multi' || (Array.isArray(cfg.blanks) && cfg.blanks.length > 0)) {
+                    const blanks = Array.isArray(cfg.blanks) ? cfg.blanks : [];
+                    if (blanks.length === 0) return 0;
+                    let studentArr = userAns;
+                    if (typeof studentArr === 'string') {
+                        try { studentArr = JSON.parse(studentArr); } catch (e) { studentArr = [studentArr]; }
+                    }
+                    if (!Array.isArray(studentArr)) return 0;
+
+                    let correctCount = 0;
+                    blanks.forEach((b, idx) => {
+                        const actual = String(studentArr[idx] || '').trim().toLowerCase();
+                        if (!actual) return;
+                        const acceptableList = (Array.isArray(b.choices) && b.choices.length > 0) ? b.choices : [b.answer];
+                        const isMatched = acceptableList.some(acc => {
+                            const cleanAcc = String(acc || '').trim().toLowerCase();
+                            if (!cleanAcc) return false;
+                            return matchMode === 'contains' ? actual.includes(cleanAcc) : actual === cleanAcc;
+                        });
+                        if (isMatched) correctCount++;
+                    });
+
+                    const scoringMode = cfg.scoring_mode || 'partial';
+                    if (scoringMode === 'all') {
+                        return correctCount === blanks.length ? qMaxScore : 0;
+                    }
+                    return Number(((qMaxScore * correctCount) / blanks.length).toFixed(4));
+                }
+
                 const studentStr = String(userAns).trim().toLowerCase();
                 if (!studentStr) return 0;
                 const accepted = Array.isArray(cfg.accepted_answers)
                     ? cfg.accepted_answers
                     : normalizeCorrectAnswerList(hydrated.correct_answer);
-                const matchMode = cfg.match_mode || 'exact';
                 const isMatched = accepted.some(acc => {
                     const cleanAcc = String(acc).trim().toLowerCase();
                     if (!cleanAcc) return false;
@@ -3332,6 +3504,8 @@
             const renderQuestionCardForPdf = (q, displayOrderNo, isHalfSlot = false) => {
                 const qType = q.question_type || 'multiple_choice';
                 const qScore = q.score !== undefined && q.score !== null ? Number(q.score) : 1;
+                const cfg = q.interactive_config || {};
+                const isInlineMultiFillBlank = qType === 'fill_blank' && (cfg.layout_mode === 'inline_multi' || (Array.isArray(cfg.blanks) && cfg.blanks.length > 0));
                 const safeMainImg = sanitizeUrl(q.image_url);
                 const mainImgHtml = safeMainImg
                     ? `<div class="q-main-image-wrap"><img src="${escapeHtml(safeMainImg)}" alt="รูปประกอบโจทย์"></div>`
@@ -3350,7 +3524,7 @@
 
                 const rawQText = q.question_text || q.content || '';
                 let questionBodyHtml = '';
-                if (qType === 'dropdown' || qType === 'drag_drop') {
+                if (qType === 'dropdown' || qType === 'drag_drop' || isInlineMultiFillBlank) {
                     questionBodyHtml = renderClozeForStudentPdfHtml(rawQText, qType);
                 } else {
                     questionBodyHtml = renderMarkdownSafe(rawQText);
@@ -3372,8 +3546,8 @@
                             `;
                         }).join('') +
                     `</div>`;
-                } else if (qType === 'fill_blank') {
-                    const unitTxt = q.interactive_config?.unit ? `<span class="unit-label">${escapeHtml(q.interactive_config.unit)}</span>` : '';
+                } else if (qType === 'fill_blank' && !isInlineMultiFillBlank) {
+                    const unitTxt = cfg.unit ? `<span class="unit-label">${escapeHtml(cfg.unit)}</span>` : '';
                     interactionHtml = `
                         <div class="fill-blank-line">
                             <span>คำตอบ: ........................................................................</span>
@@ -3381,7 +3555,7 @@
                         </div>
                     `;
                 } else if (qType === 'drag_drop') {
-                    const wordBank = Array.isArray(q.interactive_config?.word_bank) ? q.interactive_config.word_bank : [];
+                    const wordBank = Array.isArray(cfg.word_bank) ? cfg.word_bank : [];
                     if (wordBank.length > 0) {
                         interactionHtml = `
                             <div class="word-bank-box">
@@ -3464,7 +3638,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <style>
-  * { box-sizing: border-box; font-family: 'Prompt', sans-serif; }
+- { box-sizing: border-box; font-family: 'Prompt', sans-serif; }
   body { margin: 0; padding: 20px; background: #eff6ff; color: #0f172a; }
   .toolbar-no-print { max-width: 210mm; margin: 0 auto 16px auto; display: flex; justify-content: space-between; align-items: center; background: #1d4ed8; color: #ffffff; padding: 12px 18px; border-radius: 12px; gap: 12px; }
   .toolbar-no-print button { background: #ffffff; color: #1d4ed8; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; shrink: 0; }
