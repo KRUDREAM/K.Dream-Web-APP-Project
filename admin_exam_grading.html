@@ -252,7 +252,10 @@
         function readLocalQuestionMeta(qId) {
             try {
                 const all = JSON.parse(localStorage.getItem(LOCAL_Q_CONFIG_KEY) || '{}');
-                return all[String(qId)] || {};
+                const editorMap = currentExamId
+                    ? JSON.parse(localStorage.getItem(`question_meta_${currentExamId}`) || '{}')
+                    : {};
+                return { ...(all[String(qId)] || {}), ...(editorMap[String(qId)] || {}) };
             } catch { return {}; }
         }
 
@@ -285,25 +288,52 @@
             return Boolean(att && (att.status === 'submitted' || att.status === 'completed' || att.submitted_at || att.submission_time));
         }
 
+        function getQuestionInteractiveConfig(q) {
+            const localMeta = readLocalQuestionMeta(q.id);
+            let cfg = q.interactive_config || localMeta.interactive_config || null;
+            if (typeof cfg === 'string') {
+                try { cfg = JSON.parse(cfg); } catch (_) { cfg = null; }
+            }
+            if (!cfg && q.options && typeof q.options === 'object' && !Array.isArray(q.options) && q.options.__interactive_type) {
+                cfg = q.options;
+            }
+            return cfg || {};
+        }
+
+        function getResolvedQuestionType(q) {
+            const cfg = getQuestionInteractiveConfig(q);
+            const localMeta = readLocalQuestionMeta(q.id);
+            return String(cfg.__interactive_type || q.question_type || localMeta.question_type || 'multiple_choice').toLowerCase();
+        }
+
         function getQuestionMaxScore(q) {
-            return Number(q.score ?? q.points ?? q.max_score ?? 1);
+            const localMeta = readLocalQuestionMeta(q.id);
+            const blanks = getQuestionBlanks(q);
+            if (blanks.length > 0 && blanks.some(b => b.score !== undefined && b.score !== null && b.score !== '')) {
+                const sum = blanks.reduce((acc, b) => acc + (Number(b.score) || 0), 0);
+                if (sum > 0) return Number(sum.toFixed(4));
+            }
+            return Number(q.score ?? localMeta.score ?? q.points ?? q.max_score ?? 1);
         }
 
         function isManualOnlyQuestion(q) {
-            const qType = String(q.question_type || '').toLowerCase();
+            const qType = getResolvedQuestionType(q);
             if (qType === 'essay') return true;
             const localMeta = readLocalQuestionMeta(q.id);
-            const mode = q.grading_mode || localMeta.grading_mode || 'auto';
+            const cfg = getQuestionInteractiveConfig(q);
+            const mode = q.grading_type || q.grading_mode || cfg.grading_mode || localMeta.grading_mode || 'auto';
             return mode === 'manual';
         }
 
         function isFillBlankType(qType) {
-            return ['short_answer', 'fill_blank', 'multi_fill_blank'].includes(String(qType || '').toLowerCase());
+            return ['short_answer', 'fill_blank', 'multi_fill_blank', 'dropdown', 'drag_drop'].includes(String(qType || '').toLowerCase());
         }
 
         function getQuestionBlanks(q) {
             const localMeta = readLocalQuestionMeta(q.id);
+            const cfg = getQuestionInteractiveConfig(q);
             if (Array.isArray(q.blanks) && q.blanks.length > 0) return q.blanks;
+            if (Array.isArray(cfg.blanks) && cfg.blanks.length > 0) return cfg.blanks;
             if (Array.isArray(localMeta.blanks) && localMeta.blanks.length > 0) return localMeta.blanks;
             const parsed = window.SmartExamGrader ? window.SmartExamGrader.parseMultiBlankPrompt(q.question_text || '') : [];
             if (parsed.length > 0) return parsed;
@@ -319,6 +349,11 @@
                 if (qNum && attempt.answers[qNum] !== undefined) return attempt.answers[qNum];
             }
 
+            if (attempt.answer_saved && typeof attempt.answer_saved === 'object') {
+                if (attempt.answer_saved[qId] !== undefined) return attempt.answer_saved[qId];
+                if (qNum && attempt.answer_saved[qNum] !== undefined) return attempt.answer_saved[qNum];
+            }
+
             const row = attemptAnswersRows.find(r => String(r.question_id) === qId);
             if (row) {
                 if (row.student_answers !== undefined && row.student_answers !== null) return row.student_answers;
@@ -332,17 +367,25 @@
 
         function computeAutoScoreForQuestion(question, studentAns) {
             const maxScore = getQuestionMaxScore(question);
-            const qType = String(question.question_type || 'multiple_choice').toLowerCase();
+            const qType = getResolvedQuestionType(question);
+            const cfg = getQuestionInteractiveConfig(question);
             const manualOnly = isManualOnlyQuestion(question);
 
             if (manualOnly) {
                 const blanks = getQuestionBlanks(question);
                 if (isFillBlankType(qType) && blanks.length > 0) {
-                    const normalizedAns = Array.isArray(studentAns)
-                        ? studentAns
-                        : (typeof studentAns === 'object' && studentAns !== null
-                            ? blanks.map((_, i) => studentAns[i] ?? studentAns[String(i)] ?? '')
-                            : [String(studentAns ?? '')]);
+                    const weights = window.SmartExamGrader.resolveBlankWeights(blanks, maxScore);
+                    let normalizedAns = [];
+                    if (Array.isArray(studentAns)) {
+                        normalizedAns = studentAns;
+                    } else if (typeof studentAns === 'string' && studentAns.trim().startsWith('[')) {
+                        try { normalizedAns = JSON.parse(studentAns); } catch (_) { normalizedAns = [studentAns]; }
+                    } else if (typeof studentAns === 'object' && studentAns !== null) {
+                        normalizedAns = blanks.map((_, i) => studentAns[i] ?? studentAns[String(i)] ?? '');
+                    } else {
+                        normalizedAns = [String(studentAns ?? '')];
+                    }
+
                     return {
                         score: null,
                         isAutoGraded: false,
@@ -352,8 +395,10 @@
                                 index: i,
                                 label: b.label || `ช่องที่ ${i + 1}`,
                                 studentAnswer: String(normalizedAns[i] ?? '').trim(),
-                                acceptedAnswers: Array.isArray(b.acceptedAnswers) ? b.acceptedAnswers : [],
-                                maxScore: Number(b.points ?? 1),
+                                acceptedAnswers: Array.isArray(b.acceptedAnswers)
+                                    ? b.acceptedAnswers
+                                    : (Array.isArray(b.choices) ? b.choices : (b.answer ? [b.answer] : [])),
+                                maxScore: Number((weights[i] ?? 1).toFixed(4)),
                                 earnedScore: 0,
                                 isCorrect: null
                             }))
@@ -365,13 +410,19 @@
 
             if (isFillBlankType(qType)) {
                 const blanks = getQuestionBlanks(question);
-                if (qType === 'multi_fill_blank' || blanks.length > 0) {
+                const isMultiBlank = qType === 'multi_fill_blank' || qType === 'dropdown' || qType === 'drag_drop' || cfg.layout_mode === 'inline_multi' || blanks.length > 0;
+
+                if (isMultiBlank) {
+                    const onlyFirstChoiceIsCorrect = qType === 'dropdown';
                     const res = window.SmartExamGrader.gradeMultiBlankQuestion(studentAns, {
                         question_text: question.question_text || '',
                         blanks,
                         correct_answer: question.correct_answer,
                         max_score: maxScore,
-                        is_math: question.is_math !== false
+                        is_math: question.is_math !== false,
+                        match_mode: cfg.match_mode || 'exact',
+                        scoring_mode: cfg.scoring_mode || 'partial',
+                        onlyFirstChoiceIsCorrect
                     });
                     return {
                         score: res.earnedScore,
@@ -380,9 +431,12 @@
                     };
                 }
 
-                const acceptedSpec = question.acceptable_answers || question.correct_answer || '';
+                const acceptedSpec = Array.isArray(cfg.accepted_answers) && cfg.accepted_answers.length > 0
+                    ? cfg.accepted_answers
+                    : (question.acceptable_answers || question.correct_answer || '');
                 const matched = window.SmartExamGrader.isSingleBlankMatch(studentAns, acceptedSpec, {
-                    isMathMode: question.is_math !== false
+                    isMathMode: question.is_math !== false,
+                    matchMode: cfg.match_mode || 'exact'
                 });
                 return {
                     score: matched ? maxScore : 0,
@@ -545,7 +599,7 @@
             document.getElementById('statTotalSubmitted').textContent = `${total} คน`;
             document.getElementById('statPendingManual').textContent = `${pending} รายการ`;
             document.getElementById('statGradedComplete').textContent = `${graded} รายการ`;
-            document.getElementById('statAvgAndMax').textContent = `${avgStr} / ${maxPossible}`;
+            document.getElementById('statAvgAndMax').textContent = `${avgStr} / ${Number(maxPossible.toFixed(2))}`;
         }
 
         function renderStudentAttemptsSidebar() {
@@ -596,13 +650,15 @@
         }
 
         function getQuestionTypeBadge(q) {
-            const t = String(q.question_type || '').toLowerCase();
+            const t = getResolvedQuestionType(q);
             const manualOnly = isManualOnlyQuestion(q);
             if (t === 'essay') return `<span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold"><i class="fas fa-align-left mr-1"></i>อัตนัย (ตรวจมือ 100%)</span>`;
+            if (t === 'dropdown') return `<span class="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold"><i class="fas fa-caret-square-down mr-1"></i>Dropdown เติมคำ</span>`;
+            if (t === 'drag_drop') return `<span class="px-2 py-0.5 rounded bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300 text-[10px] font-bold"><i class="fas fa-hand-pointer mr-1"></i>ลากคำเติมช่องว่าง</span>`;
             if (t === 'multi_fill_blank' || t === 'fill_blank' || t === 'short_answer') {
                 return manualOnly
                     ? `<span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold"><i class="fas fa-hand-paper mr-1"></i>เติมคำในช่องว่าง (ตรวจมือ 100%)</span>`
-                    : `<span class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 text-[10px] font-bold"><i class="fas fa-list-ol mr-1"></i>เติมคำหลายช่อง (ระบบตรวจก่อน / Regrade ได้)</span>`;
+                    : `<span class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 text-[10px] font-bold"><i class="fas fa-list-ol mr-1"></i>เติมคำ (ระบบตรวจก่อน / Regrade ได้)</span>`;
             }
             return `<span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold"><i class="fas fa-check-circle mr-1"></i>ปรนัย</span>`;
         }
@@ -617,7 +673,7 @@
 
             const submittedAt = att.submission_time || att.submitted_at || att.created_at;
             const submittedStr = submittedAt ? new Date(submittedAt).toLocaleString('th-TH') : '-';
-            const maxPossible = currentQuestions.reduce((sum, q) => sum + getQuestionMaxScore(q), 0);
+            const maxPossible = Number(currentQuestions.reduce((sum, q) => sum + getQuestionMaxScore(q), 0).toFixed(2));
 
             const questionsHtml = currentQuestions.map((q, idx) => {
                 const qId = String(q.id);
@@ -632,7 +688,7 @@
                     : (autoEval.score !== null ? autoEval.score : 0);
 
                 const qComment = att.questionComments[qId] || '';
-                const qType = String(q.question_type || 'multiple_choice').toLowerCase();
+                const qType = getResolvedQuestionType(q);
 
                 let answerDetailHtml = '';
                 if (autoEval.detail && Array.isArray(autoEval.detail.blankResults)) {
@@ -641,7 +697,7 @@
                         <div class="space-y-1.5 pt-1">
                             <div class="text-[11px] font-bold text-purple-600 dark:text-purple-400">
                                 ${manualOnly
-                                    ? 'ให้คะแนนแยกแต่ละช่องว่างด้วยมือ:'
+                                    ? 'ให้คะแนนแยกแต่ละช่องว่างด้วยมือ (น้ำหนักคะแนนตามที่กำหนดแต่ละช่อง):'
                                     : `ผลตรวจรายช่องว่าง (ถูก ${autoEval.detail.correctCount}/${autoEval.detail.totalBlanks} ช่อง — คุณครูแก้ไขคะแนนรายช่องได้):`}
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -653,7 +709,7 @@
                                     return `
                                         <div class="p-2.5 rounded-xl border text-xs space-y-1.5 ${cardClass}">
                                             <div class="flex justify-between items-center gap-2 font-bold">
-                                                <span>${escapeHtml(br.label || `ช่องที่ ${bIdx + 1}`)}</span>
+                                                <span>${escapeHtml(br.label || `ช่องที่ ${bIdx + 1}`)} <span class="text-[10px] font-normal text-slate-500">(เต็ม ${br.maxScore})</span></span>
                                                 <div class="flex items-center gap-1">
                                                     <input
                                                         type="number"
@@ -664,7 +720,7 @@
                                                         data-blank-idx="${bIdx}"
                                                         oninput="syncBlankScoreToQuestionTotal('${qId}')"
                                                         value="${blankScoreVal}"
-                                                        class="w-14 px-1.5 py-0.5 bg-white dark:bg-slate-950 border border-purple-400 rounded text-xs font-extrabold text-center outline-none"
+                                                        class="w-16 px-1.5 py-0.5 bg-white dark:bg-slate-950 border border-purple-400 rounded text-xs font-extrabold text-center outline-none"
                                                     >
                                                     <span class="text-[10px] text-slate-500">/ ${br.maxScore}</span>
                                                 </div>
@@ -938,7 +994,7 @@
 
             const confirm = await Swal.fire({
                 title: 'ยืนยัน Regrade อัตโนมัติทั้งชุด?',
-                html: 'ระบบจะคำนวณคะแนนใหม่ให้ผู้เข้าสอบทุกคน โดยใช้ระบบเทียบค่าทางคณิตศาสตร์ (เช่น <code>0.5 = 1/2</code>) และตรวจหลายคำตอบ (<code>|</code>) พร้อมคงคะแนนข้อที่ตั้งค่าตรวจมือ 100% ไว้',
+                html: 'ระบบจะคำนวณคะแนนใหม่ให้ผู้เข้าสอบทุกคน โดยใช้ระบบเทียบค่าทางคณิตศาสตร์ (เช่น <code>0.5 = 1/2</code>) และน้ำหนักคะแนนรายช่องที่ตั้งไว้ พร้อมคงคะแนนข้อที่ตั้งค่าตรวจมือ 100% ไว้',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'เริ่ม Regrade ทันที',
@@ -974,14 +1030,20 @@
                 newTotal = Number(newTotal.toFixed(2));
                 const { error } = await mySupabase
                     .from('exam_attempts')
-                    .update({ total_score: newTotal, score: newTotal, question_scores: updatedQScores })
+                    .update({ total_score: newTotal, score: newTotal, question_scores: updatedQScores, blank_scores: updatedBlankScores })
                     .eq('id', att.id);
 
                 if (error) {
-                    await mySupabase
+                    const retry = await mySupabase
                         .from('exam_attempts')
-                        .update({ total_score: newTotal, score: newTotal })
+                        .update({ total_score: newTotal, score: newTotal, question_scores: updatedQScores })
                         .eq('id', att.id);
+                    if (retry.error) {
+                        await mySupabase
+                            .from('exam_attempts')
+                            .update({ total_score: newTotal, score: newTotal })
+                            .eq('id', att.id);
+                    }
                 }
 
                 writeLocalGradingMeta(att.id, {
