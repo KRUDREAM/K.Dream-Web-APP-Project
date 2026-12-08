@@ -578,13 +578,31 @@
                 ? String(rawPassageId).trim()
                 : null;
 
-            const blanks = Array.isArray(q.blanks) && q.blanks.length > 0
+            const rawBlanks = Array.isArray(q.blanks) && q.blanks.length > 0
                 ? q.blanks
                 : (Array.isArray(interactiveCfg.blanks) && interactiveCfg.blanks.length > 0
                     ? interactiveCfg.blanks
                     : (Array.isArray(meta.blanks) && meta.blanks.length > 0
                         ? meta.blanks
-                        : (window.SmartExamGrader ? window.SmartExamGrader.parseMultiBlankPrompt(q.question_text || '') : [])));
+                        : extractClozeBlanksFromText(q.question_text || '', resolvedType)));
+
+            const blanks = rawBlanks.map(b => {
+                if (resolvedType === 'dropdown' && Array.isArray(b.choices) && b.choices.length > 0) {
+                    const hasStarInChoices = b.choices.some(c => String(c || '').trim().startsWith('*'));
+                    if (hasStarInChoices) {
+                        const parsed = parseDropdownTokenChoices(b.choices);
+                        const correctList = parsed.filter(c => c.isCorrect).map(c => c.label);
+                        return {
+                            ...b,
+                            answer: correctList[0] || parsed[0].label,
+                            correctAnswers: correctList,
+                            acceptedAnswers: correctList,
+                            choices: parsed.map(c => c.label)
+                        };
+                    }
+                }
+                return b;
+            });
 
             let maxScore = (q.score !== undefined && q.score !== null) ? Number(q.score) : (meta.score !== undefined ? Number(meta.score) : 1);
             if (blanks.length > 0 && blanks.some(b => b.score !== undefined && b.score !== null && b.score !== '')) {
@@ -619,16 +637,45 @@
             return mode === 'manual';
         }
 
-        function extractClozeBlanksFromText(rawText) {
+        function parseDropdownTokenChoices(rawChoices) {
+            const hasExplicitStar = rawChoices.some(item => String(item || '').trim().startsWith('*'));
+            const cleanedChoices = rawChoices.map((item, idx) => {
+                const rawStr = String(item || '').trim();
+                const isMarked = hasExplicitStar ? rawStr.startsWith('*') : idx === 0;
+                const label = rawStr.replace(/^\*+\s*/, '').trim();
+                return { label, isCorrect: isMarked };
+            }).filter(c => c.label !== '');
+
+            if (cleanedChoices.length > 0 && !cleanedChoices.some(c => c.isCorrect)) {
+                cleanedChoices[0].isCorrect = true;
+            }
+            return cleanedChoices;
+        }
+
+        function extractClozeBlanksFromText(rawText, activeType = 'fill_blank') {
             const blanks = [];
             const regex = /\[\[(.*?)\]\]/g;
             let match;
             while ((match = regex.exec(String(rawText || ''))) !== null) {
                 const parts = match[1].split('|').map(s => s.trim()).filter(Boolean);
-                blanks.push({
-                    answer: parts[0] || '',
-                    choices: parts
-                });
+                if (parts.length > 0) {
+                    if (activeType === 'dropdown') {
+                        const parsed = parseDropdownTokenChoices(parts);
+                        const correctList = parsed.filter(c => c.isCorrect).map(c => c.label);
+                        blanks.push({
+                            answer: correctList[0] || parsed[0].label,
+                            correctAnswers: correctList,
+                            acceptedAnswers: correctList,
+                            choices: parsed.map(c => c.label)
+                        });
+                    } else {
+                        blanks.push({
+                            answer: parts[0] || '',
+                            acceptedAnswers: parts,
+                            choices: parts
+                        });
+                    }
+                }
             }
             return blanks;
         }
@@ -964,7 +1011,7 @@
         function renderInteractiveClozeHtml(q, rawText) {
             const qId = String(q.id);
             const qType = String(q.question_type || '').toLowerCase();
-            const extracted = extractClozeBlanksFromText(rawText);
+            const extracted = extractClozeBlanksFromText(rawText, qType);
             const totalSlots = Math.max(extracted.length, Array.isArray(q.blanks) ? q.blanks.length : 0);
             const currentArr = getStudentBlankArray(qId, totalSlots);
 
@@ -975,7 +1022,8 @@
                 const val = currentArr[idx] || '';
 
                 if (qType === 'dropdown') {
-                    const shuffled = getDeterministicChoiceOrder(qId, idx, parts);
+                    const cleanLabels = parseDropdownTokenChoices(parts).map(c => c.label);
+                    const shuffled = getDeterministicChoiceOrder(qId, idx, cleanLabels);
                     const optionsHtml = [`<option value="">-- เลือกคำตอบ --</option>`]
                         .concat(shuffled.map(opt => `<option value="${escapeHtmlText(opt)}" ${val === opt ? 'selected' : ''}>${escapeHtmlText(opt)}</option>`))
                         .join('');
@@ -1011,7 +1059,7 @@
 
         function buildDragWordBankHtml(q, rawText) {
             const qId = String(q.id);
-            const extracted = extractClozeBlanksFromText(rawText);
+            const extracted = extractClozeBlanksFromText(rawText, 'drag_drop');
             const cfg = q.interactive_config || {};
             const extraDistractors = Array.isArray(cfg.distractors) ? cfg.distractors : [];
             const allWords = [];
@@ -1293,6 +1341,39 @@
                 const blanks = Array.isArray(hydrated.blanks) ? hydrated.blanks : [];
                 const isMultiBlank = qType === 'multi_fill_blank' || qType === 'dropdown' || qType === 'drag_drop' || cfg.layout_mode === 'inline_multi' || blanks.length > 0;
 
+                if (qType === 'dropdown') {
+                    const effectiveBlanks = blanks.length > 0
+                        ? blanks
+                        : extractClozeBlanksFromText(hydrated.question_text || '', 'dropdown');
+                    if (effectiveBlanks.length === 0) return 0;
+
+                    let studentArr = studentAns;
+                    if (typeof studentArr === 'string') {
+                        try { studentArr = JSON.parse(studentArr); } catch (e) { studentArr = [studentArr]; }
+                    }
+                    if (!Array.isArray(studentArr)) return 0;
+
+                    let matchedCount = 0;
+                    effectiveBlanks.forEach((b, idx) => {
+                        const sVal = String(studentArr[idx] ?? '').trim();
+                        if (!sVal) return;
+                        const validAnswers = Array.isArray(b.correctAnswers) && b.correctAnswers.length > 0
+                            ? b.correctAnswers
+                            : (Array.isArray(b.acceptedAnswers) && b.acceptedAnswers.length > 0
+                                ? b.acceptedAnswers
+                                : [b.answer]);
+                        const isMatch = validAnswers.some(ans => String(ans || '').replace(/^\*+\s*/, '').trim() === sVal);
+                        if (isMatch) matchedCount++;
+                    });
+
+                    const scoringMode = cfg.scoring_mode || 'partial';
+                    if (scoringMode === 'all') {
+                        return matchedCount === effectiveBlanks.length ? fullPoints : 0;
+                    }
+                    const earned = (matchedCount / effectiveBlanks.length) * fullPoints;
+                    return Number(earned.toFixed(4));
+                }
+
                 if (window.SmartExamGrader) {
                     if (isMultiBlank) {
                         const res = window.SmartExamGrader.gradeMultiBlankQuestion(studentAns, {
@@ -1303,7 +1384,7 @@
                             is_math: hydrated.is_math !== false,
                             match_mode: cfg.match_mode || 'exact',
                             scoring_mode: cfg.scoring_mode || 'partial',
-                            onlyFirstChoiceIsCorrect: qType === 'dropdown'
+                            onlyFirstChoiceIsCorrect: false
                         });
                         return Number((res?.earnedScore || 0).toFixed(4));
                     }
