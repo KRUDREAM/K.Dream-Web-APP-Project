@@ -31,8 +31,8 @@
     <script>
         window.MathJax = {
             tex: {
-                inlineMath: [['$', '$'], ['\\(', '\\)']],
-                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                inlineMath: [['$', '$'], ['\(', '\)']],
+                displayMath: [['$$', '$$'], ['\[', '\]']],
                 processEscapes: true
             },
             options: {
@@ -250,6 +250,10 @@
                             class="px-2.5 py-1 rounded-full text-[10px] font-extrabold border bg-white/15 border-white/25 text-white">
                             กำลังตรวจสอบสถานะการตรวจ...
                         </span>
+                        <span id="waitingQuestionsCountBadge"
+                            class="px-2.5 py-1 rounded-full text-[10px] font-extrabold border bg-amber-400/20 border-amber-200/40 text-amber-100">
+                            รอตรวจ 0 ข้อ
+                        </span>
                     </div>
                     <h2 id="examTitleHeading" class="text-lg sm:text-2xl font-extrabold tracking-tight">
                         กำลังโหลดชุดข้อสอบ...</h2>
@@ -267,7 +271,7 @@
                     <div id="pendingBox" class="hidden px-3 py-1 text-center">
                         <span class="text-[10px] text-purple-200 block">รอตรวจ (Not Graded)</span>
                         <span id="pendingSummaryBadge"
-                            class="text-sm sm:text-base font-extrabold text-purple-200">-- คะแนน</span>
+                            class="text-sm sm:text-base font-extrabold text-purple-200">-- ข้อ (-- คะแนน)</span>
                     </div>
                     <div class="h-7 w-px bg-white/20"></div>
                     <div class="px-3 py-1 text-center">
@@ -325,7 +329,7 @@
                     class="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center font-bold text-sm shrink-0">
                     ❌</div>
                 <div>
-                    <span class="text-[10px] text-slate-500 block font-semibold">ตอบผิด / ไม่ได้ตอบ</span>
+                    <span class="text-[10px] text-slate-500 block font-semibold">ตอบผิด / รอตรวจ</span>
                     <span id="metricWrongCount"
                         class="text-sm sm:text-base font-extrabold text-rose-600 dark:text-rose-400">--</span>
                 </div>
@@ -562,6 +566,7 @@
         let computedMaxScore = 0;
         let computedPendingPoints = 0;
         let computedPendingQuestionsCount = 0;
+        let computedPendingQuestionNumbers = [];
         let computedManualGradedCount = 0;
         let systemPendingGradersCount = 0;
         let computedCorrectCount = 0;
@@ -1072,6 +1077,7 @@
             return !isNaN(pts) && pts > 0 ? pts : 1;
         }
 
+        // นำตรรกะตรวจสอบข้อที่ต้องตรวจมือจาก admin_exam_grading มาใช้ร่วมกัน
         function isManualPendingQuestion(q) {
             const qType = getQuestionType(q);
             const cfg = getQuestionInteractiveConfig(q);
@@ -1085,6 +1091,36 @@
                 return true;
             }
             return false;
+        }
+
+        // ฟังก์ชันคำนวณจำนวนข้อที่ "รอตรวจ" สำหรับหน้า student_result
+        function computeWaitingQuestionsSummary(qList, attRow, ansRows, qScoresMap) {
+            const manualQs = (qList || []).filter(isManualPendingQuestion);
+            const localMeta = readLocalGradingMeta(attRow?.id);
+            const overallStatus = attRow?.grading_status || localMeta.grading_status || '';
+            const waitingNumbers = [];
+            let waitingPoints = 0;
+
+            manualQs.forEach((q, idx) => {
+                const qId = String(q.id);
+                const qNum = q.question_number || (idx + 1);
+                const scoreFromMap = qScoresMap ? qScoresMap[qId] : undefined;
+                const rowMatch = (ansRows || []).find(r => String(r.question_id) === qId);
+                const rowHasScore = rowMatch && rowMatch.score !== undefined && rowMatch.score !== null && rowMatch.score !== '' && !Number.isNaN(Number(rowMatch.score));
+                const hasManualScore = (scoreFromMap !== undefined && scoreFromMap !== null && scoreFromMap !== '' && !Number.isNaN(Number(scoreFromMap))) || rowHasScore;
+
+                if (!hasManualScore || overallStatus === 'pending') {
+                    waitingNumbers.push(qNum);
+                    waitingPoints += getQuestionMaxPoints(q);
+                }
+            });
+
+            return {
+                waitingCount: waitingNumbers.length,
+                waitingPoints: Number(waitingPoints.toFixed(2)),
+                waitingNumbers,
+                totalManualCount: manualQs.length
+            };
         }
 
         // ==================== ผสานคะแนนตรวจมือ & Comment จาก admin_exam_grading ====================
@@ -1193,9 +1229,24 @@
 
         function updateAttemptGradedBadgeUI() {
             const badge = document.getElementById('attemptGradedStatusBadge');
+            const waitBadge = document.getElementById('waitingQuestionsCountBadge');
+            const hasManual = questionsData.some(isManualPendingQuestion);
+
+            if (waitBadge) {
+                if (computedPendingQuestionsCount > 0) {
+                    const qHint = computedPendingQuestionNumbers.length > 0
+                        ? ` (ข้อ ${computedPendingQuestionNumbers.join(', ')})`
+                        : '';
+                    waitBadge.className = 'px-2.5 py-1 rounded-full text-[10px] font-extrabold border bg-amber-400/20 border-amber-200/40 text-amber-100';
+                    waitBadge.innerHTML = `<i class="fas fa-clock mr-1"></i> รอตรวจ ${computedPendingQuestionsCount} ข้อ${qHint}`;
+                } else {
+                    waitBadge.className = 'px-2.5 py-1 rounded-full text-[10px] font-extrabold border bg-white/15 border-white/25 text-white';
+                    waitBadge.innerHTML = `<i class="fas fa-check mr-1"></i> รอตรวจ 0 ข้อ`;
+                }
+            }
+
             if (!badge) return;
 
-            const hasManual = questionsData.some(isManualPendingQuestion);
             if (computedPendingQuestionsCount > 0 || !isAttemptFullyGraded) {
                 badge.className = 'px-2.5 py-1 rounded-full text-[10px] font-extrabold border bg-purple-500/20 border-purple-300/40 text-purple-100';
                 badge.innerHTML = `<i class="fas fa-hourglass-half mr-1"></i> Not Graded (รอตรวจ ${computedPendingQuestionsCount} ข้อ)`;
@@ -1882,6 +1933,8 @@
             const examTitle = examData?.title || 'ชุดข้อสอบ';
             const totalQuestions = questionsData.length;
 
+            const waitingSummary = computeWaitingQuestionsSummary(questionsData, attemptData, attemptAnswersRows, storedQuestionScores);
+
             let correctCount = 0;
             let pendingCount = 0;
             let pendingPtsSum = 0;
@@ -1913,10 +1966,11 @@
             });
 
             computedCorrectCount = correctCount;
-            computedPendingQuestionsCount = pendingCount;
+            computedPendingQuestionsCount = waitingSummary.waitingCount > 0 ? waitingSummary.waitingCount : pendingCount;
+            computedPendingQuestionNumbers = waitingSummary.waitingNumbers;
             computedManualGradedCount = manualGradedCount;
-            computedWrongCount = Math.max(0, totalQuestions - correctCount - pendingCount);
-            isAttemptFullyGraded = (pendingCount === 0) && !isAttemptWaitingForManualGrade(attemptData, questionsData);
+            computedWrongCount = Math.max(0, totalQuestions - correctCount - computedPendingQuestionsCount);
+            isAttemptFullyGraded = (computedPendingQuestionsCount === 0) && !isAttemptWaitingForManualGrade(attemptData, questionsData);
             updateAttemptGradedBadgeUI();
 
             const dbScore = attemptData?.total_score !== undefined && attemptData?.total_score !== null
@@ -1928,20 +1982,21 @@
                 ? Number(calcEarnedSum.toFixed(2))
                 : (dbScore !== null ? Number(dbScore.toFixed(2)) : Number(calcEarnedSum.toFixed(2)));
             computedMaxScore = calcMaxSum > 0 ? Number(calcMaxSum.toFixed(2)) : (totalQuestions > 0 ? totalQuestions : Number(attemptData?.max_score || 10));
-            computedPendingPoints = Number(pendingPtsSum.toFixed(2));
+            computedPendingPoints = waitingSummary.waitingPoints > 0 ? waitingSummary.waitingPoints : Number(pendingPtsSum.toFixed(2));
             const pct = computedMaxScore > 0 ? Math.round((computedScore / computedMaxScore) * 100) : 0;
 
-            const statusShort = isAttemptFullyGraded ? 'Graded' : 'Not Graded';
-            document.getElementById('navSubTitle').textContent = `${examTitle} • ${studentName} (${statusShort})`;
+            const waitSubText = computedPendingQuestionsCount > 0 ? ` • รอตรวจ ${computedPendingQuestionsCount} ข้อ` : '';
+            const statusShort = isAttemptFullyGraded ? 'Graded' : `Not Graded (รอตรวจ ${computedPendingQuestionsCount} ข้อ)`;
+            document.getElementById('navSubTitle').textContent = `${examTitle} • ${studentName}${waitSubText}`;
             document.getElementById('examTitleHeading').textContent = examTitle;
             document.getElementById('examMetaText').textContent = `ผู้เข้าสอบ: ${studentName} • จำนวน ${totalQuestions} ข้อ • สถานะ: ${statusShort}`;
 
             document.getElementById('scoreSummaryBadge').textContent = `${computedScore} / ${computedMaxScore}`;
-            if (computedPendingPoints > 0) {
+            if (computedPendingQuestionsCount > 0 || computedPendingPoints > 0) {
                 document.getElementById('pendingDivider').classList.remove('hidden');
                 document.getElementById('pendingBox').classList.remove('hidden');
-                document.getElementById('pendingSummaryBadge').textContent = `${computedPendingPoints} คะแนน (${computedPendingQuestionsCount} ข้อ)`;
-                document.getElementById('metricScore').textContent = `${computedScore} / ${computedMaxScore} (Not Graded ${computedPendingQuestionsCount} ข้อ / ${computedPendingPoints} คะแนน)`;
+                document.getElementById('pendingSummaryBadge').textContent = `รอตรวจ ${computedPendingQuestionsCount} ข้อ (${computedPendingPoints} คะแนน)`;
+                document.getElementById('metricScore').textContent = `${computedScore} / ${computedMaxScore} (รอตรวจ ${computedPendingQuestionsCount} ข้อ / ${computedPendingPoints} คะแนน)`;
             } else {
                 document.getElementById('pendingDivider').classList.add('hidden');
                 document.getElementById('pendingBox').classList.add('hidden');
@@ -1954,7 +2009,9 @@
             document.getElementById('scoreProgressBar').style.width = `${Math.min(100, Math.max(0, pct))}%`;
 
             document.getElementById('metricCorrectCount').textContent = `${computedCorrectCount} / ${totalQuestions} ข้อ`;
-            document.getElementById('metricWrongCount').textContent = `${computedWrongCount} ข้อ`;
+            document.getElementById('metricWrongCount').textContent = computedPendingQuestionsCount > 0
+                ? `${computedWrongCount} ข้อ • รอตรวจ ${computedPendingQuestionsCount} ข้อ`
+                : `${computedWrongCount} ข้อ`;
             document.getElementById('metricDuration').textContent = formatDurationText(attemptData);
 
             currentStudentIdResolved = studentId || attemptData?.student_id || null;
@@ -2290,7 +2347,7 @@
                             : (graded.isPartial ? 'border-l-amber-500' : 'border-l-rose-500')));
 
                 const statusBadge = graded.isPending
-                    ? `<span class="px-2.5 py-1 bg-purple-600 text-white rounded-lg text-[10px] sm:text-xs font-extrabold"><i class="fas fa-hourglass-half mr-1"></i> Not Graded (รอตรวจ ${graded.maxPoints} คะแนน)</span>`
+                    ? `<span class="px-2.5 py-1 bg-purple-600 text-white rounded-lg text-[10px] sm:text-xs font-extrabold"><i class="fas fa-hourglass-half mr-1"></i> รอตรวจ (Not Graded • ${graded.maxPoints} คะแนน)</span>`
                     : (graded.isTeacherGraded
                         ? `<span class="px-2.5 py-1 ${graded.isCorrect ? 'bg-emerald-600' : (graded.isPartial ? 'bg-amber-500' : 'bg-rose-600')} text-white rounded-lg text-[10px] sm:text-xs font-extrabold"><i class="fas fa-user-check mr-1"></i> Graded (${graded.earnedPoints}/${graded.maxPoints})</span>`
                         : (!isSolutionRevealed
@@ -2354,7 +2411,7 @@
                         ${graded.isPending ? `
                             <div class="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                                 <div class="p-3 rounded-xl bg-purple-500/5 border border-purple-500/20">
-                                    <span class="text-[10px] text-purple-600 dark:text-purple-400 block">คำตอบของคุณ (Not Graded • รอตรวจ ${graded.maxPoints} คะแนน)</span>
+                                    <span class="text-[10px] text-purple-600 dark:text-purple-400 block">คำตอบของคุณ (รอตรวจ • ${graded.maxPoints} คะแนน)</span>
                                     <span class="font-bold ${userAnswerColor}">${renderMarkdownAndMath(graded.userDisplay)}</span>
                                 </div>
                             </div>
@@ -2482,7 +2539,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">
 <script>
 window.MathJax = {
-  tex: { inlineMath: [['$', '$'], ['\\\\(', '\\\\)']], displayMath: [['$$', '$$'], ['\\\\[', '\\\\]']] }
+  tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] }
 };
 <\/script>
 <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"><\/script>
@@ -2614,7 +2671,7 @@ window.MathJax = {
 
                 const tagClass = graded.isPending ? 'pending' : (graded.isCorrect ? 'ok' : (graded.isPartial ? 'partial' : 'no'));
                 const tagText = graded.isPending
-                    ? `Not Graded (${graded.maxPoints} คะแนน)`
+                    ? `รอตรวจ (${graded.maxPoints} คะแนน)`
                     : (graded.isTeacherGraded
                         ? `Graded (${graded.earnedPoints}/${graded.maxPoints})`
                         : (graded.isCorrect ? `ตอบถูก (${graded.earnedPoints}/${graded.maxPoints})` : (graded.isPartial ? `ได้บางส่วน (${graded.earnedPoints}/${graded.maxPoints})` : `ตอบผิด (0/${graded.maxPoints})`)));
@@ -2646,7 +2703,7 @@ window.MathJax = {
                 `;
             }).join('');
 
-            const pendingText = computedPendingPoints > 0 ? ` (Not Graded ${computedPendingQuestionsCount} ข้อ / ${computedPendingPoints} คะแนน)` : '';
+            const pendingText = computedPendingQuestionsCount > 0 ? ` (รอตรวจ ${computedPendingQuestionsCount} ข้อ / ${computedPendingPoints} คะแนน)` : '';
 
             const htmlOutput = `<!DOCTYPE html>
 <html lang="th">
@@ -2656,7 +2713,7 @@ window.MathJax = {
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;700&display=swap" rel="stylesheet">
 <script>
 window.MathJax = {
-  tex: { inlineMath: [['$', '$'], ['\\\\(', '\\\\)']], displayMath: [['$$', '$$'], ['\\\\[', '\\\\]']] }
+  tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] }
 };
 <\/script>
 <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"><\/script>
