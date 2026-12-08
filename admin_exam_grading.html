@@ -451,27 +451,85 @@
             return [s];
         }
 
+        function parseDropdownOptionsFromInner(innerSpec) {
+            const rawParts = String(innerSpec ?? '')
+                .split('|')
+                .map(x => x.trim())
+                .filter(Boolean);
+            if (rawParts.length === 0) {
+                return { correct: '', accepted: [], options: [] };
+            }
+            const starred = [];
+            const cleaned = rawParts.map(item => {
+                if (item.startsWith('*')) {
+                    const clean = item.replace(/^\*+/, '').trim();
+                    if (clean) starred.push(clean);
+                    return clean;
+                }
+                return item;
+            }).filter(Boolean);
+
+            const accepted = starred.length > 0 ? starred : (cleaned[0] ? [cleaned[0]] : []);
+            return {
+                correct: accepted[0] || '',
+                accepted,
+                options: cleaned
+            };
+        }
+
         function extractClozeSlotsFromQuestion(q) {
             const rawText = String(q?.question_text || q?.question || '');
             const matches = [...rawText.matchAll(/\[\[([^\]]+)\]\]/g)];
+            const blanksMeta = getQuestionBlanks(q);
+            const maxPts = getQuestionMaxScore(q);
+
             if (matches.length > 0) {
-                return matches.map((m) => {
-                    const parts = m[1].split('|').map(x => x.trim()).filter(Boolean);
+                const defaultWeight = Number((maxPts / matches.length).toFixed(4));
+                return matches.map((m, sIdx) => {
+                    const parsed = parseDropdownOptionsFromInner(m[1]);
+                    const bMeta = blanksMeta[sIdx] || {};
+                    const slotWeight = (bMeta.score !== undefined && bMeta.score !== null && bMeta.score !== '')
+                        ? Number(bMeta.score)
+                        : (bMeta.points !== undefined && bMeta.points !== null && bMeta.points !== '' ? Number(bMeta.points) : defaultWeight);
                     return {
-                        correct: parts[0] || '',
-                        options: parts
+                        index: sIdx,
+                        correct: parsed.correct,
+                        accepted: parsed.accepted,
+                        options: parsed.options,
+                        maxPoints: Number.isFinite(slotWeight) ? slotWeight : defaultWeight
                     };
                 });
             }
-            const blanks = getQuestionBlanks(q);
-            if (blanks.length > 0) {
-                return blanks.map(b => ({
-                    correct: Array.isArray(b.accepted) ? (b.accepted[0] || '') : (b.answer || ''),
-                    options: Array.isArray(b.accepted) ? b.accepted : [b.answer || '']
-                }));
+
+            if (blanksMeta.length > 0) {
+                const defaultWeight = Number((maxPts / blanksMeta.length).toFixed(4));
+                return blanksMeta.map((b, sIdx) => {
+                    const rawList = Array.isArray(b.accepted) ? b.accepted
+                        : (Array.isArray(b.acceptedAnswers) ? b.acceptedAnswers
+                        : (Array.isArray(b.choices) ? b.choices : [b.answer || '']));
+                    const parsed = parseDropdownOptionsFromInner(rawList.join('|'));
+                    const slotWeight = (b.score !== undefined && b.score !== null && b.score !== '')
+                        ? Number(b.score)
+                        : (b.points !== undefined && b.points !== null && b.points !== '' ? Number(b.points) : defaultWeight);
+                    return {
+                        index: sIdx,
+                        correct: parsed.correct,
+                        accepted: parsed.accepted,
+                        options: parsed.options,
+                        maxPoints: Number.isFinite(slotWeight) ? slotWeight : defaultWeight
+                    };
+                });
             }
+
             const fallbackCorrect = parseSlotAnswerArray(q?.correct_answer);
-            return fallbackCorrect.map((ans) => ({ correct: ans, options: [ans] }));
+            const defaultWeight = fallbackCorrect.length > 0 ? Number((maxPts / fallbackCorrect.length).toFixed(4)) : maxPts;
+            return fallbackCorrect.map((ans, sIdx) => ({
+                index: sIdx,
+                correct: ans,
+                accepted: [ans],
+                options: [ans],
+                maxPoints: defaultWeight
+            }));
         }
 
         function formatClozeQuestionTextForDisplay(rawText) {
@@ -483,7 +541,7 @@
             });
         }
 
-        // ==================== ระบบตรวจให้คะแนน (รองรับ SmartExamGrader 0.5 = 1/2 และทุกประเภทโจทย์) ====================
+        // ==================== ระบบตรวจให้คะแนน (รองรับ SmartExamGrader 0.5 = 1/2, *Dropdown และตรวจรายช่อง) ====================
         function evaluateQuestionForGrading(q, rawUserVal) {
             const qType = getResolvedQuestionType(q);
             const maxPoints = getQuestionMaxScore(q);
@@ -500,6 +558,8 @@
                     isPartial: false,
                     isBonus: true,
                     isManual: false,
+                    hasSlots: false,
+                    slotDetails: [],
                     earnedPoints: maxPoints,
                     maxPoints,
                     userDisplay: uDisplay,
@@ -514,6 +574,8 @@
                     isPartial: false,
                     isBonus: false,
                     isManual: true,
+                    hasSlots: false,
+                    slotDetails: [],
                     earnedPoints: 0,
                     maxPoints,
                     userDisplay: textVal || 'ไม่ได้ตอบ',
@@ -530,67 +592,70 @@
                 if (hasSlots) {
                     const slots = extractClozeSlotsFromQuestion(q);
                     const userSlots = parseSlotAnswerArray(rawUserVal);
+                    const matchMode = String(cfg.match_mode || q.blank_match_mode || 'exact').toLowerCase();
+                    const scoringMode = String(cfg.scoring_mode || 'partial').toLowerCase();
+                    const isMath = q.is_math !== false && qType !== 'dropdown' && qType !== 'drag_drop';
 
-                    if (window.SmartExamGrader && (qType !== 'dropdown' && qType !== 'drag_drop')) {
-                        const res = window.SmartExamGrader.gradeMultiBlankQuestion(userSlots, {
-                            question_text: q.question_text || '',
-                            blanks,
-                            correct_answer: q.correct_answer,
-                            max_score: maxPoints,
-                            is_math: q.is_math !== false,
-                            match_mode: cfg.match_mode || q.blank_match_mode || 'exact',
-                            scoring_mode: cfg.scoring_mode || 'partial'
-                        });
-
-                        const userLines = slots.map((slot, sIdx) => `ช่องที่ ${sIdx + 1}: ${userSlots[sIdx] || 'ไม่ได้ตอบ'}`);
-                        const correctLines = slots.map((slot, sIdx) => `ช่องที่ ${sIdx + 1}: ${slot.correct || '-'}`);
-                        const earned = Number((res?.earnedScore || 0).toFixed(2));
-                        const fullOk = earned >= maxPoints && maxPoints > 0;
-                        const partialOk = !fullOk && earned > 0;
-
-                        return {
-                            isCorrect: fullOk,
-                            isPartial: partialOk,
-                            isBonus: false,
-                            isManual: false,
-                            earnedPoints: earned,
-                            maxPoints,
-                            userDisplay: userLines.length > 0 ? userLines.join(' | ') : 'ไม่ได้ตอบ',
-                            correctDisplay: correctLines.length > 0 ? correctLines.join(' | ') : '-'
-                        };
-                    }
-
-                    const totalSlots = Math.max(slots.length, 1);
                     let correctSlotsCount = 0;
+                    let rawEarnedSum = 0;
                     const userLines = [];
                     const correctLines = [];
+                    const slotDetails = [];
 
                     slots.forEach((slot, sIdx) => {
                         const uAns = userSlots[sIdx] !== undefined && userSlots[sIdx] !== '' ? String(userSlots[sIdx]).trim() : '';
-                        const cAns = String(slot.correct || '').trim();
+                        const acceptedList = (slot.accepted && slot.accepted.length > 0) ? slot.accepted : (slot.correct ? [slot.correct] : []);
+                        const slotMax = Number(slot.maxPoints ?? 1);
                         let slotOk = false;
-                        if (uAns !== '' && cAns !== '') {
-                            if (window.SmartExamGrader && qType !== 'dropdown') {
-                                slotOk = window.SmartExamGrader.isSingleBlankMatch(uAns, [cAns], { isMathMode: q.is_math !== false });
+
+                        if (uAns !== '' && acceptedList.length > 0) {
+                            if (window.SmartExamGrader && isMath) {
+                                slotOk = window.SmartExamGrader.isSingleBlankMatch(uAns, acceptedList, {
+                                    isMathMode: true,
+                                    matchMode
+                                });
                             } else {
-                                slotOk = uAns.toLowerCase() === cAns.toLowerCase();
+                                const normU = uAns.toLowerCase().replace(/\s+/g, ' ').trim();
+                                slotOk = acceptedList.some(acc => normU === String(acc).toLowerCase().replace(/\s+/g, ' ').trim());
                             }
                         }
-                        if (slotOk) correctSlotsCount++;
-                        userLines.push(`ช่องที่ ${sIdx + 1}: ${uAns || 'ไม่ได้เลือก'}`);
-                        correctLines.push(`ช่องที่ ${sIdx + 1}: ${cAns || '-'}`);
+
+                        const slotEarned = slotOk ? Number(slotMax.toFixed(2)) : 0;
+                        if (slotOk) {
+                            correctSlotsCount++;
+                            rawEarnedSum += slotEarned;
+                        }
+
+                        const cLabel = acceptedList.join(' หรือ ') || '-';
+                        userLines.push(`ช่องที่ ${sIdx + 1}: ${uAns || 'ไม่ได้ตอบ'}`);
+                        correctLines.push(`ช่องที่ ${sIdx + 1}: ${cLabel}`);
+                        slotDetails.push({
+                            index: sIdx,
+                            label: `ช่องที่ ${sIdx + 1}`,
+                            userAnswer: uAns || 'ไม่ได้ตอบ',
+                            correctAnswer: cLabel,
+                            isCorrect: slotOk,
+                            earnedPoints: slotEarned,
+                            maxPoints: Number(slotMax.toFixed(2))
+                        });
                     });
 
-                    const ratio = slots.length > 0 ? (correctSlotsCount / totalSlots) : 0;
-                    const earned = Number((maxPoints * ratio).toFixed(2));
+                    if (scoringMode === 'all' && correctSlotsCount < slots.length) {
+                        rawEarnedSum = 0;
+                        slotDetails.forEach(sd => { sd.earnedPoints = 0; });
+                    }
+
+                    const earned = Number(Math.min(rawEarnedSum, maxPoints).toFixed(2));
                     const fullCorrect = slots.length > 0 && correctSlotsCount === slots.length;
-                    const partialCorrect = !fullCorrect && correctSlotsCount > 0;
+                    const partialCorrect = !fullCorrect && earned > 0;
 
                     return {
                         isCorrect: fullCorrect,
                         isPartial: partialCorrect,
                         isBonus: false,
                         isManual: false,
+                        hasSlots: true,
+                        slotDetails,
                         earnedPoints: earned,
                         maxPoints,
                         userDisplay: userLines.length > 0 ? userLines.join(' | ') : 'ไม่ได้ตอบ',
@@ -609,7 +674,7 @@
                 } else if (Array.isArray(q.accepted_answers) && q.accepted_answers.length > 0) {
                     acceptedList = q.accepted_answers.map(a => String(a).trim()).filter(Boolean);
                 } else if (correctRaw) {
-                    acceptedList = [correctRaw];
+                    acceptedList = correctRaw.split('|').map(a => a.replace(/^\*+/, '').trim()).filter(Boolean);
                 }
 
                 const matchMode = String(cfg.match_mode || q.blank_match_mode || 'exact').toLowerCase();
@@ -633,6 +698,8 @@
                     isPartial: false,
                     isBonus: false,
                     isManual: false,
+                    hasSlots: false,
+                    slotDetails: [],
                     earnedPoints: matched ? maxPoints : 0,
                     maxPoints,
                     userDisplay: userStr ? `${userStr}${unitText}` : 'ไม่ได้ตอบ',
@@ -678,6 +745,8 @@
                 isPartial: false,
                 isBonus: false,
                 isManual: false,
+                hasSlots: false,
+                slotDetails: [],
                 earnedPoints: isOk ? maxPoints : 0,
                 maxPoints,
                 userDisplay: formatTokens(uTokens),
@@ -691,6 +760,55 @@
             if (!toks || toks.length === 0) return String(val ?? 'ไม่ได้ตอบ');
             const thaiLetters = ['ก', 'ข', 'ค', 'ง', 'จ', 'ฉ'];
             return toks.map(t => (typeof t === 'number' && choices[t] !== undefined) ? `${thaiLetters[t] ? thaiLetters[t] + '. ' : ''}${choices[t]}` : String(t)).join(', ');
+        }
+
+        function computeAttemptAutoBreakdown(att, ansRows = []) {
+            const stored = getStoredQuestionScoresMap(att, ansRows);
+            const storedSlots = getStoredSlotScoresMap(att);
+            let totalEarned = 0;
+            const scoresMap = {};
+            const slotScoresMap = {};
+            let hasAnyManual = false;
+
+            currentQuestions.forEach(q => {
+                const qId = String(q.id);
+                const rawUserVal = extractStudentAnswerForQuestion(att, q, ansRows);
+                const evalRes = evaluateQuestionForGrading(q, rawUserVal);
+                if (evalRes.isManual) hasAnyManual = true;
+
+                if (evalRes.hasSlots && evalRes.slotDetails.length > 0) {
+                    const savedArr = Array.isArray(storedSlots[qId]) ? storedSlots[qId] : null;
+                    const resolvedSlots = evalRes.slotDetails.map((sd, sIdx) => {
+                        if (savedArr && savedArr[sIdx] !== undefined && savedArr[sIdx] !== null && !Number.isNaN(Number(savedArr[sIdx]))) {
+                            return Number(savedArr[sIdx]);
+                        }
+                        return sd.earnedPoints;
+                    });
+                    slotScoresMap[qId] = resolvedSlots;
+
+                    if (stored[qId] !== undefined && stored[qId] !== null && !Number.isNaN(Number(stored[qId]))) {
+                        scoresMap[qId] = Number(stored[qId]);
+                    } else {
+                        const slotSum = resolvedSlots.reduce((acc, v) => acc + (Number(v) || 0), 0);
+                        scoresMap[qId] = Number(slotSum.toFixed(2));
+                    }
+                } else {
+                    if (stored[qId] !== undefined && stored[qId] !== null && !Number.isNaN(Number(stored[qId]))) {
+                        scoresMap[qId] = Number(stored[qId]);
+                    } else {
+                        scoresMap[qId] = evalRes.earnedPoints;
+                    }
+                }
+
+                totalEarned += Number(scoresMap[qId]) || 0;
+            });
+
+            return {
+                totalEarned: Number(totalEarned.toFixed(2)),
+                scoresMap,
+                slotScoresMap,
+                hasAnyManual
+            };
         }
 
         // ==================== โหลดข้อมูลชุดข้อสอบ & รายชื่อผู้เข้าสอบ ====================
@@ -742,7 +860,6 @@
                 currentExamObj = ex;
             }
 
-            // ดึงคำถามแบบเดียวกับ student_result
             let { data: qs } = await mySupabase.from('questions').select('*').eq('exam_id', currentExamId);
             if (!qs || qs.length === 0) {
                 const { data: qsAlt } = await mySupabase.from('exam_questions').select('*').eq('exam_id', currentExamId);
@@ -750,7 +867,6 @@
             }
             currentQuestions = (qs || []).filter(q => !['passage', 'group', 'shared', 'context'].includes(String(q.question_type || '').toLowerCase())).sort(naturalSortQuestions);
 
-            // ดึงโจทย์ร่วม (shared_passages)
             sharedPassagesMap = new Map();
             try {
                 const { data: passages } = await mySupabase.from('shared_passages').select('*').eq('exam_id', currentExamId);
@@ -759,7 +875,6 @@
                 });
             } catch (_) {}
 
-            // ดึงรายการส่งข้อสอบทั้งหมดของชุดนี้
             const { data: atts } = await mySupabase
                 .from('exam_attempts')
                 .select('*')
@@ -768,7 +883,23 @@
 
             currentAttempts = (atts || []).filter(isAttemptSubmitted);
 
-            // ดึงข้อมูลโปรไฟล์นักเรียน
+            // ซิงก์คะแนนอัตโนมัติทันทีสำหรับคนที่ยังไม่มีคะแนนหรือยังไม่ได้บันทึกคะแนน
+            const hasManual = currentQuestions.some(isManualOnlyQuestion);
+            currentAttempts.forEach(att => {
+                const breakdown = computeAttemptAutoBreakdown(att, []);
+                const existingTotal = att.total_score ?? att.score;
+                if (existingTotal === null || existingTotal === undefined || Number.isNaN(Number(existingTotal))) {
+                    att.total_score = breakdown.totalEarned;
+                    att.score = breakdown.totalEarned;
+                }
+                if (!att.question_scores || Object.keys(att.question_scores || {}).length === 0) {
+                    att.question_scores = breakdown.scoresMap;
+                }
+                if (!att.grading_status && !hasManual) {
+                    att.grading_status = 'graded';
+                }
+            });
+
             const studentIds = Array.from(new Set(currentAttempts.map(a => a.student_id || a.user_id).filter(Boolean)));
             profilesMap = {};
             if (studentIds.length > 0) {
@@ -819,7 +950,7 @@
                 if (st === 'pending') pendingCount++;
                 else gradedCount++;
 
-                const sc = Number(att.total_score ?? att.score ?? 0);
+                const sc = Number(att.total_score ?? att.score ?? computeAttemptAutoBreakdown(att, []).totalEarned);
                 if (!Number.isNaN(sc)) sumScore += sc;
             });
 
@@ -861,7 +992,8 @@
                 const isSelected = String(att.id) === String(selectedAttemptId);
                 const st = getAttemptGradingState(att);
                 const name = getStudentDisplayName(att);
-                const sc = Number((att.total_score ?? att.score ?? 0)).toFixed(2);
+                const rawSc = att.total_score ?? att.score ?? computeAttemptAutoBreakdown(att, []).totalEarned;
+                const sc = Number(rawSc || 0).toFixed(2);
                 const subDate = att.submitted_at || att.submission_time;
                 const dateLabel = subDate ? new Date(subDate).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '-';
 
@@ -921,13 +1053,46 @@
             return merged;
         }
 
+        function getStoredSlotScoresMap(attempt) {
+            const localMeta = readLocalGradingMeta(attempt.id);
+            let dbSlotScores = attempt.slot_scores || {};
+            if (typeof dbSlotScores === 'string') {
+                try { dbSlotScores = JSON.parse(dbSlotScores); } catch (_) { dbSlotScores = {}; }
+            }
+            return { ...(dbSlotScores || {}), ...(localMeta.slot_scores || {}) };
+        }
+
+        let workspaceQuestionFilterMode = 'all'; // 'all' | 'manual' | 'not_full'
+
+        window.setWorkspaceQuestionFilter = function(mode) {
+            workspaceQuestionFilterMode = mode;
+            document.querySelectorAll('.ws-filter-btn').forEach(btn => {
+                const active = btn.dataset.mode === mode;
+                btn.className = active
+                    ? 'ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-600 text-white shadow-sm transition-all'
+                    : 'ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all';
+            });
+
+            document.querySelectorAll('.grading-question-card').forEach(card => {
+                const isManualCard = card.dataset.isManual === 'true';
+                const isFullCard = card.dataset.isFull === 'true';
+                let show = true;
+                if (mode === 'manual') show = isManualCard;
+                else if (mode === 'not_full') show = !isFullCard;
+                card.classList.toggle('hidden', !show);
+            });
+        };
+
         function renderGradingWorkspace(attempt, ansRows) {
             const workspace = document.getElementById('gradingWorkspaceContainer');
             const studentName = getStudentDisplayName(attempt);
             const storedScores = getStoredQuestionScoresMap(attempt, ansRows);
+            const storedSlotScores = getStoredSlotScoresMap(attempt);
             const maxPossible = Number(currentQuestions.reduce((acc, q) => acc + getQuestionMaxScore(q), 0).toFixed(2));
 
             let initialSum = 0;
+            let manualQuestionsCount = 0;
+
             const cardsHtml = currentQuestions.map((q, idx) => {
                 const qId = String(q.id);
                 const qNum = q.question_number || (idx + 1);
@@ -935,10 +1100,24 @@
                 const choices = getChoices(q);
                 const rawUserVal = extractStudentAnswerForQuestion(attempt, q, ansRows);
                 const evalRes = evaluateQuestionForGrading(q, rawUserVal);
+                if (evalRes.isManual) manualQuestionsCount++;
 
+                // คำนวณคะแนนรายช่อง (หากเป็นข้อเติมคำหลายช่อง หรือ Dropdown)
+                let resolvedSlotValues = [];
+                if (evalRes.hasSlots && evalRes.slotDetails.length > 0) {
+                    const savedArr = Array.isArray(storedSlotScores[qId]) ? storedSlotScores[qId] : null;
+                    resolvedSlotValues = evalRes.slotDetails.map((sd, sIdx) => {
+                        if (savedArr && savedArr[sIdx] !== undefined && savedArr[sIdx] !== null && !Number.isNaN(Number(savedArr[sIdx]))) {
+                            return Number(savedArr[sIdx]);
+                        }
+                        return sd.earnedPoints;
+                    });
+                }
+
+                const slotSumInit = resolvedSlotValues.reduce((acc, v) => acc + (Number(v) || 0), 0);
                 const currentScore = storedScores[qId] !== undefined
                     ? Number(storedScores[qId])
-                    : evalRes.earnedPoints;
+                    : (evalRes.hasSlots && resolvedSlotValues.length > 0 ? Number(slotSumInit.toFixed(2)) : evalRes.earnedPoints);
 
                 initialSum += Number.isNaN(currentScore) ? 0 : currentScore;
 
@@ -955,7 +1134,7 @@
                 ` : '';
 
                 const rawQText = q.question_text || q.question || '';
-                const displayQText = (qType === 'dropdown' || qType === 'drag_drop')
+                const displayQText = (qType === 'dropdown' || qType === 'drag_drop' || evalRes.hasSlots)
                     ? formatClozeQuestionTextForDisplay(rawQText)
                     : rawQText;
 
@@ -965,8 +1144,59 @@
                     ? 'border-l-amber-500'
                     : (isFull ? 'border-l-emerald-500' : (isZero ? 'border-l-rose-500' : 'border-l-amber-500'));
 
+                // สร้าง UI ให้คะแนนรายช่องสำหรับข้อหลายช่อง และ Dropdown
+                const perSlotGradingHtml = (evalRes.hasSlots && evalRes.slotDetails.length > 0) ? `
+                    <div class="p-3 rounded-xl bg-indigo-500/5 border border-indigo-500/20 space-y-2">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                                <i class="fas fa-sliders"></i> ตรวจและปรับคะแนนแยกเป็นรายช่อง (${evalRes.slotDetails.length} ช่อง)
+                            </span>
+                            <span class="text-[10px] text-slate-500">ปรับคะแนนแต่ละช่องแล้วผลรวมจะอัปเดตให้อัตโนมัติ</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            ${evalRes.slotDetails.map((sd, sIdx) => {
+                                const sVal = resolvedSlotValues[sIdx] !== undefined ? resolvedSlotValues[sIdx] : sd.earnedPoints;
+                                const sOk = sVal >= sd.maxPoints && sd.maxPoints > 0;
+                                return `
+                                    <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border ${sOk ? 'border-emerald-500/40' : 'border-slate-200 dark:border-slate-700'} flex flex-col justify-between gap-2">
+                                        <div class="space-y-0.5 text-[11px]">
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="font-extrabold text-slate-700 dark:text-slate-200">${escapeHtml(sd.label)}</span>
+                                                <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${sd.isCorrect ? 'bg-emerald-500/15 text-emerald-600' : 'bg-rose-500/15 text-rose-600'}">
+                                                    ${sd.isCorrect ? 'ตรงเฉลย' : 'ไม่ตรงเฉลย'}
+                                                </span>
+                                            </div>
+                                            <div class="text-slate-600 dark:text-slate-300 break-words">
+                                                ตอบ: <span class="font-bold text-slate-900 dark:text-white">${escapeHtml(sd.userAnswer)}</span>
+                                            </div>
+                                            <div class="text-emerald-600 dark:text-emerald-400 break-words">
+                                                เฉลย: <span class="font-bold">${escapeHtml(sd.correctAnswer)}</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                                            <div class="flex items-center gap-1">
+                                                <input type="number" step="0.25" min="0" max="${sd.maxPoints}" data-qid="${qId}" data-slot="${sIdx}" oninput="onSlotScoreChanged('${qId}')" value="${Number(Number(sVal).toFixed(2))}" class="slot-score-input w-14 px-1.5 py-0.5 bg-slate-50 dark:bg-darkinput border border-slate-300 dark:border-slate-700 rounded text-[11px] font-extrabold text-center text-indigo-600 dark:text-indigo-300 outline-none focus:border-indigo-500">
+                                                <span class="text-[10px] font-bold text-slate-400">/ ${sd.maxPoints}</span>
+                                            </div>
+                                            <div class="flex items-center gap-1">
+                                                <button type="button" onclick="setSingleSlotScore('${qId}', ${sIdx}, ${sd.maxPoints})" class="px-1.5 py-0.5 bg-emerald-500/15 hover:bg-emerald-600 text-emerald-600 hover:text-white rounded text-[9px] font-bold transition-all">เต็ม</button>
+                                                <button type="button" onclick="setSingleSlotScore('${qId}', ${sIdx}, 0)" class="px-1.5 py-0.5 bg-rose-500/15 hover:bg-rose-600 text-rose-600 hover:text-white rounded text-[9px] font-bold transition-all">0</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                ` : '';
+
+                const statusBadgeHtml = evalRes.isManual
+                    ? `<span class="px-2 py-0.5 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-hand-paper mr-1"></i>รอตรวจด้วยมือ</span>`
+                    : `<span class="px-2 py-0.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 rounded-full text-[10px] font-bold"><i class="fas fa-robot mr-1"></i>ตรวจอัตโนมัติแล้ว</span>`;
+
                 return `
-                    <div class="hitech-card border-l-4 ${borderCls} p-4 sm:p-5 rounded-2xl space-y-3">
+                    <div class="grading-question-card hitech-card border-l-4 ${borderCls} p-4 sm:p-5 rounded-2xl space-y-3" data-qid="${qId}" data-is-manual="${evalRes.isManual}" data-is-full="${isFull}">
                         <div class="flex justify-between items-center gap-2 flex-wrap">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span class="px-2.5 py-1 bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20 rounded-xl text-xs font-extrabold">
@@ -975,12 +1205,12 @@
                                 <span class="px-2 py-0.5 bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 rounded-full text-[10px] font-bold">
                                     ${escapeHtml(qType)}
                                 </span>
-                                ${evalRes.isManual ? `<span class="px-2 py-0.5 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-full text-[10px] font-bold">ตรวจให้คะแนนด้วยมือ</span>` : ''}
+                                ${statusBadgeHtml}
                             </div>
 
                             <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
-                                <span class="text-[11px] font-bold text-slate-500">คะแนน:</span>
-                                <input type="number" step="0.25" min="0" max="${evalRes.maxPoints}" data-qid="${qId}" oninput="recalculateLiveTotalScore()" value="${Number(currentScore.toFixed(2))}" class="question-score-input w-16 px-1.5 py-0.5 bg-white dark:bg-darkinput border border-slate-300 dark:border-slate-700 rounded text-xs font-extrabold text-center text-sky-600 dark:text-sky-400 outline-none focus:border-sky-500">
+                                <span class="text-[11px] font-bold text-slate-500">คะแนนรวมข้อ:</span>
+                                <input type="number" step="0.25" min="0" max="${evalRes.maxPoints}" data-qid="${qId}" data-max="${evalRes.maxPoints}" oninput="recalculateLiveTotalScore()" value="${Number(currentScore.toFixed(2))}" class="question-score-input w-16 px-1.5 py-0.5 bg-white dark:bg-darkinput border border-slate-300 dark:border-slate-700 rounded text-xs font-extrabold text-center text-sky-600 dark:text-sky-400 outline-none focus:border-sky-500">
                                 <span class="text-[11px] font-bold text-slate-400">/ ${evalRes.maxPoints}</span>
                                 <button type="button" onclick="setSingleQuestionScore('${qId}', ${evalRes.maxPoints})" class="px-1.5 py-0.5 bg-emerald-500/15 hover:bg-emerald-600 text-emerald-600 hover:text-white rounded text-[10px] font-bold transition-all" title="ให้เต็ม">เต็ม</button>
                                 <button type="button" onclick="setSingleQuestionScore('${qId}', 0)" class="px-1.5 py-0.5 bg-rose-500/15 hover:bg-rose-600 text-rose-600 hover:text-white rounded text-[10px] font-bold transition-all" title="ให้ 0">0</button>
@@ -1006,6 +1236,8 @@
                             </div>
                         ` : ''}
 
+                        ${perSlotGradingHtml}
+
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                             <div class="p-3 rounded-xl bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800">
                                 <span class="text-[10px] text-slate-400 block mb-0.5">คำตอบของนักเรียน</span>
@@ -1021,21 +1253,43 @@
             }).join('');
 
             workspace.innerHTML = `
-                <div class="hitech-card p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sticky top-20 z-20 border-sky-500/30">
-                    <div>
-                        <div class="text-[11px] text-slate-400 font-semibold">กำลังตรวจข้อสอบของ</div>
-                        <h3 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">${escapeHtml(studentName)}</h3>
-                    </div>
-
-                    <div class="flex items-center gap-3 flex-wrap w-full sm:w-auto justify-between sm:justify-end">
-                        <div class="px-3.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/25 text-right">
-                            <span class="text-[10px] text-slate-500 block font-bold">คะแนนรวมสุทธิ</span>
-                            <span id="liveTotalScoreBadge" class="text-sm sm:text-base font-extrabold text-sky-600 dark:text-sky-400">${Number(initialSum.toFixed(2))} / ${maxPossible}</span>
+                <div class="hitech-card p-4 sm:p-5 rounded-2xl space-y-3 sticky top-20 z-20 border-sky-500/30">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                        <div>
+                            <div class="text-[11px] text-slate-400 font-semibold">กำลังตรวจข้อสอบของ</div>
+                            <h3 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">${escapeHtml(studentName)}</h3>
                         </div>
 
-                        <button type="button" onclick="saveCurrentStudentGrades()" class="px-4 py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center gap-1.5">
-                            <i class="fas fa-save"></i> บันทึกคะแนน &amp; ยืนยันตรวจแล้ว
-                        </button>
+                        <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-between sm:justify-end">
+                            <div class="px-3.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/25 text-right">
+                                <span class="text-[10px] text-slate-500 block font-bold">คะแนนรวมสุทธิ</span>
+                                <span id="liveTotalScoreBadge" class="text-sm sm:text-base font-extrabold text-sky-600 dark:text-sky-400">${Number(initialSum.toFixed(2))} / ${maxPossible}</span>
+                            </div>
+
+                            <button type="button" onclick="saveCurrentStudentGrades(false)" class="px-3.5 py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center gap-1.5">
+                                <i class="fas fa-save"></i> บันทึกคะแนน
+                            </button>
+
+                            <button type="button" onclick="saveCurrentStudentGrades(true)" class="px-3.5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center gap-1.5" title="บันทึกคะแนนคนนี้แล้วไปคนถัดไปทันที">
+                                <i class="fas fa-forward-step"></i> บันทึก &amp; คนถัดไป
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-[11px] font-bold text-slate-400 mr-1"><i class="fas fa-filter"></i> ตัวกรองข้อ:</span>
+                            <button type="button" data-mode="all" onclick="setWorkspaceQuestionFilter('all')" class="ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-600 text-white shadow-sm transition-all">
+                                ทั้งหมด (${currentQuestions.length})
+                            </button>
+                            <button type="button" data-mode="manual" onclick="setWorkspaceQuestionFilter('manual')" class="ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
+                                เฉพาะข้อรอตรวจมือ (${manualQuestionsCount})
+                            </button>
+                            <button type="button" data-mode="not_full" onclick="setWorkspaceQuestionFilter('not_full')" class="ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
+                                เฉพาะข้อที่ยังไม่เต็ม
+                            </button>
+                        </div>
+                        <span class="text-[10px] text-slate-400">ระบบคำนวณคะแนนข้อปรนัย/เติมคำให้อัตโนมัติแล้ว</span>
                     </div>
                 </div>
 
@@ -1044,15 +1298,52 @@
                 </div>
             `;
 
+            if (workspaceQuestionFilterMode !== 'all') {
+                setWorkspaceQuestionFilter(workspaceQuestionFilterMode);
+            }
             typesetMath(workspace);
         }
+
+        window.onSlotScoreChanged = function(qId) {
+            const slotInputs = document.querySelectorAll(`.slot-score-input[data-qid="${qId}"]`);
+            let slotSum = 0;
+            slotInputs.forEach(inp => {
+                const v = parseFloat(inp.value);
+                if (!Number.isNaN(v)) slotSum += v;
+            });
+            const mainInput = document.querySelector(`.question-score-input[data-qid="${qId}"]`);
+            if (mainInput) {
+                mainInput.value = Number(slotSum.toFixed(2));
+            }
+            recalculateLiveTotalScore();
+        };
+
+        window.setSingleSlotScore = function(qId, slotIdx, scoreVal) {
+            const inp = document.querySelector(`.slot-score-input[data-qid="${qId}"][data-slot="${slotIdx}"]`);
+            if (inp) {
+                inp.value = Number(scoreVal);
+                onSlotScoreChanged(qId);
+            }
+        };
 
         window.setSingleQuestionScore = function(qId, scoreVal) {
             const input = document.querySelector(`.question-score-input[data-qid="${qId}"]`);
             if (input) {
                 input.value = Number(scoreVal);
-                recalculateLiveTotalScore();
             }
+            // หากให้ 0 หรือให้เต็ม ให้ซิงก์ช่องย่อยด้วย
+            const slotInputs = document.querySelectorAll(`.slot-score-input[data-qid="${qId}"]`);
+            if (slotInputs.length > 0) {
+                slotInputs.forEach(sInp => {
+                    if (Number(scoreVal) <= 0) {
+                        sInp.value = 0;
+                    } else {
+                        const sMax = parseFloat(sInp.getAttribute('max'));
+                        if (!Number.isNaN(sMax)) sInp.value = sMax;
+                    }
+                });
+            }
+            recalculateLiveTotalScore();
         };
 
         window.recalculateLiveTotalScore = function() {
@@ -1060,7 +1351,15 @@
             let sum = 0;
             inputs.forEach(inp => {
                 const v = parseFloat(inp.value);
+                const maxV = parseFloat(inp.dataset.max || inp.getAttribute('max'));
                 if (!Number.isNaN(v)) sum += v;
+
+                const qId = inp.dataset.qid;
+                const card = document.querySelector(`.grading-question-card[data-qid="${qId}"]`);
+                if (card && !Number.isNaN(maxV)) {
+                    const isFull = v >= maxV && maxV > 0;
+                    card.dataset.isFull = String(isFull);
+                }
             });
             const maxPossible = Number(currentQuestions.reduce((acc, q) => acc + getQuestionMaxScore(q), 0).toFixed(2));
             const badge = document.getElementById('liveTotalScoreBadge');
@@ -1069,19 +1368,26 @@
             }
         };
 
-        async function saveCurrentStudentGrades() {
+        async function saveCurrentStudentGrades(goNext = false) {
             if (!selectedAttemptId) return;
             const attempt = currentAttempts.find(a => String(a.id) === selectedAttemptId);
             if (!attempt) return;
 
             const inputs = document.querySelectorAll('.question-score-input');
             const scoresMap = {};
+            const slotScoresMap = {};
             let totalSum = 0;
+
             inputs.forEach(inp => {
                 const qId = String(inp.dataset.qid);
                 const val = Math.round((parseFloat(inp.value) || 0) * 100) / 100;
                 scoresMap[qId] = val;
                 totalSum += val;
+
+                const slotInputs = document.querySelectorAll(`.slot-score-input[data-qid="${qId}"]`);
+                if (slotInputs.length > 0) {
+                    slotScoresMap[qId] = Array.from(slotInputs).map(sInp => Math.round((parseFloat(sInp.value) || 0) * 100) / 100);
+                }
             });
 
             const roundedTotal = Math.round(totalSum * 100) / 100;
@@ -1092,6 +1398,7 @@
             writeLocalGradingMeta(selectedAttemptId, {
                 grading_status: 'graded',
                 question_scores: scoresMap,
+                slot_scores: slotScoresMap,
                 total_score: roundedTotal,
                 updated_at: nowIso
             });
@@ -1115,7 +1422,6 @@
                 error = retry.error;
             }
 
-            // อัปเดตคะแนนรายข้อในตาราง exam_answers ด้วย
             for (const [qId, qScore] of Object.entries(scoresMap)) {
                 await mySupabase
                     .from('exam_answers')
@@ -1133,9 +1439,32 @@
             attempt.score = roundedTotal;
             attempt.grading_status = 'graded';
             attempt.question_scores = scoresMap;
+            attempt.slot_scores = slotScoresMap;
 
             updateExamSummaryStats();
             renderStudentAttemptsSidebar();
+
+            if (goNext) {
+                const nextPending = currentAttempts.find(a => String(a.id) !== selectedAttemptId && getAttemptGradingState(a) === 'pending');
+                const currentIdx = currentAttempts.findIndex(a => String(a.id) === selectedAttemptId);
+                const nextCandidate = nextPending || currentAttempts[currentIdx + 1] || null;
+
+                Swal.close();
+                if (nextCandidate) {
+                    await selectAttemptForGrading(nextCandidate.id);
+                    const toast = Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1600 });
+                    toast.fire({ icon: 'success', title: `บันทึกแล้ว (${roundedTotal} คะแนน) • เปิดคนถัดไป` });
+                } else {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'ตรวจครบทุกคนเรียบร้อยแล้ว!',
+                        text: `คะแนนรวมคนล่าสุด: ${roundedTotal} คะแนน`,
+                        timer: 1800,
+                        showConfirmButton: false
+                    });
+                }
+                return;
+            }
 
             Swal.fire({
                 icon: 'success',
@@ -1154,7 +1483,7 @@
 
             const confirmRes = await Swal.fire({
                 title: 'ยืนยันการ Regrade อัตโนมัติทั้งชุด?',
-                text: 'ระบบจะตรวจคำตอบอัตโนมัติใหม่ทั้งหมด (รองรับ 0.5 = 1/2, หลายช่อง, Dropdown, Drag & Drop) โดยคงคะแนนข้ออัตนัยเดิมไว้',
+                text: 'ระบบจะตรวจคำตอบอัตโนมัติใหม่ทั้งหมด (รองรับ 0.5 = 1/2, หลายช่อง, Dropdown แบบ *, Drag & Drop) โดยคงคะแนนข้ออัตนัยเดิมไว้',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'เริ่ม Regrade ทันที',
@@ -1174,6 +1503,7 @@
 
                 const existingScores = getStoredQuestionScoresMap(att, ansRows);
                 const newScoresMap = {};
+                const newSlotScoresMap = {};
                 let totalSum = 0;
 
                 currentQuestions.forEach(q => {
@@ -1187,6 +1517,9 @@
                         totalSum += manualPrev;
                     } else {
                         newScoresMap[qId] = evalRes.earnedPoints;
+                        if (evalRes.hasSlots && evalRes.slotDetails.length > 0) {
+                            newSlotScoresMap[qId] = evalRes.slotDetails.map(sd => sd.earnedPoints);
+                        }
                         totalSum += evalRes.earnedPoints;
                     }
                 });
@@ -1195,6 +1528,7 @@
                 writeLocalGradingMeta(att.id, {
                     ...readLocalGradingMeta(att.id),
                     question_scores: newScoresMap,
+                    slot_scores: newSlotScoresMap,
                     total_score: roundedTotal
                 });
 
@@ -1214,6 +1548,7 @@
                 att.total_score = roundedTotal;
                 att.score = roundedTotal;
                 att.question_scores = newScoresMap;
+                att.slot_scores = newSlotScoresMap;
             }
 
             updateExamSummaryStats();
