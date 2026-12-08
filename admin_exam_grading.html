@@ -176,6 +176,8 @@
 
         const LOCAL_GRADING_META_KEY = 'lms_manual_grading_meta_v1';
         const LOCAL_Q_CONFIG_KEY = 'lms_question_multiblank_meta_v1';
+        const LOCAL_COMMENT_HISTORY_KEY = 'lms_exam_comment_histories_v1';
+
         const urlParams = new URLSearchParams(window.location.search);
         let currentExamId = urlParams.get('exam_id') || urlParams.get('id') || '';
         let preselectAttemptId = urlParams.get('attempt_id') || '';
@@ -188,6 +190,7 @@
         let selectedAttemptId = null;
         let profilesMap = {};
         let attemptAnswersCache = {}; // { [attemptId]: rows[] }
+        let commentHistoriesCache = {}; // { [attemptId]: historyRows[] }
 
         const htmlElement = document.documentElement;
         const themeIcon = document.getElementById('themeIcon');
@@ -209,6 +212,14 @@
                 .replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;');
+        }
+
+        function getCurrentAdminName() {
+            return localStorage.getItem('admin_username') ||
+                localStorage.getItem('user_name') ||
+                localStorage.getItem('full_name') ||
+                localStorage.getItem('name') ||
+                'ผู้สอน / แอดมิน';
         }
 
         function naturalSortQuestions(a, b) {
@@ -280,9 +291,27 @@
         function writeLocalGradingMeta(attemptId, meta) {
             try {
                 const all = JSON.parse(localStorage.getItem(LOCAL_GRADING_META_KEY) || '{}');
-                all[String(attemptId)] = meta;
+                all[String(attemptId)] = { ...(all[String(attemptId)] || {}), ...meta };
                 localStorage.setItem(LOCAL_GRADING_META_KEY, JSON.stringify(all));
             } catch (e) { console.warn('Local grading meta note:', e); }
+        }
+
+        function readLocalCommentHistory(attemptId) {
+            try {
+                const all = JSON.parse(localStorage.getItem(LOCAL_COMMENT_HISTORY_KEY) || '{}');
+                return Array.isArray(all[String(attemptId)]) ? all[String(attemptId)] : [];
+            } catch { return []; }
+        }
+
+        function appendLocalCommentHistory(attemptId, entry) {
+            try {
+                const all = JSON.parse(localStorage.getItem(LOCAL_COMMENT_HISTORY_KEY) || '{}');
+                const key = String(attemptId);
+                const list = Array.isArray(all[key]) ? all[key] : [];
+                list.unshift(entry);
+                all[key] = list.slice(0, 200);
+                localStorage.setItem(LOCAL_COMMENT_HISTORY_KEY, JSON.stringify(all));
+            } catch (e) { console.warn('Local comment history note:', e); }
         }
 
         function goBack() {
@@ -359,7 +388,6 @@
             return Array.isArray(c) ? c : [];
         }
 
-        // ==================== ดึงคำตอบของนักเรียนให้ตรงกับหน้า student_result 100% ====================
         function getParsedAttemptAnswersMap(attempt) {
             if (!attempt) return {};
             let rawAns = attempt.answer_saved ?? attempt.answers ?? attempt.user_answers ?? {};
@@ -373,12 +401,10 @@
             const qId = String(question.id);
             const qNum = String(question.question_number ?? question.order_index ?? '');
 
-            // 1) ดึงจาก answer_saved / answers / user_answers เหมือนหน้า student_result
             const ansMap = getParsedAttemptAnswersMap(attempt);
             if (ansMap[qId] !== undefined && ansMap[qId] !== null) return ansMap[qId];
             if (qNum && ansMap[qNum] !== undefined && ansMap[qNum] !== null) return ansMap[qNum];
 
-            // 2) Fallback จากตาราง exam_answers หาก answer_saved ไม่มีคีย์ข้อนี้
             const row = (attemptAnswersRows || []).find(r => String(r.question_id) === qId);
             if (row) {
                 if (row.subjective_answer !== undefined && row.subjective_answer !== null && String(row.subjective_answer).trim() !== '') {
@@ -469,8 +495,6 @@
                 return item;
             }).filter(Boolean);
 
-            // ถ้าเป็น Dropdown: ใช้ตัวที่มี * นำหน้า (ถ้าไม่ใส่ * ให้ถือว่าตัวแรกถูก)
-            // ถ้าเป็นเติมคำตอบ (fill_blank / short_answer / multi_fill_blank): คำตอบที่คั่นด้วย | ทั้งหมดถือเป็นคำตอบที่ถูกต้อง (และคำตอบสำรอง)
             let accepted;
             if (isDropdownType) {
                 accepted = starred.length > 0 ? starred : (cleaned[0] ? [cleaned[0]] : []);
@@ -598,7 +622,6 @@
             });
         }
 
-        // ==================== ระบบตรวจให้คะแนน (รองรับ SmartExamGrader 0.5 = 1/2, *Dropdown และตรวจรายช่อง) ====================
         function evaluateQuestionForGrading(q, rawUserVal) {
             const qType = getResolvedQuestionType(q);
             const maxPoints = getQuestionMaxScore(q);
@@ -640,7 +663,6 @@
                 };
             }
 
-            // รูปแบบเติมคำสั้น / เติมคำหลายช่อง / Dropdown / Drag & Drop
             if (isFillBlankType(qType)) {
                 const cfg = getQuestionInteractiveConfig(q);
                 const blanks = getQuestionBlanks(q);
@@ -720,7 +742,6 @@
                     };
                 }
 
-                // เติมคำสั้นช่องเดียว (รองรับ 0.5 = 1/2 ผ่าน SmartExamGrader)
                 const userStr = (rawUserVal === null || rawUserVal === undefined || rawUserVal === '-')
                     ? ''
                     : (Array.isArray(rawUserVal) ? String(rawUserVal[0] ?? '').trim() : String(rawUserVal).trim());
@@ -793,7 +814,6 @@
                 };
             }
 
-            // ปรนัย (เลือกตอบข้อเดียว / หลายคำตอบ / หลายเฉลยถูก)
             const uTokens = parseChoiceTokens(rawUserVal, choices);
             const cTokens = parseChoiceTokens(q.correct_answer, choices);
             const thaiLetters = ['ก', 'ข', 'ค', 'ง', 'จ', 'ฉ'];
@@ -897,6 +917,346 @@
             };
         }
 
+        // ==================== จัดการ Comment และประวัติการแก้ไข Comment ====================
+        function getStoredQuestionCommentsMap(attempt, ansRows) {
+            const localMeta = readLocalGradingMeta(attempt.id);
+            let dbComments = attempt.question_comments || {};
+            if (typeof dbComments === 'string') {
+                try { dbComments = JSON.parse(dbComments); } catch (_) { dbComments = {}; }
+            }
+            const merged = { ...(dbComments || {}), ...(localMeta.question_comments || {}) };
+            (ansRows || []).forEach(r => {
+                const qKey = String(r.question_id);
+                if (r.teacher_comment !== undefined && r.teacher_comment !== null && merged[qKey] === undefined) {
+                    merged[qKey] = String(r.teacher_comment);
+                }
+            });
+            return merged;
+        }
+
+        function getStoredOverallComment(attempt) {
+            const localMeta = readLocalGradingMeta(attempt.id);
+            if (attempt.teacher_comment !== undefined && attempt.teacher_comment !== null) {
+                return String(attempt.teacher_comment);
+            }
+            return localMeta.teacher_comment !== undefined ? String(localMeta.teacher_comment) : '';
+        }
+
+        async function loadCommentHistoriesForAttempt(attemptId) {
+            const key = String(attemptId);
+            const localHist = readLocalCommentHistory(key);
+            try {
+                const { data, error } = await mySupabase
+                    .from('exam_comment_histories')
+                    .select('*')
+                    .eq('attempt_id', attemptId)
+                    .order('created_at', { ascending: false });
+
+                if (!error && Array.isArray(data)) {
+                    // รวมข้อมูลจาก DB กับ Local เผื่อบางรายการถูกบันทึกออฟไลน์/fallback
+                    const dbIds = new Set(data.map(d => `${d.question_id || 'OVERALL'}|${d.new_comment}|${String(d.created_at).slice(0, 16)}`));
+                    const extraLocal = localHist.filter(l => !dbIds.has(`${l.question_id || 'OVERALL'}|${l.new_comment}|${String(l.created_at).slice(0, 16)}`));
+                    const combined = [...data, ...extraLocal].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+                    commentHistoriesCache[key] = combined;
+                    return combined;
+                }
+            } catch (e) {
+                console.warn('Load comment history fallback to local:', e);
+            }
+            commentHistoriesCache[key] = localHist;
+            return localHist;
+        }
+
+        async function recordCommentHistoryEntry({ attempt, questionId, questionNumber, oldComment, newComment }) {
+            const cleanOld = String(oldComment ?? '').trim();
+            const cleanNew = String(newComment ?? '').trim();
+            if (cleanOld === cleanNew) return false;
+
+            const adminName = getCurrentAdminName();
+            const nowIso = new Date().toISOString();
+            const payload = {
+                attempt_id: attempt.id,
+                exam_id: currentExamId || attempt.exam_id || null,
+                student_id: attempt.student_id || attempt.user_id || null,
+                question_id: questionId ? String(questionId) : 'OVERALL',
+                question_number: questionNumber ? String(questionNumber) : (questionId ? '' : 'ภาพรวมทั้งชุด'),
+                old_comment: cleanOld,
+                new_comment: cleanNew,
+                edited_by: adminName,
+                created_at: nowIso
+            };
+
+            appendLocalCommentHistory(attempt.id, { id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, ...payload });
+
+            try {
+                const { data, error } = await mySupabase
+                    .from('exam_comment_histories')
+                    .insert([payload])
+                    .select();
+                if (!error && data && data[0]) {
+                    if (!commentHistoriesCache[String(attempt.id)]) commentHistoriesCache[String(attempt.id)] = [];
+                    commentHistoriesCache[String(attempt.id)].unshift(data[0]);
+                } else {
+                    if (!commentHistoriesCache[String(attempt.id)]) commentHistoriesCache[String(attempt.id)] = [];
+                    commentHistoriesCache[String(attempt.id)].unshift(payload);
+                }
+            } catch (_) {
+                if (!commentHistoriesCache[String(attempt.id)]) commentHistoriesCache[String(attempt.id)] = [];
+                commentHistoriesCache[String(attempt.id)].unshift(payload);
+            }
+
+            if (typeof logSystemAction === 'function') {
+                await logSystemAction(
+                    'ADMIN_EDIT_EXAM_COMMENT',
+                    `แอดมินแก้ไข Comment ข้อสอบ (${questionId ? 'ข้อที่ ' + questionNumber : 'ภาพรวม'})`,
+                    payload
+                );
+            }
+            return true;
+        }
+
+        window.toggleQuestionCommentEditor = function(qId) {
+            const box = document.getElementById(`commentEditorBox_${qId}`);
+            const input = document.getElementById(`questionCommentInput_${qId}`);
+            if (!box) return;
+            box.classList.remove('hidden');
+            if (input) {
+                input.focus();
+                input.setSelectionRange(input.value.length, input.value.length);
+            }
+        };
+
+        window.saveSingleQuestionComment = async function(qId) {
+            if (!selectedAttemptId) return;
+            const attempt = currentAttempts.find(a => String(a.id) === selectedAttemptId);
+            if (!attempt) return;
+
+            const ansRows = attemptAnswersCache[selectedAttemptId] || [];
+            const storedComments = getStoredQuestionCommentsMap(attempt, ansRows);
+            const oldComment = storedComments[String(qId)] ?? '';
+
+            const inp = document.getElementById(`questionCommentInput_${qId}`);
+            const newComment = inp ? inp.value.trim() : '';
+
+            if (oldComment.trim() === newComment) {
+                Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1400 })
+                    .fire({ icon: 'info', title: 'ข้อความ Comment ยังเหมือนเดิม' });
+                return;
+            }
+
+            const qObj = currentQuestions.find(q => String(q.id) === String(qId));
+            const qNum = qObj ? (qObj.question_number || '') : '';
+
+            Swal.fire({ title: 'กำลังบันทึก Comment...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+            const updatedCommentsMap = { ...storedComments, [String(qId)]: newComment };
+            const nowIso = new Date().toISOString();
+
+            // 1. บันทึกใน Local Meta
+            writeLocalGradingMeta(selectedAttemptId, {
+                question_comments: updatedCommentsMap,
+                updated_at: nowIso
+            });
+
+            // 2. อัปเดตตาราง exam_answers (ถ้ามีแถวอยู่แล้วให้ update ถ้าไม่มีให้ insert)
+            const existingRow = ansRows.find(r => String(r.question_id) === String(qId));
+            if (existingRow) {
+                await mySupabase
+                    .from('exam_answers')
+                    .update({ teacher_comment: newComment })
+                    .eq('attempt_id', selectedAttemptId)
+                    .eq('question_id', qId);
+                existingRow.teacher_comment = newComment;
+            } else {
+                const { data: inserted } = await mySupabase
+                    .from('exam_answers')
+                    .insert([{
+                        attempt_id: selectedAttemptId,
+                        question_id: qId,
+                        teacher_comment: newComment
+                    }])
+                    .select();
+                if (inserted && inserted[0]) {
+                    ansRows.push(inserted[0]);
+                }
+            }
+
+            // 3. อัปเดต JSON ใน exam_attempts
+            await mySupabase
+                .from('exam_attempts')
+                .update({ question_comments: updatedCommentsMap, updated_at: nowIso })
+                .eq('id', selectedAttemptId);
+
+            attempt.question_comments = updatedCommentsMap;
+
+            // 4. เก็บประวัติการแก้ไข
+            await recordCommentHistoryEntry({
+                attempt,
+                questionId: qId,
+                questionNumber: qNum,
+                oldComment,
+                newComment
+            });
+
+            renderGradingWorkspace(attempt, ansRows);
+
+            Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1600 })
+                .fire({ icon: 'success', title: 'บันทึก Comment และเก็บประวัติเรียบร้อย' });
+        };
+
+        window.saveOverallCommentOnly = async function() {
+            if (!selectedAttemptId) return;
+            const attempt = currentAttempts.find(a => String(a.id) === selectedAttemptId);
+            if (!attempt) return;
+
+            const oldComment = getStoredOverallComment(attempt);
+            const inp = document.getElementById('overallTeacherCommentInput');
+            const newComment = inp ? inp.value.trim() : '';
+
+            if (oldComment.trim() === newComment) {
+                Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1400 })
+                    .fire({ icon: 'info', title: 'Comment ภาพรวมยังเหมือนเดิม' });
+                return;
+            }
+
+            Swal.fire({ title: 'กำลังบันทึก Comment ภาพรวม...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+            const nowIso = new Date().toISOString();
+            writeLocalGradingMeta(selectedAttemptId, {
+                teacher_comment: newComment,
+                updated_at: nowIso
+            });
+
+            await mySupabase
+                .from('exam_attempts')
+                .update({ teacher_comment: newComment, updated_at: nowIso })
+                .eq('id', selectedAttemptId);
+
+            attempt.teacher_comment = newComment;
+
+            await recordCommentHistoryEntry({
+                attempt,
+                questionId: null,
+                questionNumber: 'ภาพรวมทั้งชุด',
+                oldComment,
+                newComment
+            });
+
+            const ansRows = attemptAnswersCache[selectedAttemptId] || [];
+            renderGradingWorkspace(attempt, ansRows);
+
+            Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1600 })
+                .fire({ icon: 'success', title: 'บันทึก Comment ภาพรวมเรียบร้อย' });
+        };
+
+        window.openCommentHistoryModal = async function(filterQuestionId = null) {
+            if (!selectedAttemptId) return;
+            const attempt = currentAttempts.find(a => String(a.id) === selectedAttemptId);
+            if (!attempt) return;
+
+            const studentName = getStudentDisplayName(attempt);
+            const allHistories = await loadCommentHistoriesForAttempt(selectedAttemptId);
+            const filtered = filterQuestionId
+                ? allHistories.filter(h => String(h.question_id) === String(filterQuestionId))
+                : allHistories;
+
+            const qObj = filterQuestionId ? currentQuestions.find(q => String(q.id) === String(filterQuestionId)) : null;
+            const modalTitle = filterQuestionId
+                ? `🕒 ประวัติการแก้ไข Comment ข้อที่ ${qObj ? (qObj.question_number || '') : filterQuestionId}`
+                : `🕒 ประวัติการแก้ไข Comment ทั้งหมด (${escapeHtml(studentName)})`;
+
+            if (filtered.length === 0) {
+                Swal.fire({
+                    title: modalTitle,
+                    text: 'ยังไม่มีประวัติการแก้ไข Comment สำหรับรายการนี้',
+                    icon: 'info',
+                    confirmButtonText: 'ปิด'
+                });
+                return;
+            }
+
+            const rowsHtml = filtered.map((item, idx) => {
+                const dt = item.created_at
+                    ? new Date(item.created_at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })
+                    : '-';
+                const targetLabel = (!item.question_id || item.question_id === 'OVERALL')
+                    ? '📋 Comment ภาพรวมทั้งชุด'
+                    : `📌 ข้อที่ ${escapeHtml(item.question_number || item.question_id)}`;
+                const oldText = item.old_comment ? escapeHtml(item.old_comment) : '<span class="italic text-slate-400">(ว่าง / ยังไม่เคยมี Comment)</span>';
+                const newText = item.new_comment ? escapeHtml(item.new_comment) : '<span class="italic text-rose-400">(ลบข้อความ Comment ออก)</span>';
+                const canRestore = Boolean(item.old_comment && item.old_comment.trim() !== '');
+
+                return `
+                    <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-2 text-left text-xs">
+                        <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-200/70 dark:border-slate-800 pb-1.5">
+                            <div class="flex items-center gap-2">
+                                <span class="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-extrabold text-[11px]">
+                                    #${filtered.length - idx} • ${targetLabel}
+                                </span>
+                                <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                    <i class="fas fa-user-pen text-sky-500 mr-1"></i>${escapeHtml(item.edited_by || 'ผู้สอน')}
+                                </span>
+                            </div>
+                            <span class="text-[10px] text-slate-400">${dt}</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div class="p-2.5 rounded-xl bg-rose-500/5 border border-rose-500/20">
+                                <div class="text-[10px] font-bold text-rose-500 mb-0.5">ข้อความก่อนแก้ไข:</div>
+                                <div class="text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-words">${oldText}</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20">
+                                <div class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mb-0.5">ข้อความใหม่ที่บันทึก:</div>
+                                <div class="text-slate-900 dark:text-white font-semibold whitespace-pre-wrap break-words">${newText}</div>
+                            </div>
+                        </div>
+
+                        ${canRestore ? `
+                            <div class="flex justify-end pt-0.5">
+                                <button type="button" onclick="restoreCommentFromHistory('${escapeHtml(String(item.question_id || 'OVERALL'))}', ${idx}, ${filterQuestionId ? `'${escapeHtml(String(filterQuestionId))}'` : 'null'})" class="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500 text-amber-600 hover:text-white text-[11px] font-bold transition-all">
+                                    <i class="fas fa-rotate-left mr-1"></i> นำข้อความก่อนแก้ไขกลับไปใส่ในช่อง
+                                </button>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+
+            window._activeHistoryModalList = filtered;
+
+            await Swal.fire({
+                title: modalTitle,
+                html: `<div class="space-y-3 max-h-[65vh] overflow-y-auto pr-1">${rowsHtml}</div>`,
+                width: '740px',
+                confirmButtonText: 'ปิดหน้าต่างประวัติ',
+                confirmButtonColor: '#0284c7'
+            });
+        };
+
+        window.restoreCommentFromHistory = function(questionIdKey, listIdx) {
+            const list = window._activeHistoryModalList || [];
+            const item = list[listIdx];
+            if (!item) return;
+
+            Swal.close();
+            if (questionIdKey === 'OVERALL') {
+                const inp = document.getElementById('overallTeacherCommentInput');
+                if (inp) {
+                    inp.value = item.old_comment || '';
+                    inp.focus();
+                }
+            } else {
+                toggleQuestionCommentEditor(questionIdKey);
+                const inp = document.getElementById(`questionCommentInput_${questionIdKey}`);
+                if (inp) {
+                    inp.value = item.old_comment || '';
+                    inp.focus();
+                }
+            }
+            Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 2000 })
+                .fire({ icon: 'info', title: 'ดึงข้อความเดิมมาใส่ในช่องแล้ว กดปุ่มบันทึกเพื่อยืนยัน' });
+        };
+
         // ==================== โหลดข้อมูลชุดข้อสอบ & รายชื่อผู้เข้าสอบ ====================
         async function initGradingPage() {
             const { data: exams } = await mySupabase
@@ -931,6 +1291,7 @@
             currentExamId = String(examId || '');
             selectedAttemptId = null;
             attemptAnswersCache = {};
+            commentHistoriesCache = {};
 
             const editorBtn = document.getElementById('openEditorShortcutBtn');
             if (editorBtn) {
@@ -969,7 +1330,6 @@
 
             currentAttempts = (atts || []).filter(isAttemptSubmitted);
 
-            // ซิงก์คะแนนอัตโนมัติทันทีสำหรับคนที่ยังไม่มีคะแนนหรือยังไม่ได้บันทึกคะแนน
             const hasManual = currentQuestions.some(isManualOnlyQuestion);
             currentAttempts.forEach(att => {
                 const breakdown = computeAttemptAutoBreakdown(att, []);
@@ -1120,6 +1480,7 @@
                 attemptAnswersCache[selectedAttemptId] = ansRows;
             }
 
+            await loadCommentHistoriesForAttempt(selectedAttemptId);
             renderGradingWorkspace(attempt, ansRows);
         }
 
@@ -1148,7 +1509,7 @@
             return { ...(dbSlotScores || {}), ...(localMeta.slot_scores || {}) };
         }
 
-        let workspaceQuestionFilterMode = 'all'; // 'all' | 'manual' | 'not_full'
+        let workspaceQuestionFilterMode = 'all'; // 'all' | 'manual' | 'not_full' | 'commented'
 
         window.setWorkspaceQuestionFilter = function(mode) {
             workspaceQuestionFilterMode = mode;
@@ -1162,9 +1523,11 @@
             document.querySelectorAll('.grading-question-card').forEach(card => {
                 const isManualCard = card.dataset.isManual === 'true';
                 const isFullCard = card.dataset.isFull === 'true';
+                const hasCommentCard = card.dataset.hasComment === 'true';
                 let show = true;
                 if (mode === 'manual') show = isManualCard;
                 else if (mode === 'not_full') show = !isFullCard;
+                else if (mode === 'commented') show = hasCommentCard;
                 card.classList.toggle('hidden', !show);
             });
         };
@@ -1174,10 +1537,14 @@
             const studentName = getStudentDisplayName(attempt);
             const storedScores = getStoredQuestionScoresMap(attempt, ansRows);
             const storedSlotScores = getStoredSlotScoresMap(attempt);
+            const storedComments = getStoredQuestionCommentsMap(attempt, ansRows);
+            const overallComment = getStoredOverallComment(attempt);
+            const histories = commentHistoriesCache[String(attempt.id)] || [];
             const maxPossible = Number(currentQuestions.reduce((acc, q) => acc + getQuestionMaxScore(q), 0).toFixed(2));
 
             let initialSum = 0;
             let manualQuestionsCount = 0;
+            let commentedQuestionsCount = 0;
 
             const cardsHtml = currentQuestions.map((q, idx) => {
                 const qId = String(q.id);
@@ -1188,7 +1555,11 @@
                 const evalRes = evaluateQuestionForGrading(q, rawUserVal);
                 if (evalRes.isManual) manualQuestionsCount++;
 
-                // คำนวณคะแนนรายช่อง (หากเป็นข้อเติมคำหลายช่อง หรือ Dropdown)
+                const qComment = storedComments[qId] || '';
+                const hasComment = qComment.trim() !== '';
+                if (hasComment) commentedQuestionsCount++;
+                const qHistoryCount = histories.filter(h => String(h.question_id) === qId).length;
+
                 let resolvedSlotValues = [];
                 if (evalRes.hasSlots && evalRes.slotDetails.length > 0) {
                     const savedArr = Array.isArray(storedSlotScores[qId]) ? storedSlotScores[qId] : null;
@@ -1230,7 +1601,6 @@
                     ? 'border-l-amber-500'
                     : (isFull ? 'border-l-emerald-500' : (isZero ? 'border-l-rose-500' : 'border-l-amber-500'));
 
-                // สร้าง UI ให้คะแนนรายช่องสำหรับข้อหลายช่อง และ Dropdown
                 const perSlotGradingHtml = (evalRes.hasSlots && evalRes.slotDetails.length > 0) ? `
                     <div class="p-3 rounded-xl bg-indigo-500/5 border border-indigo-500/20 space-y-2">
                         <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -1282,7 +1652,7 @@
                     : `<span class="px-2 py-0.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 rounded-full text-[10px] font-bold"><i class="fas fa-robot mr-1"></i>ตรวจอัตโนมัติแล้ว</span>`;
 
                 return `
-                    <div class="grading-question-card hitech-card border-l-4 ${borderCls} p-4 sm:p-5 rounded-2xl space-y-3" data-qid="${qId}" data-is-manual="${evalRes.isManual}" data-is-full="${isFull}">
+                    <div class="grading-question-card hitech-card border-l-4 ${borderCls} p-4 sm:p-5 rounded-2xl space-y-3" data-qid="${qId}" data-is-manual="${evalRes.isManual}" data-is-full="${isFull}" data-has-comment="${hasComment}">
                         <div class="flex justify-between items-center gap-2 flex-wrap">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span class="px-2.5 py-1 bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20 rounded-xl text-xs font-extrabold">
@@ -1292,6 +1662,7 @@
                                     ${escapeHtml(qType)}
                                 </span>
                                 ${statusBadgeHtml}
+                                ${hasComment ? `<span class="px-2 py-0.5 bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-comment-dots mr-1"></i>มี Comment</span>` : ''}
                             </div>
 
                             <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
@@ -1334,6 +1705,44 @@
                                 <div class="font-extrabold text-emerald-700 dark:text-emerald-300 rich-content break-words">${renderRichText(evalRes.correctDisplay)}</div>
                             </div>
                         </div>
+
+                        <!-- กล่อง Comment รายข้อ (แก้ไขได้ตลอด + ดูประวัติการแก้ไข) -->
+                        <div class="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/20 border border-purple-500/25 space-y-2">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <span class="text-[11px] font-extrabold text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
+                                    <i class="fas fa-comment-medical"></i> Comment ถึงนักเรียน (ข้อที่ ${escapeHtml(qNum)})
+                                </span>
+                                <div class="flex items-center gap-1.5">
+                                    ${qHistoryCount > 0 ? `
+                                        <button type="button" onclick="openCommentHistoryModal('${qId}')" class="px-2 py-0.5 rounded-lg bg-slate-200/80 dark:bg-slate-800 hover:bg-indigo-600 text-slate-700 dark:text-slate-300 hover:text-white text-[10px] font-bold transition-all">
+                                            <i class="fas fa-history mr-1"></i> ประวัติ (${qHistoryCount})
+                                        </button>
+                                    ` : ''}
+                                    ${!hasComment ? `
+                                        <button type="button" onclick="toggleQuestionCommentEditor('${qId}')" class="px-2 py-0.5 rounded-lg bg-purple-600/15 hover:bg-purple-600 text-purple-700 dark:text-purple-300 hover:text-white text-[10px] font-bold transition-all">
+                                            <i class="fas fa-plus mr-1"></i> เพิ่ม Comment
+                                        </button>
+                                    ` : `
+                                        <button type="button" onclick="toggleQuestionCommentEditor('${qId}')" class="px-2 py-0.5 rounded-lg bg-amber-500/15 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-white text-[10px] font-bold transition-all">
+                                            <i class="fas fa-pen mr-1"></i> แก้ไข Comment
+                                        </button>
+                                    `}
+                                </div>
+                            </div>
+
+                            ${hasComment ? `
+                                <div class="p-2.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-purple-200 dark:border-purple-900/50 text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words">${escapeHtml(qComment)}</div>
+                            ` : ''}
+
+                            <div id="commentEditorBox_${qId}" class="${hasComment ? 'hidden' : 'hidden'} space-y-2 pt-1">
+                                <textarea id="questionCommentInput_${qId}" data-qid="${qId}" rows="2" placeholder="เขียนคำแนะนำ จุดที่ผิด หรือคำชมให้นักเรียนเห็นในข้อนี้..." class="question-comment-input w-full px-3 py-2 bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-800 rounded-xl text-xs text-slate-900 dark:text-white outline-none focus:border-purple-500">${escapeHtml(qComment)}</textarea>
+                                <div class="flex justify-end gap-1.5">
+                                    <button type="button" onclick="saveSingleQuestionComment('${qId}')" class="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-[11px] font-extrabold shadow-sm transition-all flex items-center gap-1">
+                                        <i class="fas fa-check"></i> บันทึก Comment ข้อนี้
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 `;
             }).join('');
@@ -1347,13 +1756,17 @@
                         </div>
 
                         <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-between sm:justify-end">
+                            <button type="button" onclick="openCommentHistoryModal(null)" class="px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 text-slate-700 dark:text-slate-200 hover:text-white border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5" title="ดูประวัติการแก้ไข Comment ทั้งหมดของคนนี้">
+                                <i class="fas fa-history text-indigo-500"></i> ประวัติ Comment (${histories.length})
+                            </button>
+
                             <div class="px-3.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/25 text-right">
                                 <span class="text-[10px] text-slate-500 block font-bold">คะแนนรวมสุทธิ</span>
                                 <span id="liveTotalScoreBadge" class="text-sm sm:text-base font-extrabold text-sky-600 dark:text-sky-400">${Number(initialSum.toFixed(2))} / ${maxPossible}</span>
                             </div>
 
                             <button type="button" onclick="saveCurrentStudentGrades(false)" class="px-3.5 py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center gap-1.5">
-                                <i class="fas fa-save"></i> บันทึกคะแนน
+                                <i class="fas fa-save"></i> บันทึกคะแนน &amp; Comment
                             </button>
 
                             <button type="button" onclick="saveCurrentStudentGrades(true)" class="px-3.5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center gap-1.5" title="บันทึกคะแนนคนนี้แล้วไปคนถัดไปทันที">
@@ -1374,9 +1787,30 @@
                             <button type="button" data-mode="not_full" onclick="setWorkspaceQuestionFilter('not_full')" class="ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
                                 เฉพาะข้อที่ยังไม่เต็ม
                             </button>
+                            <button type="button" data-mode="commented" onclick="setWorkspaceQuestionFilter('commented')" class="ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
+                                ข้อที่มี Comment (${commentedQuestionsCount})
+                            </button>
                         </div>
-                        <span class="text-[10px] text-slate-400">ระบบคำนวณคะแนนข้อปรนัย/เติมคำให้อัตโนมัติแล้ว</span>
+                        <span class="text-[10px] text-slate-400">แก้ไข Comment ได้ทุกข้อและเก็บประวัติอัตโนมัติ</span>
                     </div>
+                </div>
+
+                <!-- กล่อง Comment ภาพรวมทั้งชุดข้อสอบ -->
+                <div class="hitech-card p-4 sm:p-5 rounded-2xl border-l-4 border-l-purple-500 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h4 class="font-extrabold text-xs sm:text-sm text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
+                            <i class="fas fa-message"></i> Comment ภาพรวมทั้งชุดข้อสอบ (ส่งถึงนักเรียน)
+                        </h4>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="openCommentHistoryModal('OVERALL')" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 text-slate-600 dark:text-slate-300 hover:text-white text-[11px] font-bold transition-all">
+                                <i class="fas fa-history mr-1"></i> ประวัติ Comment ภาพรวม
+                            </button>
+                            <button type="button" onclick="saveOverallCommentOnly()" class="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-extrabold shadow-sm transition-all">
+                                <i class="fas fa-save mr-1"></i> บันทึก Comment ภาพรวม
+                            </button>
+                        </div>
+                    </div>
+                    <textarea id="overallTeacherCommentInput" rows="2" placeholder="สรุปภาพรวมการทำข้อสอบ จุดเด่น หรือเรื่องที่นักเรียนควรทบทวนเพิ่มเติม..." class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white outline-none focus:border-purple-500">${escapeHtml(overallComment)}</textarea>
                 </div>
 
                 <div class="space-y-4">
@@ -1417,7 +1851,6 @@
             if (input) {
                 input.value = Number(scoreVal);
             }
-            // หากให้ 0 หรือให้เต็ม ให้ซิงก์ช่องย่อยด้วย
             const slotInputs = document.querySelectorAll(`.slot-score-input[data-qid="${qId}"]`);
             if (slotInputs.length > 0) {
                 slotInputs.forEach(sInp => {
@@ -1459,9 +1892,14 @@
             const attempt = currentAttempts.find(a => String(a.id) === selectedAttemptId);
             if (!attempt) return;
 
+            const ansRows = attemptAnswersCache[selectedAttemptId] || [];
+            const prevCommentsMap = getStoredQuestionCommentsMap(attempt, ansRows);
+            const prevOverallComment = getStoredOverallComment(attempt);
+
             const inputs = document.querySelectorAll('.question-score-input');
             const scoresMap = {};
             const slotScoresMap = {};
+            const newCommentsMap = { ...prevCommentsMap };
             let totalSum = 0;
 
             inputs.forEach(inp => {
@@ -1474,17 +1912,27 @@
                 if (slotInputs.length > 0) {
                     slotScoresMap[qId] = Array.from(slotInputs).map(sInp => Math.round((parseFloat(sInp.value) || 0) * 100) / 100);
                 }
+
+                const commentEl = document.getElementById(`questionCommentInput_${qId}`);
+                if (commentEl) {
+                    newCommentsMap[qId] = commentEl.value.trim();
+                }
             });
+
+            const overallEl = document.getElementById('overallTeacherCommentInput');
+            const newOverallComment = overallEl ? overallEl.value.trim() : prevOverallComment;
 
             const roundedTotal = Math.round(totalSum * 100) / 100;
             const nowIso = new Date().toISOString();
 
-            Swal.fire({ title: 'กำลังบันทึกคะแนน...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            Swal.fire({ title: 'กำลังบันทึกคะแนน & Comment...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
             writeLocalGradingMeta(selectedAttemptId, {
                 grading_status: 'graded',
                 question_scores: scoresMap,
                 slot_scores: slotScoresMap,
+                question_comments: newCommentsMap,
+                teacher_comment: newOverallComment,
                 total_score: roundedTotal,
                 updated_at: nowIso
             });
@@ -1494,6 +1942,8 @@
                 score: roundedTotal,
                 grading_status: 'graded',
                 question_scores: scoresMap,
+                question_comments: newCommentsMap,
+                teacher_comment: newOverallComment,
                 updated_at: nowIso
             };
 
@@ -1503,17 +1953,58 @@
                 .eq('id', selectedAttemptId);
 
             if (error) {
-                const { grading_status, question_scores, ...fallbackPayload } = updatePayload;
+                const { grading_status, question_scores, question_comments, teacher_comment, ...fallbackPayload } = updatePayload;
                 const retry = await mySupabase.from('exam_attempts').update(fallbackPayload).eq('id', selectedAttemptId);
                 error = retry.error;
             }
 
+            // บันทึกคะแนนและ Comment รายข้อลงตาราง exam_answers พร้อมเก็บประวัติหากมีการแก้ไข
             for (const [qId, qScore] of Object.entries(scoresMap)) {
-                await mySupabase
-                    .from('exam_answers')
-                    .update({ score: qScore })
-                    .eq('attempt_id', selectedAttemptId)
-                    .eq('question_id', qId);
+                const qCommentVal = newCommentsMap[qId] ?? '';
+                const existingRow = ansRows.find(r => String(r.question_id) === String(qId));
+
+                if (existingRow) {
+                    await mySupabase
+                        .from('exam_answers')
+                        .update({ score: qScore, teacher_comment: qCommentVal })
+                        .eq('attempt_id', selectedAttemptId)
+                        .eq('question_id', qId);
+                    existingRow.score = qScore;
+                    existingRow.teacher_comment = qCommentVal;
+                } else {
+                    const { data: ins } = await mySupabase
+                        .from('exam_answers')
+                        .insert([{
+                            attempt_id: selectedAttemptId,
+                            question_id: qId,
+                            score: qScore,
+                            teacher_comment: qCommentVal
+                        }])
+                        .select();
+                    if (ins && ins[0]) ansRows.push(ins[0]);
+                }
+
+                const oldQComment = prevCommentsMap[qId] ?? '';
+                if (oldQComment.trim() !== qCommentVal.trim()) {
+                    const qObj = currentQuestions.find(q => String(q.id) === String(qId));
+                    await recordCommentHistoryEntry({
+                        attempt,
+                        questionId: qId,
+                        questionNumber: qObj ? (qObj.question_number || '') : '',
+                        oldComment: oldQComment,
+                        newComment: qCommentVal
+                    });
+                }
+            }
+
+            if (prevOverallComment.trim() !== newOverallComment.trim()) {
+                await recordCommentHistoryEntry({
+                    attempt,
+                    questionId: null,
+                    questionNumber: 'ภาพรวมทั้งชุด',
+                    oldComment: prevOverallComment,
+                    newComment: newOverallComment
+                });
             }
 
             if (error) {
@@ -1526,6 +2017,8 @@
             attempt.grading_status = 'graded';
             attempt.question_scores = scoresMap;
             attempt.slot_scores = slotScoresMap;
+            attempt.question_comments = newCommentsMap;
+            attempt.teacher_comment = newOverallComment;
 
             updateExamSummaryStats();
             renderStudentAttemptsSidebar();
@@ -1541,6 +2034,7 @@
                     const toast = Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1600 });
                     toast.fire({ icon: 'success', title: `บันทึกแล้ว (${roundedTotal} คะแนน) • เปิดคนถัดไป` });
                 } else {
+                    renderGradingWorkspace(attempt, ansRows);
                     Swal.fire({
                         icon: 'success',
                         title: 'ตรวจครบทุกคนเรียบร้อยแล้ว!',
@@ -1552,9 +2046,10 @@
                 return;
             }
 
+            renderGradingWorkspace(attempt, ansRows);
             Swal.fire({
                 icon: 'success',
-                title: 'บันทึกคะแนนเรียบร้อย!',
+                title: 'บันทึกคะแนน & Comment เรียบร้อย!',
                 text: `คะแนนรวมสุทธิ: ${roundedTotal} คะแนน`,
                 timer: 1400,
                 showConfirmButton: false
@@ -1569,7 +2064,7 @@
 
             const confirmRes = await Swal.fire({
                 title: 'ยืนยันการ Regrade อัตโนมัติทั้งชุด?',
-                text: 'ระบบจะตรวจคำตอบอัตโนมัติใหม่ทั้งหมด (รองรับ 0.5 = 1/2, หลายช่อง, Dropdown แบบ *, Drag & Drop) โดยคงคะแนนข้ออัตนัยเดิมไว้',
+                text: 'ระบบจะตรวจคำตอบอัตโนมัติใหม่ทั้งหมด (รองรับ 0.5 = 1/2, หลายช่อง, Dropdown แบบ *, Drag & Drop) โดยคงคะแนนข้ออัตนัยและ Comment เดิมไว้',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'เริ่ม Regrade ทันที',
@@ -1612,7 +2107,6 @@
 
                 const roundedTotal = Math.round(totalSum * 100) / 100;
                 writeLocalGradingMeta(att.id, {
-                    ...readLocalGradingMeta(att.id),
                     question_scores: newScoresMap,
                     slot_scores: newSlotScoresMap,
                     total_score: roundedTotal
