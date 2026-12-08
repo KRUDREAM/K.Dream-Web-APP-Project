@@ -5,7 +5,7 @@
     <script src="smart_exam_grader.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LMS | ศูนย์ตรวจข้อสอบ &amp; แก้ไขคะแนน (Manual &amp; Short Answer Grading)</title>
+    <title>LMS | ศูนย์ตรวจข้อสอบ & แก้ไขคะแนน (Manual & Math Grading)</title>
     <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
@@ -53,7 +53,7 @@
     </script>
     <style>
         body { font-family: 'Prompt', sans-serif; }
-        .glass-nav { background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(186, 230, 233, 0.5); }
+        .glass-nav { background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(186, 230, 253, 0.5); }
         .dark .glass-nav { background: rgba(2, 6, 23, 0.9); border-bottom: 1px solid rgba(30, 58, 138, 0.4); }
         .hitech-card { background: rgba(255, 255, 255, 0.96); border: 1px solid rgba(186, 230, 253, 0.8); box-shadow: 0 10px 30px -10px rgba(2, 132, 199, 0.08); }
         .dark .hitech-card { background: rgba(9, 13, 22, 0.96); border: 1px solid rgba(30, 58, 138, 0.5); box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5); }
@@ -109,11 +109,11 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 shrink-0 pt-2 lg:pt-5">
-                    <button onclick="openShortAnswerSandboxModal()" class="px-3.5 py-2.5 bg-indigo-500/10 hover:bg-indigo-600 text-indigo-600 dark:text-indigo-300 hover:text-white border border-indigo-500/25 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
-                        <i class="fas fa-check-double"></i> ทดสอบเทียบคำตอบเติมคำ (หลายเฉลย)
+                    <button onclick="openMathSandboxModal()" class="px-3.5 py-2.5 bg-indigo-500/10 hover:bg-indigo-600 text-indigo-600 dark:text-indigo-300 hover:text-white border border-indigo-500/25 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5">
+                        <i class="fas fa-square-root-variable"></i> ทดสอบเทียบค่าคณิตฯ (0.5 = 1/2)
                     </button>
                     <button onclick="runAutoRegradeAllAttempts()" class="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-1.5">
-                        <i class="fas fa-wand-magic-sparkles"></i> Regrade อัตโนมัติทั้งชุด
+                        <i class="fas fa-wand-magic-sparkles"></i> Regrade อัตโนมัติทั้งชุด (รองรับ 0.5 = 1/2)
                     </button>
                 </div>
             </div>
@@ -187,7 +187,7 @@
         let currentAttempts = [];
         let selectedAttemptId = null;
         let profilesMap = {};
-        let attemptAnswersCache = {};
+        let attemptAnswersCache = {}; // { [attemptId]: rows[] }
 
         const htmlElement = document.documentElement;
         const themeIcon = document.getElementById('themeIcon');
@@ -359,67 +359,7 @@
             return Array.isArray(c) ? c : [];
         }
 
-        // ==================== Helper: เทียบคำตอบตรงกัน (รองรับหลายเฉลยในข้อเดียว) ====================
-        function normalizeExactShortText(text) {
-            if (text === null || text === undefined) return '';
-            return String(text)
-                .trim()
-                .replace(/\s+/g, ' ')
-                .toLowerCase();
-        }
-
-        function findExactMatchedShortAnswer(studentText, acceptedList = []) {
-            const cleanStudent = normalizeExactShortText(studentText);
-            if (!cleanStudent || !Array.isArray(acceptedList) || acceptedList.length === 0) {
-                return null;
-            }
-            const matched = acceptedList.find(ans => normalizeExactShortText(ans) === cleanStudent);
-            return matched !== undefined ? String(matched).trim() : null;
-        }
-
-        function extractAcceptedAnswersForSingleBlank(q, cfg, correctRaw) {
-            const acceptedList = [];
-            const pushTokens = (val) => {
-                if (val === null || val === undefined) return;
-                if (Array.isArray(val)) {
-                    val.forEach(pushTokens);
-                    return;
-                }
-                const s = String(val).trim();
-                if (!s) return;
-                if (s.startsWith('[') && s.endsWith(']')) {
-                    try {
-                        const parsed = JSON.parse(s);
-                        if (Array.isArray(parsed)) {
-                            parsed.forEach(pushTokens);
-                            return;
-                        }
-                    } catch (_) {}
-                }
-                // รองรับการคั่นหลายคำตอบด้วย | หรือ ; หรือ |||
-                const delimiter = s.includes('|||') ? '|||' : (s.includes('|') ? '|' : (s.includes(';') ? ';' : null));
-                const parts = delimiter ? s.split(delimiter) : [s];
-                parts.forEach(part => {
-                    const clean = part.replace(/^\*+/, '').trim();
-                    if (clean && !acceptedList.includes(clean)) {
-                        acceptedList.push(clean);
-                    }
-                });
-            };
-
-            if (Array.isArray(cfg.accepted_answers) && cfg.accepted_answers.length > 0) {
-                pushTokens(cfg.accepted_answers);
-            }
-            if (acceptedList.length === 0 && Array.isArray(q.accepted_answers) && q.accepted_answers.length > 0) {
-                pushTokens(q.accepted_answers);
-            }
-            if (acceptedList.length === 0 && correctRaw) {
-                pushTokens(correctRaw);
-            }
-            return acceptedList;
-        }
-
-        // ==================== ดึงคำตอบของนักเรียน ====================
+        // ==================== ดึงคำตอบของนักเรียนให้ตรงกับหน้า student_result 100% ====================
         function getParsedAttemptAnswersMap(attempt) {
             if (!attempt) return {};
             let rawAns = attempt.answer_saved ?? attempt.answers ?? attempt.user_answers ?? {};
@@ -433,10 +373,12 @@
             const qId = String(question.id);
             const qNum = String(question.question_number ?? question.order_index ?? '');
 
+            // 1) ดึงจาก answer_saved / answers / user_answers เหมือนหน้า student_result
             const ansMap = getParsedAttemptAnswersMap(attempt);
             if (ansMap[qId] !== undefined && ansMap[qId] !== null) return ansMap[qId];
             if (qNum && ansMap[qNum] !== undefined && ansMap[qNum] !== null) return ansMap[qNum];
 
+            // 2) Fallback จากตาราง exam_answers หาก answer_saved ไม่มีคีย์ข้อนี้
             const row = (attemptAnswersRows || []).find(r => String(r.question_id) === qId);
             if (row) {
                 if (row.subjective_answer !== undefined && row.subjective_answer !== null && String(row.subjective_answer).trim() !== '') {
@@ -509,7 +451,7 @@
             return [s];
         }
 
-        function parseDropdownOptionsFromInner(innerSpec) {
+        function parseDropdownOptionsFromInner(innerSpec, isDropdownType = false) {
             const rawParts = String(innerSpec ?? '')
                 .split('|')
                 .map(x => x.trim())
@@ -527,7 +469,14 @@
                 return item;
             }).filter(Boolean);
 
-            const accepted = starred.length > 0 ? starred : (cleaned[0] ? [cleaned[0]] : []);
+            // ถ้าเป็น Dropdown: ใช้ตัวที่มี * นำหน้า (ถ้าไม่ใส่ * ให้ถือว่าตัวแรกถูก)
+            // ถ้าเป็นเติมคำตอบ (fill_blank / short_answer / multi_fill_blank): คำตอบที่คั่นด้วย | ทั้งหมดถือเป็นคำตอบที่ถูกต้อง (และคำตอบสำรอง)
+            let accepted;
+            if (isDropdownType) {
+                accepted = starred.length > 0 ? starred : (cleaned[0] ? [cleaned[0]] : []);
+            } else {
+                accepted = starred.length > 0 ? starred : cleaned;
+            }
             return {
                 correct: accepted[0] || '',
                 accepted,
@@ -535,8 +484,50 @@
             };
         }
 
+        function collectAllAcceptedFromBlankObj(b) {
+            const list = [];
+            const addVal = (val) => {
+                if (val === null || val === undefined) return;
+                if (Array.isArray(val)) {
+                    val.forEach(addVal);
+                    return;
+                }
+                const s = String(val).trim();
+                if (!s) return;
+                if (s.startsWith('[') && s.endsWith(']')) {
+                    try {
+                        const parsed = JSON.parse(s);
+                        if (Array.isArray(parsed)) {
+                            parsed.forEach(addVal);
+                            return;
+                        }
+                    } catch (_) {}
+                }
+                s.split('|').forEach(part => {
+                    const clean = part.replace(/^\*+/, '').trim();
+                    if (clean && !list.includes(clean)) {
+                        list.push(clean);
+                    }
+                });
+            };
+
+            addVal(b.answer);
+            addVal(b.correct_answer);
+            addVal(b.accepted);
+            addVal(b.acceptedAnswers);
+            addVal(b.accepted_answers);
+            addVal(b.alternatives);
+            addVal(b.alt_answers);
+            if (list.length === 0 && Array.isArray(b.choices)) {
+                addVal(b.choices);
+            }
+            return list;
+        }
+
         function extractClozeSlotsFromQuestion(q) {
             const rawText = String(q?.question_text || q?.question || '');
+            const qType = getResolvedQuestionType(q);
+            const isDropdownType = (qType === 'dropdown');
             const matches = [...rawText.matchAll(/\[\[([^\]]+)\]\]/g)];
             const blanksMeta = getQuestionBlanks(q);
             const maxPts = getQuestionMaxScore(q);
@@ -544,15 +535,17 @@
             if (matches.length > 0) {
                 const defaultWeight = Number((maxPts / matches.length).toFixed(4));
                 return matches.map((m, sIdx) => {
-                    const parsed = parseDropdownOptionsFromInner(m[1]);
+                    const parsed = parseDropdownOptionsFromInner(m[1], isDropdownType);
                     const bMeta = blanksMeta[sIdx] || {};
+                    const metaAccepted = isDropdownType ? [] : collectAllAcceptedFromBlankObj(bMeta);
+                    const mergedAccepted = Array.from(new Set([...parsed.accepted, ...metaAccepted]));
                     const slotWeight = (bMeta.score !== undefined && bMeta.score !== null && bMeta.score !== '')
                         ? Number(bMeta.score)
                         : (bMeta.points !== undefined && bMeta.points !== null && bMeta.points !== '' ? Number(bMeta.points) : defaultWeight);
                     return {
                         index: sIdx,
-                        correct: parsed.correct,
-                        accepted: parsed.accepted,
+                        correct: mergedAccepted[0] || parsed.correct,
+                        accepted: mergedAccepted.length > 0 ? mergedAccepted : parsed.accepted,
                         options: parsed.options,
                         maxPoints: Number.isFinite(slotWeight) ? slotWeight : defaultWeight
                     };
@@ -564,15 +557,18 @@
                 return blanksMeta.map((b, sIdx) => {
                     const rawList = Array.isArray(b.accepted) ? b.accepted
                         : (Array.isArray(b.acceptedAnswers) ? b.acceptedAnswers
-                        : (Array.isArray(b.choices) ? b.choices : [b.answer || '']));
-                    const parsed = parseDropdownOptionsFromInner(rawList.join('|'));
+                        : (Array.isArray(b.accepted_answers) ? b.accepted_answers
+                        : (Array.isArray(b.choices) ? b.choices : [b.answer || ''])));
+                    const parsed = parseDropdownOptionsFromInner(rawList.join('|'), isDropdownType);
+                    const metaAccepted = isDropdownType ? [] : collectAllAcceptedFromBlankObj(b);
+                    const mergedAccepted = Array.from(new Set([...parsed.accepted, ...metaAccepted]));
                     const slotWeight = (b.score !== undefined && b.score !== null && b.score !== '')
                         ? Number(b.score)
                         : (b.points !== undefined && b.points !== null && b.points !== '' ? Number(b.points) : defaultWeight);
                     return {
                         index: sIdx,
-                        correct: parsed.correct,
-                        accepted: parsed.accepted,
+                        correct: mergedAccepted[0] || parsed.correct,
+                        accepted: mergedAccepted.length > 0 ? mergedAccepted : parsed.accepted,
                         options: parsed.options,
                         maxPoints: Number.isFinite(slotWeight) ? slotWeight : defaultWeight
                     };
@@ -581,13 +577,16 @@
 
             const fallbackCorrect = parseSlotAnswerArray(q?.correct_answer);
             const defaultWeight = fallbackCorrect.length > 0 ? Number((maxPts / fallbackCorrect.length).toFixed(4)) : maxPts;
-            return fallbackCorrect.map((ans, sIdx) => ({
-                index: sIdx,
-                correct: ans,
-                accepted: ans.split('|').map(x => x.trim()).filter(Boolean),
-                options: [ans],
-                maxPoints: defaultWeight
-            }));
+            return fallbackCorrect.map((ans, sIdx) => {
+                const parsed = parseDropdownOptionsFromInner(ans, isDropdownType);
+                return {
+                    index: sIdx,
+                    correct: parsed.correct || ans,
+                    accepted: parsed.accepted.length > 0 ? parsed.accepted : [ans],
+                    options: parsed.options.length > 0 ? parsed.options : [ans],
+                    maxPoints: defaultWeight
+                };
+            });
         }
 
         function formatClozeQuestionTextForDisplay(rawText) {
@@ -599,7 +598,7 @@
             });
         }
 
-        // ==================== ระบบตรวจให้คะแนน (เช็กตรงกันแบบหลายคำตอบสำหรับเติมคำสั้น) ====================
+        // ==================== ระบบตรวจให้คะแนน (รองรับ SmartExamGrader 0.5 = 1/2, *Dropdown และตรวจรายช่อง) ====================
         function evaluateQuestionForGrading(q, rawUserVal) {
             const qType = getResolvedQuestionType(q);
             const maxPoints = getQuestionMaxScore(q);
@@ -618,7 +617,6 @@
                     isManual: false,
                     hasSlots: false,
                     slotDetails: [],
-                    matchedAnswer: null,
                     earnedPoints: maxPoints,
                     maxPoints,
                     userDisplay: uDisplay,
@@ -635,7 +633,6 @@
                     isManual: true,
                     hasSlots: false,
                     slotDetails: [],
-                    matchedAnswer: null,
                     earnedPoints: 0,
                     maxPoints,
                     userDisplay: textVal || 'ไม่ได้ตอบ',
@@ -652,7 +649,9 @@
                 if (hasSlots) {
                     const slots = extractClozeSlotsFromQuestion(q);
                     const userSlots = parseSlotAnswerArray(rawUserVal);
+                    const matchMode = String(cfg.match_mode || q.blank_match_mode || 'exact').toLowerCase();
                     const scoringMode = String(cfg.scoring_mode || 'partial').toLowerCase();
+                    const isMath = q.is_math !== false && qType !== 'dropdown' && qType !== 'drag_drop';
 
                     let correctSlotsCount = 0;
                     let rawEarnedSum = 0;
@@ -664,10 +663,19 @@
                         const uAns = userSlots[sIdx] !== undefined && userSlots[sIdx] !== '' ? String(userSlots[sIdx]).trim() : '';
                         const acceptedList = (slot.accepted && slot.accepted.length > 0) ? slot.accepted : (slot.correct ? [slot.correct] : []);
                         const slotMax = Number(slot.maxPoints ?? 1);
+                        let slotOk = false;
 
-                        // เช็กตรงกันกับคำตอบใดคำตอบหนึ่งในช่องนั้น
-                        const matchedToken = findExactMatchedShortAnswer(uAns, acceptedList);
-                        const slotOk = matchedToken !== null;
+                        if (uAns !== '' && acceptedList.length > 0) {
+                            if (window.SmartExamGrader && isMath) {
+                                slotOk = window.SmartExamGrader.isSingleBlankMatch(uAns, acceptedList, {
+                                    isMathMode: true,
+                                    matchMode
+                                });
+                            } else {
+                                const normU = uAns.toLowerCase().replace(/\s+/g, ' ').trim();
+                                slotOk = acceptedList.some(acc => normU === String(acc).toLowerCase().replace(/\s+/g, ' ').trim());
+                            }
+                        }
 
                         const slotEarned = slotOk ? Number(slotMax.toFixed(2)) : 0;
                         if (slotOk) {
@@ -683,7 +691,6 @@
                             label: `ช่องที่ ${sIdx + 1}`,
                             userAnswer: uAns || 'ไม่ได้ตอบ',
                             correctAnswer: cLabel,
-                            matchedAnswer: matchedToken,
                             isCorrect: slotOk,
                             earnedPoints: slotEarned,
                             maxPoints: Number(slotMax.toFixed(2))
@@ -706,7 +713,6 @@
                         isManual: false,
                         hasSlots: true,
                         slotDetails,
-                        matchedAnswer: null,
                         earnedPoints: earned,
                         maxPoints,
                         userDisplay: userLines.length > 0 ? userLines.join(' | ') : 'ไม่ได้ตอบ',
@@ -714,16 +720,64 @@
                     };
                 }
 
-                // เติมคำสั้นช่องเดียว (มีหลายคำตอบที่ยอมรับได้ในบางข้อ เช็กแค่ตรงกันหรือไม่)
+                // เติมคำสั้นช่องเดียว (รองรับ 0.5 = 1/2 ผ่าน SmartExamGrader)
                 const userStr = (rawUserVal === null || rawUserVal === undefined || rawUserVal === '-')
                     ? ''
                     : (Array.isArray(rawUserVal) ? String(rawUserVal[0] ?? '').trim() : String(rawUserVal).trim());
 
-                const acceptedList = extractAcceptedAnswersForSingleBlank(q, cfg, correctRaw);
+                let acceptedList = [];
+                const pushAcceptedTokens = (val) => {
+                    if (val === null || val === undefined) return;
+                    if (Array.isArray(val)) {
+                        val.forEach(pushAcceptedTokens);
+                        return;
+                    }
+                    const s = String(val).trim();
+                    if (!s) return;
+                    if (s.startsWith('[') && s.endsWith(']')) {
+                        try {
+                            const parsed = JSON.parse(s);
+                            if (Array.isArray(parsed)) {
+                                parsed.forEach(pushAcceptedTokens);
+                                return;
+                            }
+                        } catch (_) {}
+                    }
+                    s.split('|').forEach(part => {
+                        const clean = part.replace(/^\*+/, '').trim();
+                        if (clean && !acceptedList.includes(clean)) {
+                            acceptedList.push(clean);
+                        }
+                    });
+                };
+
+                const localMeta = readLocalQuestionMeta(q.id);
+                if (correctRaw) pushAcceptedTokens(correctRaw);
+                if (Array.isArray(cfg.accepted_answers)) pushAcceptedTokens(cfg.accepted_answers);
+                if (Array.isArray(cfg.acceptedAnswers)) pushAcceptedTokens(cfg.acceptedAnswers);
+                if (Array.isArray(q.accepted_answers)) pushAcceptedTokens(q.accepted_answers);
+                if (Array.isArray(q.acceptedAnswers)) pushAcceptedTokens(q.acceptedAnswers);
+                if (Array.isArray(localMeta.accepted_answers)) pushAcceptedTokens(localMeta.accepted_answers);
+                if (Array.isArray(localMeta.acceptedAnswers)) pushAcceptedTokens(localMeta.acceptedAnswers);
+                if (Array.isArray(blanks) && blanks.length === 1) {
+                    collectAllAcceptedFromBlankObj(blanks[0]).forEach(pushAcceptedTokens);
+                }
+
+                const matchMode = String(cfg.match_mode || q.blank_match_mode || 'exact').toLowerCase();
                 const unitText = (q.unit || cfg.unit) ? ` ${String(q.unit || cfg.unit).trim()}` : '';
 
-                const matchedAnswer = findExactMatchedShortAnswer(userStr, acceptedList);
-                const matched = matchedAnswer !== null;
+                let matched = false;
+                if (userStr !== '' && acceptedList.length > 0) {
+                    if (window.SmartExamGrader) {
+                        matched = window.SmartExamGrader.isSingleBlankMatch(userStr, acceptedList, {
+                            isMathMode: q.is_math !== false,
+                            matchMode
+                        });
+                    } else {
+                        const normUser = userStr.toLowerCase().replace(/\s+/g, '');
+                        matched = acceptedList.some(acc => normUser === acc.toLowerCase().replace(/\s+/g, ''));
+                    }
+                }
 
                 return {
                     isCorrect: matched,
@@ -732,7 +786,6 @@
                     isManual: false,
                     hasSlots: false,
                     slotDetails: [],
-                    matchedAnswer,
                     earnedPoints: matched ? maxPoints : 0,
                     maxPoints,
                     userDisplay: userStr ? `${userStr}${unitText}` : 'ไม่ได้ตอบ',
@@ -780,7 +833,6 @@
                 isManual: false,
                 hasSlots: false,
                 slotDetails: [],
-                matchedAnswer: null,
                 earnedPoints: isOk ? maxPoints : 0,
                 maxPoints,
                 userDisplay: formatTokens(uTokens),
@@ -917,6 +969,7 @@
 
             currentAttempts = (atts || []).filter(isAttemptSubmitted);
 
+            // ซิงก์คะแนนอัตโนมัติทันทีสำหรับคนที่ยังไม่มีคะแนนหรือยังไม่ได้บันทึกคะแนน
             const hasManual = currentQuestions.some(isManualOnlyQuestion);
             currentAttempts.forEach(att => {
                 const breakdown = computeAttemptAutoBreakdown(att, []);
@@ -1095,7 +1148,7 @@
             return { ...(dbSlotScores || {}), ...(localMeta.slot_scores || {}) };
         }
 
-        let workspaceQuestionFilterMode = 'all';
+        let workspaceQuestionFilterMode = 'all'; // 'all' | 'manual' | 'not_full'
 
         window.setWorkspaceQuestionFilter = function(mode) {
             workspaceQuestionFilterMode = mode;
@@ -1135,6 +1188,7 @@
                 const evalRes = evaluateQuestionForGrading(q, rawUserVal);
                 if (evalRes.isManual) manualQuestionsCount++;
 
+                // คำนวณคะแนนรายช่อง (หากเป็นข้อเติมคำหลายช่อง หรือ Dropdown)
                 let resolvedSlotValues = [];
                 if (evalRes.hasSlots && evalRes.slotDetails.length > 0) {
                     const savedArr = Array.isArray(storedSlotScores[qId]) ? storedSlotScores[qId] : null;
@@ -1176,6 +1230,7 @@
                     ? 'border-l-amber-500'
                     : (isFull ? 'border-l-emerald-500' : (isZero ? 'border-l-rose-500' : 'border-l-amber-500'));
 
+                // สร้าง UI ให้คะแนนรายช่องสำหรับข้อหลายช่อง และ Dropdown
                 const perSlotGradingHtml = (evalRes.hasSlots && evalRes.slotDetails.length > 0) ? `
                     <div class="p-3 rounded-xl bg-indigo-500/5 border border-indigo-500/20 space-y-2">
                         <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -1194,7 +1249,7 @@
                                             <div class="flex items-center justify-between gap-1">
                                                 <span class="font-extrabold text-slate-700 dark:text-slate-200">${escapeHtml(sd.label)}</span>
                                                 <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${sd.isCorrect ? 'bg-emerald-500/15 text-emerald-600' : 'bg-rose-500/15 text-rose-600'}">
-                                                    ${sd.isCorrect ? `ตรงเฉลย${sd.matchedAnswer ? `: ${escapeHtml(sd.matchedAnswer)}` : ''}` : 'ไม่ตรงเฉลย'}
+                                                    ${sd.isCorrect ? 'ตรงเฉลย' : 'ไม่ตรงเฉลย'}
                                                 </span>
                                             </div>
                                             <div class="text-slate-600 dark:text-slate-300 break-words">
@@ -1222,10 +1277,6 @@
                     </div>
                 ` : '';
 
-                const matchedBadgeHtml = evalRes.matchedAnswer
-                    ? `<span class="px-2 py-0.5 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-check-circle mr-1"></i>ตรงกับเฉลย: "${escapeHtml(evalRes.matchedAnswer)}"</span>`
-                    : '';
-
                 const statusBadgeHtml = evalRes.isManual
                     ? `<span class="px-2 py-0.5 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-hand-paper mr-1"></i>รอตรวจด้วยมือ</span>`
                     : `<span class="px-2 py-0.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 rounded-full text-[10px] font-bold"><i class="fas fa-robot mr-1"></i>ตรวจอัตโนมัติแล้ว</span>`;
@@ -1241,7 +1292,6 @@
                                     ${escapeHtml(qType)}
                                 </span>
                                 ${statusBadgeHtml}
-                                ${matchedBadgeHtml}
                             </div>
 
                             <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
@@ -1280,7 +1330,7 @@
                                 <div class="font-bold text-slate-800 dark:text-slate-100 rich-content break-words">${renderRichText(evalRes.userDisplay)}</div>
                             </div>
                             <div class="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/20">
-                                <span class="text-[10px] text-emerald-600 dark:text-emerald-400 block mb-0.5">เฉลยที่ยอมรับได้ทั้งหมด</span>
+                                <span class="text-[10px] text-emerald-600 dark:text-emerald-400 block mb-0.5">เฉลยที่ถูกต้อง / เกณฑ์ให้คะแนน</span>
                                 <div class="font-extrabold text-emerald-700 dark:text-emerald-300 rich-content break-words">${renderRichText(evalRes.correctDisplay)}</div>
                             </div>
                         </div>
@@ -1325,7 +1375,7 @@
                                 เฉพาะข้อที่ยังไม่เต็ม
                             </button>
                         </div>
-                        <span class="text-[10px] text-slate-400">ระบบตรวจข้อเติมคำสั้นแบบหลายคำตอบให้อัตโนมัติแล้ว</span>
+                        <span class="text-[10px] text-slate-400">ระบบคำนวณคะแนนข้อปรนัย/เติมคำให้อัตโนมัติแล้ว</span>
                     </div>
                 </div>
 
@@ -1367,6 +1417,7 @@
             if (input) {
                 input.value = Number(scoreVal);
             }
+            // หากให้ 0 หรือให้เต็ม ให้ซิงก์ช่องย่อยด้วย
             const slotInputs = document.querySelectorAll(`.slot-score-input[data-qid="${qId}"]`);
             if (slotInputs.length > 0) {
                 slotInputs.forEach(sInp => {
@@ -1518,7 +1569,7 @@
 
             const confirmRes = await Swal.fire({
                 title: 'ยืนยันการ Regrade อัตโนมัติทั้งชุด?',
-                text: 'ระบบจะตรวจคำตอบอัตโนมัติใหม่ทั้งหมด (เช็กคำตอบตรงกันสำหรับข้อเติมคำสั้นหลายเฉลย, หลายช่อง, Dropdown) โดยคงคะแนนข้ออัตนัยเดิมไว้',
+                text: 'ระบบจะตรวจคำตอบอัตโนมัติใหม่ทั้งหมด (รองรับ 0.5 = 1/2, หลายช่อง, Dropdown แบบ *, Drag & Drop) โดยคงคะแนนข้ออัตนัยเดิมไว้',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'เริ่ม Regrade ทันที',
@@ -1595,21 +1646,21 @@
             Swal.fire('Regrade สำเร็จ!', 'อัปเดตคะแนนของนักเรียนทุกคนเรียบร้อยแล้ว', 'success');
         }
 
-        function openShortAnswerSandboxModal() {
+        function openMathSandboxModal() {
             Swal.fire({
-                title: 'ทดสอบระบบตรวจเติมคำสั้นแบบหลายคำตอบ',
+                title: 'ทดสอบระบบเทียบค่าคณิตศาสตร์อัจฉริยะ',
                 html: `
                     <div class="space-y-3 text-left text-xs">
                         <div>
-                            <label class="font-bold block mb-1">รายการเฉลยที่ยอมรับได้ (คั่นด้วยเครื่องหมาย | ):</label>
-                            <input id="sbExpected" value="กรุงเทพมหานคร | กรุงเทพฯ | กทม." class="w-full px-3 py-2 border rounded-xl dark:bg-slate-900 dark:border-slate-700 font-bold">
+                            <label class="font-bold block mb-1">เฉลยมาตรฐาน:</label>
+                            <input id="sbExpected" value="1/2" class="w-full px-3 py-2 border rounded-xl dark:bg-slate-900 dark:border-slate-700 font-bold">
                         </div>
                         <div>
                             <label class="font-bold block mb-1">คำตอบที่นักเรียนพิมพ์:</label>
-                            <input id="sbStudent" value="  กทม. " class="w-full px-3 py-2 border rounded-xl dark:bg-slate-900 dark:border-slate-700 font-bold">
+                            <input id="sbStudent" value="0.50" class="w-full px-3 py-2 border rounded-xl dark:bg-slate-900 dark:border-slate-700 font-bold">
                         </div>
                         <div id="sbResultBox" class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 font-bold">
-                            ผลลัพธ์: ตรงกับเฉลย "กทม." (ตรวจให้ถูก)
+                            ผลลัพธ์: ตรงกัน (ได้คะแนนเต็ม)
                         </div>
                     </div>
                 `,
@@ -1618,14 +1669,13 @@
                     const stuInp = document.getElementById('sbStudent');
                     const resBox = document.getElementById('sbResultBox');
                     const check = () => {
-                        const acceptedList = expInp.value.split('|').map(s => s.trim()).filter(Boolean);
-                        const matched = findExactMatchedShortAnswer(stuInp.value, acceptedList);
-                        resBox.className = matched !== null
+                        const ok = window.SmartExamGrader
+                            ? window.SmartExamGrader.isSingleBlankMatch(stuInp.value, [expInp.value], { isMathMode: true })
+                            : (stuInp.value.trim() === expInp.value.trim());
+                        resBox.className = ok
                             ? 'p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 font-bold'
                             : 'p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 font-bold';
-                        resBox.textContent = matched !== null
-                            ? `ผลลัพธ์: ตรงกับเฉลย "${matched}" (ตรวจให้ถูก)`
-                            : 'ผลลัพธ์: คำตอบไม่ตรงกับเฉลยใดเลย (ตรวจให้ผิด)';
+                        resBox.textContent = ok ? 'ผลลัพธ์: ค่าทางคณิตศาสตร์เท่ากัน (ตรวจให้ถูก)' : 'ผลลัพธ์: ค่าไม่ตรงกัน (ตรวจให้ผิด)';
                     };
                     expInp.addEventListener('input', check);
                     stuInp.addEventListener('input', check);
