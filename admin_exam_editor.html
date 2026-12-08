@@ -12,7 +12,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-    <script src="smart_exam_grader.js"></script>
 
     <script>
         (function() {
@@ -291,7 +290,7 @@
             <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
                 <div>
                     <h3 class="font-bold text-base flex items-center gap-2"><i class="fas fa-list-ul text-purple-500"></i> เนื้อหาคำถาม & รายการตัวเลือก (Accordion View)</h3>
-                    <p id="accordionSubtitle" class="text-xs text-slate-400 mt-0.5">รองรับปรนัย, อัตนัย, เติมคำตอบสั้น (1 ช่อง / หลายช่องกำหนดคะแนนแยกช่องได้), Dropdown และลากคำเติมช่องว่าง</p>
+                    <p id="accordionSubtitle" class="text-xs text-slate-400 mt-0.5">รองรับปรนัย, อัตนัย, เติมคำตอบสั้น (1 ช่อง / หลายช่อง), Dropdown เติมคำ และลากคำไปเติมในช่องว่าง</p>
                 </div>
 
                 <div class="flex items-center gap-2 w-full md:w-auto flex-wrap">
@@ -355,7 +354,6 @@
         let enableCriteria = false;
         let isCategoryManagerPopupOpen = false;
         let openCategoryDropdownIndex = null;
-        let modalBlankWeightsCache = [];
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
@@ -394,12 +392,6 @@
             const map = getQuestionMetaMap();
             map[String(qId)] = { ...(map[String(qId)] || {}), ...patch };
             localStorage.setItem(`question_meta_${examId}`, JSON.stringify(map));
-
-            try {
-                const sharedMeta = JSON.parse(localStorage.getItem('lms_question_multiblank_meta_v1') || '{}');
-                sharedMeta[String(qId)] = { ...(sharedMeta[String(qId)] || {}), ...patch };
-                localStorage.setItem('lms_question_multiblank_meta_v1', JSON.stringify(sharedMeta));
-            } catch (e) {}
         }
 
         function loadCustomCategoryNames() {
@@ -474,12 +466,6 @@
                 ? String(meta.question_number_label).trim()
                 : (q.question_number !== undefined && q.question_number !== null ? String(q.question_number).trim() : '');
 
-            let resolvedScore = (q.score !== undefined && q.score !== null) ? Number(q.score) : (meta.score !== undefined ? Number(meta.score) : 1);
-            if (Array.isArray(interactiveCfg.blanks) && interactiveCfg.blanks.length > 0 && interactiveCfg.blanks.some(b => b.score !== undefined && b.score !== null && b.score !== '')) {
-                const blanksSum = interactiveCfg.blanks.reduce((acc, b) => acc + (Number(b.score) || 0), 0);
-                if (blanksSum > 0) resolvedScore = Number(blanksSum.toFixed(4));
-            }
-
             return {
                 ...q,
                 question_number: rawLabel || q.question_number,
@@ -487,7 +473,7 @@
                 question_type: resolvedQType,
                 interactive_config: interactiveCfg,
                 category_tag: resolvedCategoryTag,
-                score: resolvedScore,
+                score: (q.score !== undefined && q.score !== null) ? Number(q.score) : (meta.score !== undefined ? Number(meta.score) : 1),
                 shared_passage_id: q.shared_passage_id || meta.shared_passage_id || null,
                 is_bonus_all: isBonus,
                 allow_multi_correct_keys: isSingleMultiKey,
@@ -581,26 +567,36 @@
             });
         }
 
+        function parseDropdownTokenChoices(rawChoices) {
+            const hasExplicitStar = rawChoices.some(item => item.startsWith('*'));
+            const cleanedChoices = rawChoices.map((item, idx) => {
+                const isMarked = hasExplicitStar ? item.startsWith('*') : idx === 0;
+                const label = item.replace(/^\*+\s*/, '').trim();
+                return { label, isCorrect: isMarked };
+            }).filter(c => c.label !== '');
+
+            if (cleanedChoices.length > 0 && !cleanedChoices.some(c => c.isCorrect)) {
+                cleanedChoices[0].isCorrect = true;
+            }
+            return cleanedChoices;
+        }
+
         function renderClozePreviewHtml(rawText, mode = 'dropdown') {
             let slotIndex = 0;
             const replaced = String(rawText || '').replace(/\[\[(.*?)\]\]/g, (_, inner) => {
                 slotIndex++;
                 const parts = inner.split('|').map(s => s.trim()).filter(Boolean);
                 const correctWord = parts[0] || '?';
-                const blankWeight = modalBlankWeightsCache[slotIndex - 1];
-                const ptsBadge = (blankWeight !== undefined && blankWeight !== null && !Number.isNaN(Number(blankWeight)))
-                    ? ` • ${Number(blankWeight)} คะแนน`
-                    : '';
-
                 if (mode === 'dropdown') {
-                    const optsPreview = parts.map((p, i) => i === 0 ? `✓ ${p}` : p).join(' / ');
-                    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 mx-1 rounded-lg bg-cyan-500/15 border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 font-bold text-xs">[ช่อง ${slotIndex}${ptsBadge}: ${escapeHtml(optsPreview)}]</span>`;
+                    const parsedChoices = parseDropdownTokenChoices(parts);
+                    const optsPreview = parsedChoices.map(c => c.isCorrect ? `✓ ${c.label}` : c.label).join(' / ');
+                    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 mx-1 rounded-lg bg-cyan-500/15 border border-cyan-500/40 text-cyan-700 dark:text-cyan-300 font-bold text-xs">[ช่อง ${slotIndex}: ${escapeHtml(optsPreview)}]</span>`;
                 }
                 if (mode === 'fill_blank') {
                     const optsPreview = parts.map((p, i) => i === 0 ? `✓ ${p}` : p).join(' / ');
-                    return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 mx-1 rounded-lg border-2 border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold text-xs">[ช่องพิมพ์ #${slotIndex}${ptsBadge}: ${escapeHtml(optsPreview)}]</span>`;
+                    return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 mx-1 rounded-lg border-2 border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold text-xs">[ช่องพิมพ์ #${slotIndex}: ${escapeHtml(optsPreview)}]</span>`;
                 }
-                return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 mx-1 rounded-lg border-2 border-dashed border-fuchsia-500/60 bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 font-bold text-xs">[ช่องวาง #${slotIndex}${ptsBadge}: ${escapeHtml(correctWord)}]</span>`;
+                return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 mx-1 rounded-lg border-2 border-dashed border-fuchsia-500/60 bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 font-bold text-xs">[ช่องวาง #${slotIndex}: ${escapeHtml(correctWord)}]</span>`;
             });
             return renderMarkdownSafe(replaced);
         }
@@ -609,7 +605,8 @@
             const replaced = String(rawText || '').replace(/\[\[(.*?)\]\]/g, (_, inner) => {
                 const parts = inner.split('|').map(s => s.trim()).filter(Boolean);
                 if (mode === 'dropdown') {
-                    const shuffledChoices = [...parts].sort((a, b) => a.localeCompare(b, 'th'));
+                    const cleanLabels = parseDropdownTokenChoices(parts).map(c => c.label);
+                    const shuffledChoices = [...cleanLabels].sort((a, b) => a.localeCompare(b, 'th'));
                     return `<span class="pdf-blank-slot">[ ${shuffledChoices.map(c => escapeHtml(c)).join(' / ')} ]</span>`;
                 }
                 return `<span class="pdf-blank-line">________________</span>`;
@@ -802,7 +799,7 @@
         window.insertClozeBlankIntoQuestion = function() {
             const qType = document.getElementById('qType')?.value || 'multiple_choice';
             if (qType === 'dropdown') {
-                insertTextAtTextareaCursor('qText', ' [[คำตอบที่ถูก|ตัวลวงที่ 1|ตัวลวงที่ 2]] ');
+                insertTextAtTextareaCursor('qText', ' [[ตัวลวงที่ 1|*คำตอบที่ถูก|ตัวลวงที่ 2]] ');
             } else if (qType === 'drag_drop') {
                 insertTextAtTextareaCursor('qText', ' [[คำศัพท์ที่ถูก]] ');
             } else if (qType === 'fill_blank') {
@@ -815,144 +812,13 @@
             refreshMarkdownPreview('qText', 'qTextMarkdownPreview');
         };
 
-        // =========================================================================
-        // ระบบกำหนดคะแนนแยกแต่ละช่องว่าง (Per-Blank Custom Score Weights)
-        // =========================================================================
-        function extractClozeBlanksFromText(rawText) {
-            const blanks = [];
-            const regex = /\[\[(.*?)\]\]/g;
-            let match;
-            while ((match = regex.exec(String(rawText || ''))) !== null) {
-                const parts = match[1].split('|').map(s => s.trim()).filter(Boolean);
-                if (parts.length > 0) {
-                    blanks.push({
-                        answer: parts[0],
-                        choices: parts
-                    });
-                }
-            }
-            return blanks;
-        }
-
-        function getActivePerBlankContainerId() {
-            const qType = document.getElementById('qType')?.value || 'multiple_choice';
-            const fbLayout = document.getElementById('fbLayoutModeSelect')?.value || 'single_box';
-            if (qType === 'fill_blank' && fbLayout === 'inline_multi') return 'fbPerBlankScoresList';
-            if (qType === 'dropdown') return 'ddPerBlankScoresList';
-            if (qType === 'drag_drop') return 'dgPerBlankScoresList';
-            return null;
-        }
-
-        function captureCurrentPerBlankScoresFromDom() {
-            const containerId = getActivePerBlankContainerId();
-            if (!containerId) return;
-            const container = document.getElementById(containerId);
-            if (!container) return;
-            const inputs = container.querySelectorAll('.blank-weight-input');
-            if (inputs.length > 0) {
-                modalBlankWeightsCache = Array.from(inputs).map(inp => {
-                    const v = parseFloat(inp.value);
-                    return (!Number.isNaN(v) && v >= 0) ? v : 1;
-                });
-            }
-        }
-
-        window.onPerBlankWeightChanged = function() {
-            captureCurrentPerBlankScoresFromDom();
-            const sum = modalBlankWeightsCache.reduce((acc, v) => acc + (Number(v) || 0), 0);
-            const qScoreInp = document.getElementById('qScore');
-            if (qScoreInp && modalBlankWeightsCache.length > 0) {
-                qScoreInp.value = Number(sum.toFixed(4));
-            }
-            refreshMarkdownPreview('qText', 'qTextMarkdownPreview');
-        };
-
-        window.distributeTotalScoreEquallyToBlanks = function() {
-            const containerId = getActivePerBlankContainerId();
-            if (!containerId) return;
-            const container = document.getElementById(containerId);
-            if (!container) return;
-            const inputs = Array.from(container.querySelectorAll('.blank-weight-input'));
-            if (inputs.length === 0) return;
-            const qScoreInp = document.getElementById('qScore');
-            const total = parseFloat(qScoreInp?.value);
-            const validTotal = (!Number.isNaN(total) && total > 0) ? total : inputs.length;
-            const each = Number((validTotal / inputs.length).toFixed(4));
-            inputs.forEach(inp => {
-                inp.value = each;
-            });
-            captureCurrentPerBlankScoresFromDom();
-            refreshMarkdownPreview('qText', 'qTextMarkdownPreview');
-        };
-
-        window.syncPerBlankScoresUI = function() {
-            const containerId = getActivePerBlankContainerId();
-            if (!containerId) return;
-            const container = document.getElementById(containerId);
-            if (!container) return;
-
-            captureCurrentPerBlankScoresFromDom();
-
-            const rawText = document.getElementById('qText')?.value || '';
-            const blanks = extractClozeBlanksFromText(rawText);
-
-            if (blanks.length === 0) {
-                container.innerHTML = `<div class="text-[11px] text-slate-400 py-1.5">พิมพ์รูปแบบ <code>[[คำตอบ]]</code> ในช่องโจทย์ด้านบนเพื่อกำหนดคะแนนแยกแต่ละช่อง</div>`;
-                return;
-            }
-
-            const qScoreVal = parseFloat(document.getElementById('qScore')?.value);
-            const defaultPerBlank = (!Number.isNaN(qScoreVal) && qScoreVal > 0)
-                ? Number((qScoreVal / blanks.length).toFixed(4))
-                : 1;
-
-            const updatedWeights = blanks.map((_, idx) => {
-                if (modalBlankWeightsCache[idx] !== undefined && modalBlankWeightsCache[idx] !== null && !Number.isNaN(Number(modalBlankWeightsCache[idx]))) {
-                    return Number(modalBlankWeightsCache[idx]);
-                }
-                return defaultPerBlank;
-            });
-            modalBlankWeightsCache = updatedWeights;
-
-            container.innerHTML = blanks.map((b, idx) => {
-                const ansDisplay = (b.choices && b.choices.length > 0) ? b.choices.join(' | ') : b.answer;
-                const wVal = updatedWeights[idx];
-                return `
-                    <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px]">
-                        <div class="min-w-0 flex-1 truncate">
-                            <span class="font-bold text-slate-700 dark:text-slate-200">ช่องที่ ${idx + 1}:</span>
-                            <span class="font-mono text-sky-600 dark:text-sky-400">${escapeHtml(ansDisplay)}</span>
-                        </div>
-                        <div class="flex items-center gap-1 shrink-0">
-                            <input
-                                type="number"
-                                step="any"
-                                min="0"
-                                oninput="onPerBlankWeightChanged()"
-                                value="${wVal}"
-                                class="blank-weight-input w-16 px-2 py-0.5 border border-indigo-400 rounded-lg dark:bg-slate-900 font-mono font-extrabold text-center text-indigo-600 dark:text-indigo-300 outline-none"
-                            >
-                            <span class="text-[10px] text-slate-500">คะแนน</span>
-                        </div>
-                    </div>
-                `;
-            }).join('');
-
-            const totalSum = updatedWeights.reduce((acc, v) => acc + (Number(v) || 0), 0);
-            const qScoreInp = document.getElementById('qScore');
-            if (qScoreInp) {
-                qScoreInp.value = Number(totalSum.toFixed(4));
-            }
-        };
-
         window.refreshMarkdownPreview = function(textareaId, previewId) {
             const ta = document.getElementById(textareaId);
             const prev = document.getElementById(previewId);
             if (!ta || !prev) return;
             const qType = (textareaId === 'qText') ? (document.getElementById('qType')?.value || '') : '';
             const fbLayout = document.getElementById('fbLayoutModeSelect')?.value || 'single_box';
-            if (textareaId === 'qText' && (qType === 'dropdown' || qType === 'drag_drop' || (qType === 'fill_blank' && fbLayout === 'inline_multi'))) {
-                syncPerBlankScoresUI();
+            if (qType === 'dropdown' || qType === 'drag_drop' || (qType === 'fill_blank' && fbLayout === 'inline_multi')) {
                 prev.innerHTML = renderClozePreviewHtml(ta.value, qType);
             } else {
                 prev.innerHTML = renderMarkdownSafe(ta.value);
@@ -2032,27 +1898,22 @@
                     const isManualGrade = q.grading_type === 'manual' || cfg.grading_mode === 'manual';
                     const matchModeLabel = isManualGrade
                         ? 'คุณครูตรวจให้คะแนนเอง (Manual 100%)'
-                        : (cfg.match_mode === 'contains' ? 'มีคำตอบอยู่ในข้อความ' : 'ตรงตามเฉลย (รองรับเทียบค่าคณิตฯ เช่น 0.5 = 1/2)');
+                        : (cfg.match_mode === 'contains' ? 'มีคำตอบอยู่ในข้อความ' : 'ตรงตามเฉลย (ไม่สนตัวพิมพ์เล็ก/ใหญ่ และตัดช่องว่าง)');
 
                     if (isInlineMultiFillBlank) {
                         const blanks = Array.isArray(cfg.blanks) ? cfg.blanks : [];
-                        const weights = window.SmartExamGrader ? window.SmartExamGrader.resolveBlankWeights(blanks, qScore) : blanks.map(() => qScore / Math.max(1, blanks.length));
                         const scoringTxt = isManualGrade
                             ? 'คุณครูตรวจให้คะแนนเอง (รอตรวจ)'
-                            : (cfg.scoring_mode === 'all' ? 'ต้องพิมพ์ถูกครบทุกช่องจึงจะได้เต็ม' : 'ให้คะแนนตามน้ำหนักแต่ละช่องที่กำหนด');
+                            : (cfg.scoring_mode === 'all' ? 'ต้องพิมพ์ถูกครบทุกช่องจึงจะได้เต็ม' : 'ให้คะแนนตามสัดส่วนช่องที่พิมพ์ถูก (Partial Credit)');
                         const blanksHtml = blanks.map((b, bIdx) => {
                             const acceptedWords = (b.choices && b.choices.length > 0) ? b.choices : [b.answer];
                             const ansStr = acceptedWords.map(w => `<span class="px-2 py-0.5 bg-emerald-600 text-white rounded-md text-[11px] font-bold">${escapeHtml(w)}</span>`).join(' <span class="text-[10px] text-slate-400">หรือ</span> ');
-                            const bPts = Number((weights[bIdx] ?? 0).toFixed(4));
-                            return `<div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-500/30 text-[11px] flex items-center justify-between gap-2 flex-wrap">
-                                <div class="flex items-center gap-1.5 flex-wrap"><span class="font-bold text-emerald-700 dark:text-emerald-300">ช่องที่ ${bIdx + 1}:</span> ${ansStr}</div>
-                                <span class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-mono font-bold text-[10px]">${bPts} คะแนน</span>
-                            </div>`;
+                            return `<div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-500/30 text-[11px] flex items-center gap-1.5 flex-wrap"><span class="font-bold text-emerald-700 dark:text-emerald-300">ช่องที่ ${bIdx + 1}:</span> ${ansStr}</div>`;
                         }).join('');
 
                         optionsListHtml = `
                             <div class="p-3 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl border border-emerald-500/30 text-xs space-y-2">
-                                <div class="font-bold text-emerald-700 dark:text-emerald-300"><i class="fas fa-keyboard mr-1"></i> โจทย์เติมคำตอบสั้นแบบหลายช่อง (${blanks.length} ช่อง | รวม ${qScore} คะแนน)</div>
+                                <div class="font-bold text-emerald-700 dark:text-emerald-300"><i class="fas fa-keyboard mr-1"></i> โจทย์เติมคำตอบสั้นแบบหลายช่อง (${blanks.length} ช่อง | ${qScore} คะแนน)</div>
                                 <div class="text-[11px] text-slate-600 dark:text-slate-300">เงื่อนไขตรวจ: ${matchModeLabel} | เกณฑ์คะแนน: ${scoringTxt}</div>
                                 <div class="space-y-1">${blanksHtml || '<span class="text-red-500 text-[11px]">ไม่พบรูปแบบ [[เฉลย]] ในโจทย์</span>'}</div>
                             </div>
@@ -2075,36 +1936,32 @@
                     }
                 } else if (isDropdown) {
                     const blanks = Array.isArray(cfg.blanks) ? cfg.blanks : [];
-                    const weights = window.SmartExamGrader ? window.SmartExamGrader.resolveBlankWeights(blanks, qScore) : blanks.map(() => qScore / Math.max(1, blanks.length));
-                    const scoringTxt = cfg.scoring_mode === 'all' ? 'ต้องเลือกถูกครบทุกช่องจึงจะได้เต็ม' : 'ให้คะแนนตามน้ำหนักแต่ละช่องที่กำหนด';
+                    const scoringTxt = cfg.scoring_mode === 'partial' ? 'ให้คะแนนตามสัดส่วนช่องที่ตอบถูก' : 'ต้องเลือกถูกครบทุกช่องจึงจะได้เต็ม';
                     const blanksHtml = blanks.map((b, bIdx) => {
-                        const optsStr = (b.choices || []).map((c, ci) => ci === 0 ? `<b>✓ ${escapeHtml(c)}</b>` : escapeHtml(c)).join(' | ');
-                        const bPts = Number((weights[bIdx] ?? 0).toFixed(4));
-                        return `<div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-cyan-500/30 text-[11px] flex items-center justify-between gap-2">
-                            <div>ช่องที่ ${bIdx + 1}: ${optsStr}</div>
-                            <span class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-mono font-bold text-[10px] shrink-0">${bPts} คะแนน</span>
-                        </div>`;
+                        const correctSet = new Set(Array.isArray(b.correctAnswers) && b.correctAnswers.length > 0 ? b.correctAnswers : [b.answer]);
+                        const optsStr = (b.choices || []).map((c, ci) => {
+                            const cleanLabel = String(c).replace(/^\*+\s*/, '').trim();
+                            const isRight = correctSet.has(cleanLabel) || correctSet.has(c) || (correctSet.size === 0 && ci === 0);
+                            return isRight ? `<b class="text-emerald-600 dark:text-emerald-400">✓ ${escapeHtml(cleanLabel)}</b>` : escapeHtml(cleanLabel);
+                        }).join(' | ');
+                        return `<div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-cyan-500/30 text-[11px]">ช่องที่ ${bIdx + 1}: ${optsStr}</div>`;
                     }).join('');
                     optionsListHtml = `
                         <div class="p-3 bg-cyan-50 dark:bg-cyan-950/30 rounded-xl border border-cyan-500/30 text-xs space-y-2">
-                            <div class="font-bold text-cyan-700 dark:text-cyan-300"><i class="fas fa-caret-square-down mr-1"></i> โจทย์ Dropdown เติมคำ (${blanks.length} ช่อง | รวม ${qScore} คะแนน)</div>
+                            <div class="font-bold text-cyan-700 dark:text-cyan-300"><i class="fas fa-caret-square-down mr-1"></i> โจทย์ Dropdown เติมคำ (${blanks.length} ช่อง | ${qScore} คะแนน)</div>
                             <div class="text-[11px] text-slate-600 dark:text-slate-300">เกณฑ์คะแนน: ${scoringTxt}</div>
                             <div class="space-y-1">${blanksHtml || '<span class="text-red-500 text-[11px]">ไม่พบรูปแบบ [[เฉลย|ตัวลวง]] ในโจทย์</span>'}</div>
                         </div>
                     `;
                 } else if (isDragDrop) {
                     const blanks = Array.isArray(cfg.blanks) ? cfg.blanks : [];
-                    const weights = window.SmartExamGrader ? window.SmartExamGrader.resolveBlankWeights(blanks, qScore) : blanks.map(() => qScore / Math.max(1, blanks.length));
                     const distractors = Array.isArray(cfg.distractors) ? cfg.distractors : [];
-                    const scoringTxt = cfg.scoring_mode === 'all' ? 'ต้องวางถูกครบทุกช่องจึงจะได้เต็ม' : 'ให้คะแนนตามน้ำหนักแต่ละช่องที่กำหนด';
-                    const blanksHtml = blanks.map((b, bIdx) => {
-                        const bPts = Number((weights[bIdx] ?? 0).toFixed(4));
-                        return `<span class="px-2 py-0.5 rounded-md bg-fuchsia-600 text-white text-[11px] font-bold">ช่อง #${bIdx + 1}: ${escapeHtml(b.answer)} (${bPts} คะแนน)</span>`;
-                    }).join(' ');
+                    const scoringTxt = cfg.scoring_mode === 'partial' ? 'ให้คะแนนตามสัดส่วนช่องที่วางถูก' : 'ต้องวางถูกครบทุกช่องจึงจะได้เต็ม';
+                    const blanksHtml = blanks.map((b, bIdx) => `<span class="px-2 py-0.5 rounded-md bg-fuchsia-600 text-white text-[11px] font-bold">ช่อง #${bIdx + 1}: ${escapeHtml(b.answer)}</span>`).join(' ');
                     const distHtml = distractors.map(d => `<span class="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px]">${escapeHtml(d)}</span>`).join(' ');
                     optionsListHtml = `
                         <div class="p-3 bg-fuchsia-50 dark:bg-fuchsia-950/30 rounded-xl border border-fuchsia-500/30 text-xs space-y-2">
-                            <div class="font-bold text-fuchsia-700 dark:text-fuchsia-300"><i class="fas fa-hand-pointer mr-1"></i> โจทย์ลากคำไปเติมในช่องว่าง (${blanks.length} ช่อง | รวม ${qScore} คะแนน)</div>
+                            <div class="font-bold text-fuchsia-700 dark:text-fuchsia-300"><i class="fas fa-hand-pointer mr-1"></i> โจทย์ลากคำไปเติมในช่องว่าง (${blanks.length} ช่อง | ${qScore} คะแนน)</div>
                             <div class="text-[11px] text-slate-600 dark:text-slate-300">เกณฑ์คะแนน: ${scoringTxt}</div>
                             <div class="flex flex-wrap gap-1.5 items-center"><span class="text-[11px] font-bold text-slate-500">เฉลยตามลำดับช่อง:</span> ${blanksHtml || '<span class="text-red-500 text-[11px]">ไม่พบรูปแบบ [[คำศัพท์]] ในโจทย์</span>'}</div>
                             ${distractors.length > 0 ? `<div class="flex flex-wrap gap-1.5 items-center"><span class="text-[11px] font-bold text-slate-500">คำลวงเพิ่มเติม:</span> ${distHtml}</div>` : ''}
@@ -2493,20 +2350,34 @@
             }
         };
 
-        function buildPerBlankWeightsBoxHtml(listContainerId, accentColor = 'emerald') {
-            return `
-                <div class="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-${accentColor}-500/30 space-y-2">
-                    <div class="flex items-center justify-between gap-2 flex-wrap">
-                        <span class="font-bold text-[11px] text-indigo-600 dark:text-indigo-300">
-                            <i class="fas fa-sliders mr-1"></i> กำหนดคะแนนแต่ละช่อง (ไม่จำเป็นต้องเท่ากัน เช่น 1, 2, 0.5)
-                        </span>
-                        <button type="button" onclick="distributeTotalScoreEquallyToBlanks()" class="px-2 py-0.5 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 rounded-md text-[10px] font-bold">
-                            หารคะแนนรวมเท่ากันทุกช่อง
-                        </button>
-                    </div>
-                    <div id="${listContainerId}" class="space-y-1.5"></div>
-                </div>
-            `;
+        function extractClozeBlanksFromText(rawText, qType = null) {
+            const activeType = qType || document.getElementById('qType')?.value || 'multiple_choice';
+            const blanks = [];
+            const regex = /\[\[(.*?)\]\]/g;
+            let match;
+            while ((match = regex.exec(String(rawText || ''))) !== null) {
+                const parts = match[1].split('|').map(s => s.trim()).filter(Boolean);
+                if (parts.length > 0) {
+                    if (activeType === 'dropdown') {
+                        const parsed = parseDropdownTokenChoices(parts);
+                        const correctList = parsed.filter(c => c.isCorrect).map(c => c.label);
+                        blanks.push({
+                            answer: correctList[0] || parsed[0].label,
+                            correctAnswers: correctList,
+                            acceptedAnswers: correctList,
+                            choices: parsed.map(c => c.label)
+                        });
+                    } else {
+                        blanks.push({
+                            answer: parts[0],
+                            correctAnswers: parts,
+                            acceptedAnswers: parts,
+                            choices: parts
+                        });
+                    }
+                }
+            }
+            return blanks;
         }
 
         async function openQuestionModal(qData = null) {
@@ -2518,15 +2389,6 @@
             let currentOpts = (Array.isArray(qData?.options) && qData.options.length > 0) ? qData.options : standardLabels;
             let currentKeywords = qData?.keywords || [];
             const cfg = qData?.interactive_config || {};
-
-            modalBlankWeightsCache = Array.isArray(cfg.blanks)
-                ? cfg.blanks.map(b => {
-                    const v = b.score !== undefined && b.score !== null && b.score !== ''
-                        ? Number(b.score)
-                        : (b.points !== undefined && b.points !== null && b.points !== '' ? Number(b.points) : null);
-                    return (v !== null && Number.isFinite(v)) ? v : null;
-                })
-                : [];
 
             const fbLayoutModeInit = (cfg.layout_mode === 'inline_multi' || (Array.isArray(cfg.blanks) && cfg.blanks.length > 0))
                 ? 'inline_multi'
@@ -2679,7 +2541,7 @@
                                 <input type="text" id="qNum" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 font-bold text-sky-600 dark:text-sky-400" value="${escapeHtml(defaultQLabel)}" placeholder="เช่น 1, 16.1, A1">
                             </div>
                             <div>
-                                <label class="block font-bold mb-1">คะแนนรวมข้อนี้ (ทศนิยมได้)</label>
+                                <label class="block font-bold mb-1">คะแนนข้อนี้ (ทศนิยมได้)</label>
                                 <input type="number" step="any" min="0" id="qScore" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 font-mono font-bold text-indigo-600 dark:text-indigo-400" value="${qScoreVal}">
                             </div>
                             <div>
@@ -2752,7 +2614,7 @@
                                     <div>
                                         <label class="block font-bold mb-1 text-emerald-700 dark:text-emerald-300">รูปแบบการตรวจให้คะแนน</label>
                                         <select id="fbGradingModeSelect" onchange="toggleFillBlankGradingMode(this.value)" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs font-bold">
-                                            <option value="auto" ${fbGradingModeInit === 'auto' ? 'selected' : ''}>ตรวจอัตโนมัติตามเฉลย (รองรับ 0.5 = 1/2)</option>
+                                            <option value="auto" ${fbGradingModeInit === 'auto' ? 'selected' : ''}>ตรวจอัตโนมัติตามเฉลย</option>
                                             <option value="manual" ${fbGradingModeInit === 'manual' ? 'selected' : ''}>คุณครูตรวจให้คะแนนเอง (Manual 100%)</option>
                                         </select>
                                     </div>
@@ -2772,16 +2634,15 @@
                                     </div>
                                 </div>
 
-                                <div id="fbMultiInlineSection" class="${fbLayoutModeInit === 'inline_multi' ? '' : 'hidden'} space-y-2.5 pt-1 border-t border-emerald-500/20">
+                                <div id="fbMultiInlineSection" class="${fbLayoutModeInit === 'inline_multi' ? '' : 'hidden'} space-y-2 pt-1 border-t border-emerald-500/20">
                                     <div class="font-bold text-emerald-700 dark:text-emerald-300"><i class="fas fa-square-plus mr-1"></i> วิธีสร้างช่องพิมพ์หลายช่องในโจทย์</div>
                                     <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                                         พิมพ์รูปแบบ <code class="px-1.5 py-0.5 bg-white dark:bg-slate-800 rounded font-bold text-emerald-600">[[คำตอบที่ถูก]]</code> หรือ <code class="px-1.5 py-0.5 bg-white dark:bg-slate-800 rounded font-bold text-emerald-600">[[คำตอบหลัก|คำตอบสำรอง]]</code> ลงในช่องโจทย์ด้านบน (กดปุ่ม <b>แทรกช่องว่าง [[...]]</b> ที่แถบเครื่องมือได้เลย)
                                     </p>
-                                    ${buildPerBlankWeightsBoxHtml('fbPerBlankScoresList', 'emerald')}
                                     <div>
                                         <label class="block font-bold mb-1">เกณฑ์การคิดคะแนนแยกตามช่อง (เมื่อตรวจอัตโนมัติ)</label>
                                         <select id="fbScoringModeSelect" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs font-bold">
-                                            <option value="partial" ${fbScoringModeInit === 'partial' ? 'selected' : ''}>ให้คะแนนแยกแต่ละช่องตามน้ำหนักที่กำหนด (Partial Credit)</option>
+                                            <option value="partial" ${fbScoringModeInit === 'partial' ? 'selected' : ''}>ให้คะแนนตามสัดส่วนช่องที่ตอบถูก (Partial Credit)</option>
                                             <option value="all" ${fbScoringModeInit === 'all' ? 'selected' : ''}>ต้องพิมพ์ถูกครบทุกช่องจึงจะได้คะแนนเต็ม</option>
                                         </select>
                                     </div>
@@ -2790,7 +2651,7 @@
                                 <div id="fbAutoGradingSettings" class="${fbGradingModeInit === 'manual' ? 'hidden' : ''} pt-1 border-t border-emerald-500/20">
                                     <label class="block font-bold mb-1">เงื่อนไขการตรวจข้อความ</label>
                                     <select id="fbMatchModeSelect" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs font-bold">
-                                        <option value="exact" ${cfg.match_mode !== 'contains' ? 'selected' : ''}>ตรงตามเฉลย (ตัดช่องว่าง/ไม่สนตัวพิมพ์เล็กใหญ่ + เทียบค่าคณิตฯ)</option>
+                                        <option value="exact" ${cfg.match_mode !== 'contains' ? 'selected' : ''}>ตรงตามเฉลย (ตัดช่องว่าง/ไม่สนตัวพิมพ์เล็กใหญ่)</option>
                                         <option value="contains" ${cfg.match_mode === 'contains' ? 'selected' : ''}>มีคำเฉลยอยู่ในข้อความที่พิมพ์</option>
                                     </select>
                                 </div>
@@ -2798,16 +2659,15 @@
                         </div>
 
                         <div id="dropdownSection" class="${currentQType === 'dropdown' ? '' : 'hidden'} space-y-3 pt-2 border-t dark:border-slate-800">
-                            <div class="p-3 bg-cyan-500/10 rounded-xl border border-cyan-500/30 space-y-2.5">
+                            <div class="p-3 bg-cyan-500/10 rounded-xl border border-cyan-500/30 space-y-2">
                                 <div class="font-bold text-cyan-700 dark:text-cyan-300"><i class="fas fa-caret-square-down mr-1"></i> วิธีสร้างช่อง Dropdown ในข้อความโจทย์</div>
                                 <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                                    พิมพ์รูปแบบ <code class="px-1.5 py-0.5 bg-white dark:bg-slate-800 rounded font-bold text-cyan-600">[[คำตอบที่ถูก|ตัวลวง 1|ตัวลวง 2]]</code> ลงในช่องโจทย์ด้านบน
+                                    ใส่เครื่องหมาย <code class="px-1 py-0.5 bg-white dark:bg-slate-800 rounded font-bold text-cyan-600">*</code> นำหน้าตัวเลือกที่ถูกต้อง เช่น <code class="px-1.5 py-0.5 bg-white dark:bg-slate-800 rounded font-bold text-cyan-600">[[ตัวลวง 1|*คำตอบที่ถูก|ตัวลวง 2]]</code> (วางข้อถูกไว้ตำแหน่งไหนก็ได้ และ mark ถูกได้หลายข้อในช่องเดียว)
                                 </p>
-                                ${buildPerBlankWeightsBoxHtml('ddPerBlankScoresList', 'cyan')}
                                 <div>
                                     <label class="block font-bold mb-1">เกณฑ์การให้คะแนนหลายช่องว่าง</label>
                                     <select id="ddScoringModeSelect" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs font-bold">
-                                        <option value="partial" ${cfg.scoring_mode !== 'all' ? 'selected' : ''}>ให้คะแนนแยกแต่ละช่องตามน้ำหนักที่กำหนด (Partial Credit)</option>
+                                        <option value="partial" ${cfg.scoring_mode !== 'all' ? 'selected' : ''}>ให้คะแนนตามสัดส่วนช่องที่ตอบถูก (Partial Credit)</option>
                                         <option value="all" ${cfg.scoring_mode === 'all' ? 'selected' : ''}>ต้องเลือกถูกครบทุกช่องจึงจะได้คะแนน</option>
                                     </select>
                                 </div>
@@ -2820,7 +2680,6 @@
                                 <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                                     ครอบคำที่ต้องการให้นักเรียนลากมาเติมด้วยวงเล็บก้ามปูคู่ เช่น <code class="px-1.5 py-0.5 bg-white dark:bg-slate-800 rounded font-bold text-fuchsia-600">น้ำเดือดที่อุณหภูมิ [[100]] องศาเซลเซียส</code>
                                 </p>
-                                ${buildPerBlankWeightsBoxHtml('dgPerBlankScoresList', 'fuchsia')}
                                 <div>
                                     <label class="block font-bold mb-1">คำลวงเพิ่มเติมในคลังคำศัพท์ (คั่นด้วยเครื่องหมายจุลภาค , ถ้ามี)</label>
                                     <input id="dgDistractorsInput" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs" value="${escapeHtml(Array.isArray(cfg.distractors) ? cfg.distractors.join(', ') : '')}" placeholder="เช่น 50, 80, 120">
@@ -2828,7 +2687,7 @@
                                 <div>
                                     <label class="block font-bold mb-1">เกณฑ์การให้คะแนนหลายช่องว่าง</label>
                                     <select id="dgScoringModeSelect" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800 text-xs font-bold">
-                                        <option value="partial" ${cfg.scoring_mode !== 'all' ? 'selected' : ''}>ให้คะแนนแยกแต่ละช่องตามน้ำหนักที่กำหนด (Partial Credit)</option>
+                                        <option value="partial" ${cfg.scoring_mode !== 'all' ? 'selected' : ''}>ให้คะแนนตามสัดส่วนช่องที่วางถูก (Partial Credit)</option>
                                         <option value="all" ${cfg.scoring_mode === 'all' ? 'selected' : ''}>ต้องวางถูกครบทุกช่องจึงจะได้คะแนน</option>
                                     </select>
                                 </div>
@@ -2861,7 +2720,7 @@
                     const txt = document.getElementById('qText').value;
                     const qLabelRaw = document.getElementById('qNum').value.trim() || String(cachedQuestions.length + 1);
                     const scoreRaw = parseFloat(document.getElementById('qScore').value);
-                    let scoreNum = (!Number.isNaN(scoreRaw) && scoreRaw >= 0) ? scoreRaw : 1;
+                    const scoreNum = (!Number.isNaN(scoreRaw) && scoreRaw >= 0) ? scoreRaw : 1;
 
                     const selectVal = document.getElementById('qCategorySelect').value;
                     const customVal = document.getElementById('qCategoryTagCustom').value.trim();
@@ -2869,36 +2728,17 @@
                     const sharedPassageVal = document.getElementById('qSharedPassageId')?.value || null;
                     const mainImgVal = sanitizeUrl(document.getElementById('qImageUrl')?.value || '');
 
-                    const attachWeightsToBlanks = (rawBlanks) => {
-                        captureCurrentPerBlankScoresFromDom();
-                        return rawBlanks.map((b, idx) => {
-                            const w = modalBlankWeightsCache[idx] !== undefined && modalBlankWeightsCache[idx] !== null && !Number.isNaN(Number(modalBlankWeightsCache[idx]))
-                                ? Number(modalBlankWeightsCache[idx])
-                                : Number((scoreNum / Math.max(1, rawBlanks.length)).toFixed(4));
-                            return {
-                                ...b,
-                                label: b.label || `ช่องที่ ${idx + 1}`,
-                                acceptedAnswers: b.choices || [b.answer],
-                                score: w,
-                                points: w
-                            };
-                        });
-                    };
-
                     if (qType === 'fill_blank') {
                         const fbLayoutMode = document.getElementById('fbLayoutModeSelect')?.value || 'single_box';
                         const fbGradingMode = document.getElementById('fbGradingModeSelect')?.value || 'auto';
                         const fbMatchMode = document.getElementById('fbMatchModeSelect')?.value || 'exact';
 
                         if (fbLayoutMode === 'inline_multi') {
-                            const rawBlanks = extractClozeBlanksFromText(txt);
-                            if (rawBlanks.length === 0) {
+                            const blanks = extractClozeBlanksFromText(txt);
+                            if (blanks.length === 0) {
                                 Swal.showValidationMessage('กรุณาใส่ [[คำตอบที่ถูก]] ลงในข้อความโจทย์อย่างน้อย 1 ช่อง');
                                 return false;
                             }
-                            const blanks = attachWeightsToBlanks(rawBlanks);
-                            scoreNum = Number(blanks.reduce((acc, b) => acc + (Number(b.score) || 0), 0).toFixed(4));
-
                             const fbScoringMode = document.getElementById('fbScoringModeSelect')?.value || 'partial';
                             const interactiveConfig = {
                                 __interactive_type: 'fill_blank',
@@ -2970,14 +2810,11 @@
                     }
 
                     if (qType === 'dropdown') {
-                        const rawBlanks = extractClozeBlanksFromText(txt);
-                        if (rawBlanks.length === 0 || rawBlanks.some(b => b.choices.length < 2)) {
-                            Swal.showValidationMessage('กรุณาใส่ [[คำตอบที่ถูก|ตัวลวง 1|...]] อย่างน้อย 1 ช่อง (ต้องมีอย่างน้อย 2 ตัวเลือกต่อช่อง)');
+                        const blanks = extractClozeBlanksFromText(txt, 'dropdown');
+                        if (blanks.length === 0 || blanks.some(b => b.choices.length < 2)) {
+                            Swal.showValidationMessage('กรุณาใส่ [[ตัวลวง 1|*คำตอบที่ถูก|...]] อย่างน้อย 1 ช่อง (ต้องมีอย่างน้อย 2 ตัวเลือกต่อช่อง)');
                             return false;
                         }
-                        const blanks = attachWeightsToBlanks(rawBlanks);
-                        scoreNum = Number(blanks.reduce((acc, b) => acc + (Number(b.score) || 0), 0).toFixed(4));
-
                         const interactiveConfig = {
                             __interactive_type: 'dropdown',
                             blanks,
@@ -3007,14 +2844,11 @@
                     }
 
                     if (qType === 'drag_drop') {
-                        const rawBlanks = extractClozeBlanksFromText(txt);
-                        if (rawBlanks.length === 0) {
+                        const blanks = extractClozeBlanksFromText(txt);
+                        if (blanks.length === 0) {
                             Swal.showValidationMessage('กรุณาใส่ [[คำศัพท์ที่ถูก]] ในโจทย์อย่างน้อย 1 ช่อง');
                             return false;
                         }
-                        const blanks = attachWeightsToBlanks(rawBlanks);
-                        scoreNum = Number(blanks.reduce((acc, b) => acc + (Number(b.score) || 0), 0).toFixed(4));
-
                         const distractorsRaw = document.getElementById('dgDistractorsInput')?.value || '';
                         const distractors = distractorsRaw.split(',').map(s => s.trim()).filter(Boolean);
                         const wordBank = Array.from(new Set([...blanks.map(b => b.answer), ...distractors]));
@@ -3150,8 +2984,6 @@
                         question_number_label: formValues.question_number_label,
                         question_type: formValues.question_type,
                         interactive_config: formValues.interactive_config || null,
-                        blanks: formValues.interactive_config?.blanks || null,
-                        grading_mode: formValues.grading_type || formValues.interactive_config?.grading_mode || 'auto',
                         category_tag: formValues.category_tag,
                         score: formValues.score,
                         shared_passage_id: formValues.shared_passage_id,
@@ -3401,17 +3233,6 @@
                 if (cfg.layout_mode === 'inline_multi' || (Array.isArray(cfg.blanks) && cfg.blanks.length > 0)) {
                     const blanks = Array.isArray(cfg.blanks) ? cfg.blanks : [];
                     if (blanks.length === 0) return 0;
-                    if (window.SmartExamGrader) {
-                        const res = window.SmartExamGrader.gradeMultiBlankQuestion(userAns, {
-                            blanks,
-                            max_score: qMaxScore,
-                            is_math: true,
-                            match_mode: matchMode,
-                            scoring_mode: cfg.scoring_mode || 'partial',
-                            onlyFirstChoiceIsCorrect: false
-                        });
-                        return res.earnedScore;
-                    }
                     let studentArr = userAns;
                     if (typeof studentArr === 'string') {
                         try { studentArr = JSON.parse(studentArr); } catch (e) { studentArr = [studentArr]; }
@@ -3438,18 +3259,11 @@
                     return Number(((qMaxScore * correctCount) / blanks.length).toFixed(4));
                 }
 
-                const accepted = Array.isArray(cfg.accepted_answers) && cfg.accepted_answers.length > 0
-                    ? cfg.accepted_answers
-                    : normalizeCorrectAnswerList(hydrated.correct_answer);
-                if (window.SmartExamGrader) {
-                    const isMatched = window.SmartExamGrader.isSingleBlankMatch(userAns, accepted, {
-                        isMathMode: true,
-                        matchMode
-                    });
-                    return isMatched ? qMaxScore : 0;
-                }
                 const studentStr = String(userAns).trim().toLowerCase();
                 if (!studentStr) return 0;
+                const accepted = Array.isArray(cfg.accepted_answers)
+                    ? cfg.accepted_answers
+                    : normalizeCorrectAnswerList(hydrated.correct_answer);
                 const isMatched = accepted.some(acc => {
                     const cleanAcc = String(acc).trim().toLowerCase();
                     if (!cleanAcc) return false;
@@ -3461,17 +3275,6 @@
             if (qType === 'dropdown' || qType === 'drag_drop') {
                 const blanks = Array.isArray(cfg.blanks) ? cfg.blanks : [];
                 if (blanks.length === 0) return 0;
-                if (window.SmartExamGrader) {
-                    const res = window.SmartExamGrader.gradeMultiBlankQuestion(userAns, {
-                        blanks,
-                        max_score: qMaxScore,
-                        is_math: qType === 'drag_drop',
-                        match_mode: 'exact',
-                        scoring_mode: cfg.scoring_mode || 'partial',
-                        onlyFirstChoiceIsCorrect: qType === 'dropdown'
-                    });
-                    return res.earnedScore;
-                }
                 let studentArr = userAns;
                 if (typeof studentArr === 'string') {
                     try { studentArr = JSON.parse(studentArr); } catch (e) { studentArr = [studentArr]; }
@@ -3480,9 +3283,13 @@
 
                 let correctCount = 0;
                 blanks.forEach((b, idx) => {
-                    const expected = String(b.answer || '').trim().toLowerCase();
-                    const actual = String(studentArr[idx] || '').trim().toLowerCase();
-                    if (expected && actual === expected) correctCount++;
+                    const actual = String(studentArr[idx] || '').replace(/^\*+\s*/, '').trim().toLowerCase();
+                    if (!actual) return;
+                    const validAnswers = (Array.isArray(b.correctAnswers) && b.correctAnswers.length > 0)
+                        ? b.correctAnswers
+                        : (Array.isArray(b.acceptedAnswers) && b.acceptedAnswers.length > 0 ? b.acceptedAnswers : [b.answer]);
+                    const isMatched = validAnswers.some(ans => String(ans || '').replace(/^\*+\s*/, '').trim().toLowerCase() === actual);
+                    if (isMatched) correctCount++;
                 });
 
                 const scoringMode = cfg.scoring_mode || 'partial';
@@ -3551,8 +3358,6 @@
                     question_number_label: String(q.question_number_label || q.question_number || ''),
                     question_type: q.question_type,
                     interactive_config: q.interactive_config || null,
-                    blanks: q.interactive_config?.blanks || null,
-                    grading_mode: q.grading_type || q.interactive_config?.grading_mode || 'auto',
                     category_tag: q.category_tag || '',
                     score: qScoreVal,
                     shared_passage_id: q.shared_passage_id || null,
