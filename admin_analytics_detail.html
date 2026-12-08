@@ -2,6 +2,7 @@
 <html lang="th" class="light">
 <head>
     <script src="lms_core.js"></script>
+    <script src="smart_exam_grader.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LMS | เจาะลึกสถิติรายข้อสอบ</title>
@@ -207,6 +208,11 @@
                             <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">คะแนนเฉลี่ยรวม</div>
                         </div>
                     </div>
+
+                    <button onclick="goToGradingCenter()" class="px-4 py-3 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white rounded-2xl font-semibold text-xs shadow-md shadow-amber-500/20 transition-all flex items-center gap-2 cursor-pointer">
+                        <i class="fas fa-pen-nib text-sm"></i>
+                        <span>ตรวจข้อสอบ / แก้คะแนน</span>
+                    </button>
 
                     <button onclick="downloadCourseOverviewReport()" class="px-4 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-2xl font-semibold text-xs shadow-md shadow-emerald-600/20 transition-all flex items-center gap-2 cursor-pointer">
                         <i class="fas fa-file-pdf text-sm"></i>
@@ -445,7 +451,7 @@
                             <th class="py-3 px-3.5 text-center w-28">คะแนน</th>
                             <th class="py-3 px-3.5 text-center w-24">เวลาที่ใช้</th>
                             <th class="py-3 px-3.5 text-center w-36">เวลาที่ส่ง</th>
-                            <th class="py-3 px-3.5 text-center w-28">จัดการ</th>
+                            <th class="py-3 px-3.5 text-center w-44">จัดการ</th>
                         </tr>
                     </thead>
                     <tbody id="submissionsTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/70 bg-white/50 dark:bg-transparent">
@@ -616,6 +622,16 @@
             } else {
                 window.location.href = 'admin_analytics_fixed.html';
             }
+        }
+
+        function goToGradingCenter(attemptId = '') {
+            if (!examId) return;
+            const params = new URLSearchParams();
+            params.set('exam_id', examId);
+            if (attemptId) params.set('attempt_id', String(attemptId));
+            params.set('from', 'analytics_detail');
+            if (courseId) params.set('course_id', courseId);
+            window.location.href = `admin_exam_grading_fixed_3.html?${params.toString()}`;
         }
 
         function escapeHtml(text) {
@@ -2922,7 +2938,10 @@
                 const dateText = row.isSubmitted && row.submittedAt ? new Date(row.submittedAt).toLocaleString('th-TH') : (row.isInProgress ? 'กำลังทำอยู่' : '-');
 
                 const actionBtn = row.hasAttempt && row.attempt
-                    ? `<button onclick="viewAttemptDetail('${escapeHtml(row.attempt.id)}', ${row.attemptNumber})" class="px-3 py-1.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-600 hover:text-white font-semibold rounded-xl transition-all text-[11px] whitespace-nowrap cursor-pointer"><i class="fas fa-eye mr-1"></i> ตรวจคำตอบ</button>`
+                    ? `<div class="inline-flex items-center justify-center gap-1.5">
+                        <button onclick="viewAttemptDetail('${escapeHtml(row.attempt.id)}', ${row.attemptNumber})" class="px-2.5 py-1.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-600 hover:text-white font-semibold rounded-xl transition-all text-[11px] whitespace-nowrap cursor-pointer" title="ดูคำตอบรายข้อของนักเรียน"><i class="fas fa-eye mr-1"></i> ดูคำตอบ</button>
+                        <button onclick="goToGradingCenter('${escapeHtml(row.attempt.id)}')" class="px-2.5 py-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-600 hover:text-white font-semibold rounded-xl transition-all text-[11px] whitespace-nowrap cursor-pointer" title="เปิดหน้าตรวจข้อสอบและแก้ไขคะแนน"><i class="fas fa-pen-nib mr-1"></i> แก้คะแนน</button>
+                       </div>`
                     : `<span class="text-slate-400 text-[11px]">-</span>`;
 
                 const showNick = row.nickname && row.nickname.toLowerCase() !== row.fullName.toLowerCase();
@@ -3594,285 +3613,6 @@
             }).join('');
 
             const hasCriteria = currentExam && currentExam.enable_grading_criteria && Array.isArray(currentExam.grading_criteria) && currentExam.grading_criteria.length > 0;
-            const categoryRows = Object.entries(categoryStats).map(([cat, stat]) => {
-                const pct = stat.total > 0 ? ((stat.correct / stat.total) * 100).toFixed(1) : '0.0';
-                const evalLevel = evaluateCategoryCriteria(cat, parseFloat(pct));
-                return `
-                    <tr style="border-bottom: 1px solid #e2e8f0; font-size: 11px;">
-                        <td style="padding: 8px;"><b>${escapeHtml(cat)}</b></td>
-                        <td style="padding: 8px; text-align: center;">${Number(stat.correct.toFixed(2))} / ${Number(stat.total.toFixed(2))}</td>
-                        <td style="padding: 8px; text-align: center; font-weight: bold; color: #0284c7;">${pct}%</td>
-                        ${hasCriteria ? `<td style="padding: 8px; text-align: center;">${escapeHtml(evalLevel || '-')}</td>` : ''}
-                    </tr>
-                `;
-            }).join('');
-
-            const totalPct = maxScore > 0 ? ((score / maxScore) * 100).toFixed(1) : '0.0';
-            const overallEval = evaluateCategoryCriteria('ภาพรวม', parseFloat(totalPct));
-
-            const reportWin = window.open('', '_blank');
-            reportWin.document.write(`
-                <!DOCTYPE html>
-                <html lang="th">
-                <head>
-                    <meta charset="UTF-8">
-                    <title>รายงานผลการสอบ - ${escapeHtml(studentName)}</title>
-                    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-                    <style>
-                        body { font-family: 'Prompt', sans-serif; padding: 30px; color: #1e293b; background: #ffffff; }
-                        h2 { color: #0284c7; margin-bottom: 5px; }
-                        .header-box { background: #f8fafc; border: 1px solid #e2e8f0; padding: 20px; border-radius: 12px; margin-bottom: 20px; }
-                        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-                        th { background: #0284c7; color: white; padding: 10px; font-size: 12px; text-align: left; }
-                    </style>
-                </head>
-                <body>
-                    <div class="header-box">
-                        <h2>ใบรายงานผลและวิเคราะห์ผลการสอบรายบุคคล</h2>
-                        <p><b>ชื่อชุดข้อสอบ:</b> ${escapeHtml(currentExam ? currentExam.title : '-')}</p>
-                        <p><b>รหัสนักเรียน:</b> ${escapeHtml(studentIdCode)} | <b>ชื่อ-นามสกุล / Username:</b> ${escapeHtml(studentName)}</p>
-                        <p><b>คะแนนรวมที่ได้:</b> <span style="color: #10b981; font-size: 16px; font-weight: bold;">${score} / ${maxScore}</span> คะแนน (${totalPct}%)</p>
-                        ${hasCriteria && overallEval ? `<p><b>ผลการประเมินภาพรวม:</b> <span style="color: #0284c7; font-weight: bold;">${escapeHtml(overallEval)}</span></p>` : ''}
-                    </div>
-                    <h3>คะแนน${hasCriteria ? 'และเกณฑ์การประเมิน' : ''}แยกตามหมวดหมู่เนื้อหา</h3>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>หมวดหมู่ / หัวข้อเนื้อหา</th>
-                                <th style="text-align: center;">คะแนน (ถูก/ทั้งหมด)</th>
-                                <th style="text-align: center;">ร้อยละ (%)</th>
-                                ${hasCriteria ? `<th style="text-align: center;">ระดับการประเมิน</th>` : ''}
-                            </tr>
-                        </thead>
-                        <tbody>${categoryRows}</tbody>
-                    </table>
-                    <script>
-                        window.onload = function() { window.print(); }
-                    <\/script>
-                </body>
-                </html>
-            `);
-            reportWin.document.close();
-        }
-
-        async function viewAttemptDetail(attemptId, attemptNumber = 0) {
-            const att = allAttempts.find(a => String(a.id) === String(attemptId));
-            if (!att) return;
-
-            if (att.id && !examAnswersByAttemptCache[String(att.id)]) {
-                await loadExamAnswersForAttempts([att]);
-            }
-
-            const profile = findProfileByAnyId(att) || {};
-            const identity = extractStudentIdentity(profile, att, att.student_id || att.user_id || '');
-            const displayLabel = formatStudentShortLabel(identity);
-            const studentIdCode = identity.studentIdCode;
-
-            const allSorted = sortQuestionsInOrder(allQuestions);
-            const sortedQs = allSorted.filter(q => !isPassageHeaderQuestion(q));
-            const score = calculateAttemptTotalScore(att, sortedQs);
-            const maxScore = globalMaxScore;
-
-            const choiceLabels = getChoiceLabelsForExam(currentExam);
-            let correctCount = 0;
-            const categoryStats = {};
-            const renderedPassageIds = new Set();
-
-            const questionsHtml = sortedQs.map((rawQ, index) => {
-                const q = hydrateQuestionDetailMeta(rawQ, examId);
-                const rawUserAns = extractStudentAnswer(att, q, index);
-                const isBonus = q.is_bonus_all;
-                const qType = (q.question_type || q.type || '').toLowerCase();
-                const isEssay = qType === 'essay' || qType === 'subjective';
-                const isMultiple = q.is_multiple_answers;
-                const isSingleMultiKey = q.allow_multi_correct_keys;
-
-                const qEarnedScore = getQuestionScore(q, rawUserAns, att, index);
-                const qMaxScore = q.score !== undefined && q.score !== null ? Number(q.score) : 1;
-                const isCorrect = isBonus || qEarnedScore >= qMaxScore;
-                const isPartial = !isBonus && qEarnedScore > 0 && qEarnedScore < qMaxScore;
-                if (isCorrect) correctCount++;
-
-                const catTag = q.category_tag && q.category_tag.trim() !== '' ? q.category_tag : 'ทั่วไป';
-                if (!categoryStats[catTag]) categoryStats[catTag] = { total: 0, correct: 0 };
-                categoryStats[catTag].total += qMaxScore;
-                categoryStats[catTag].correct += qEarnedScore;
-
-                let passageBlockHtml = '';
-                const parentPassageId = q.passage_id || q.parent_id || q.group_id;
-                if (parentPassageId && !renderedPassageIds.has(String(parentPassageId))) {
-                    const passageObj = allSorted.find(item => isPassageHeaderQuestion(item) && String(item.id) === String(parentPassageId));
-                    if (passageObj) {
-                        renderedPassageIds.add(String(parentPassageId));
-                        const pTitle = passageObj.passage_title || passageObj.title || 'เนื้อเรื่อง / บทความประกอบคำถาม';
-                        const pContent = passageObj.question_text || passageObj.content || passageObj.passage_text || '';
-                        passageBlockHtml = `
-                            <div class="p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/20 border border-amber-300/70 dark:border-amber-700/50 space-y-2 text-left">
-                                <div class="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-extrabold text-xs">
-                                    <i class="fas fa-book-open"></i>
-                                    <span>${escapeHtml(pTitle)}</span>
-                                </div>
-                                ${pContent ? `<div class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">${renderInlineMathHtml(pContent)}</div>` : ''}
-                                ${passageObj.image_url ? `<div class="pt-1"><img src="${escapeHtml(passageObj.image_url)}" class="max-h-56 rounded-xl border border-amber-200 dark:border-amber-800 object-contain" /></div>` : ''}
-                            </div>
-                        `;
-                    }
-                }
-
-                let statusBadge = '';
-                if (isEssay) {
-                    statusBadge = `<span class="px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 font-extrabold text-[11px]">✍️ อัตนัย (${qEarnedScore}/${qMaxScore})</span>`;
-                } else if (isBonus) {
-                    statusBadge = `<span class="px-2.5 py-1 rounded-xl bg-purple-500/15 text-purple-600 dark:text-purple-300 font-extrabold text-[11px]">🎁 แจกคะแนนฟรี (${qEarnedScore}/${qMaxScore})</span>`;
-                } else if (isCorrect) {
-                    statusBadge = `<span class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-extrabold text-[11px]">✅ ถูกต้อง (+${qEarnedScore}/${qMaxScore})</span>`;
-                } else if (isPartial) {
-                    statusBadge = `<span class="px-2.5 py-1 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-extrabold text-[11px]">⚠️ ถูกบางส่วน (+${qEarnedScore}/${qMaxScore})</span>`;
-                } else {
-                    statusBadge = `<span class="px-2.5 py-1 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 font-extrabold text-[11px]">❌ ผิด (0/${qMaxScore})</span>`;
-                }
-
-                let modeBadges = '';
-                if (isBonus) {
-                    modeBadges += `<span class="px-2 py-0.5 bg-purple-500/20 text-purple-600 dark:text-purple-300 rounded font-bold text-[10px]">🎁 ข้อฟรี</span>`;
-                } else if (isSingleMultiKey) {
-                    modeBadges += `<span class="px-2 py-0.5 bg-teal-500/20 text-teal-600 dark:text-teal-300 rounded font-bold text-[10px]">หลายเฉลยที่ถูก</span>`;
-                } else if (isMultiple) {
-                    modeBadges += `<span class="px-2 py-0.5 bg-indigo-500/20 text-indigo-500 rounded font-bold text-[10px]">ตอบได้หลายตัวเลือก</span>`;
-                }
-
-                const borderStyle = isEssay
-                    ? 'border-amber-500/40'
-                    : (isCorrect ? 'border-emerald-500/40' : (isPartial ? 'border-indigo-500/40' : 'border-rose-500/40'));
-
-                const qTextHtml = renderInlineMathHtml(q.question_text || q.content || 'โจทย์คำถาม');
-                const qNumDisplay = q.question_number ?? (index + 1);
-
-                let answerBodyHtml = '';
-                if (isEssay) {
-                    const essayAnsText = (rawUserAns && rawUserAns !== '-') ? String(rawUserAns) : '';
-                    const essayKeyText = q.correct_answer || q.solution || '';
-                    answerBodyHtml = `
-                        <div class="space-y-2 pt-1 text-xs">
-                            <div class="p-3 rounded-xl bg-slate-100/90 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                                <div class="text-[11px] font-bold text-slate-400 mb-1">คำตอบอัตนัยของนักเรียน:</div>
-                                <div class="text-slate-800 dark:text-slate-100 whitespace-pre-line leading-relaxed">
-                                    ${essayAnsText ? renderInlineMathHtml(essayAnsText) : '<span class="italic text-slate-400">ไม่ได้เขียนคำตอบ</span>'}
-                                </div>
-                            </div>
-                            ${essayKeyText ? `
-                            <div class="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/25">
-                                <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mb-1">แนวคำตอบ / เฉลย:</div>
-                                <div class="text-emerald-800 dark:text-emerald-200 whitespace-pre-line leading-relaxed">${renderInlineMathHtml(essayKeyText)}</div>
-                            </div>` : ''}
-                        </div>
-                    `;
-                } else {
-                    const opts = getOptionsListForQuestion(q, currentExam);
-                    const userArr = toCleanArray(rawUserAns);
-                    const hasUserAnswered = userArr.length > 0 && !(userArr.length === 1 && userArr[0] === '-');
-                    const userSelectedIndices = new Set(
-                        userArr.map(tok => resolveChoiceIndex(tok, q, currentExam)).filter(v => v !== null)
-                    );
-
-                    const correctRaw = q.correct_answer !== undefined ? q.correct_answer :
-                        (q.answer !== undefined ? q.answer : (q.key !== undefined ? q.key : (q.solution !== undefined ? q.solution : '')));
-                    const correctArr = toCleanArray(correctRaw);
-                    const correctIndices = new Set(
-                        correctArr.map(tok => resolveChoiceIndex(tok, q, currentExam)).filter(v => v !== null)
-                    );
-
-                    const optionCardsHtml = opts.map((optText, optIdx) => {
-                        const lbl = choiceLabels[optIdx] || (optIdx + 1);
-                        const isPicked = userSelectedIndices.has(optIdx);
-                        const isKeyChoice = isBonus || correctIndices.has(optIdx);
-
-                        let cardCls = 'bg-slate-50/70 dark:bg-slate-950/60 border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300';
-                        let badgeCircleCls = 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
-                        let rightPillHtml = '';
-
-                        if (isPicked && isKeyChoice) {
-                            cardCls = 'bg-emerald-500/10 border-emerald-500 text-emerald-900 dark:text-emerald-100 ring-1 ring-emerald-500/30';
-                            badgeCircleCls = 'bg-emerald-500 text-white';
-                            rightPillHtml = `<span class="px-2 py-0.5 rounded-full bg-emerald-500 text-white font-bold text-[10px] shrink-0"><i class="fas fa-check mr-1"></i>นักเรียนตอบ (ถูกต้อง)</span>`;
-                        } else if (isPicked && !isKeyChoice) {
-                            cardCls = 'bg-rose-500/10 border-rose-500 text-rose-900 dark:text-rose-100 ring-1 ring-rose-500/30';
-                            badgeCircleCls = 'bg-rose-500 text-white';
-                            rightPillHtml = `<span class="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-[10px] shrink-0"><i class="fas fa-times mr-1"></i>นักเรียนตอบ (ผิด)</span>`;
-                        } else if (!isPicked && isKeyChoice && !isBonus) {
-                            cardCls = 'bg-emerald-500/5 border-emerald-500/50 text-emerald-800 dark:text-emerald-200';
-                            badgeCircleCls = 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40';
-                            rightPillHtml = `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-bold text-[10px] shrink-0"><i class="fas fa-key mr-1"></i>เฉลยที่ถูก</span>`;
-                        }
-
-                        const showCleanOptText = (optText && optText !== lbl && optText !== String(optIdx + 1))
-                            ? renderInlineMathHtml(optText)
-                            : `<span class="text-slate-400">ตัวเลือกที่ ${escapeHtml(lbl)}</span>`;
-
-                        return `
-                            <div class="p-3 rounded-xl border ${cardCls} flex items-center justify-between gap-3 transition-all">
-                                <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                                    <span class="w-6 h-6 rounded-lg ${badgeCircleCls} font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">
-                                        ${escapeHtml(lbl)}
-                                    </span>
-                                    <div class="text-xs font-medium leading-relaxed break-words flex-1">${showCleanOptText}</div>
-                                </div>
-                                ${rightPillHtml}
-                            </div>
-                        `;
-                    }).join('');
-
-                    const unansweredNoticeHtml = !hasUserAnswered
-                        ? `<div class="px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-bold text-[11px] inline-flex items-center gap-1.5"><i class="fas fa-exclamation-circle"></i> นักเรียนไม่ได้เลือกคำตอบในข้อนี้</div>`
-                        : '';
-
-                    answerBodyHtml = `
-                        ${unansweredNoticeHtml}
-                        <div class="space-y-2 pt-1">${optionCardsHtml}</div>
-                    `;
-                }
-
-                const explanationHtml = (q.explanation && String(q.explanation).trim() !== '')
-                    ? `
-                        <div class="p-3 rounded-xl bg-sky-500/5 border border-sky-500/25 text-xs text-slate-700 dark:text-slate-300 space-y-1">
-                            <div class="font-bold text-sky-600 dark:text-sky-400 text-[11px]"><i class="fas fa-lightbulb mr-1"></i>คำอธิบายเฉลย:</div>
-                            <div class="leading-relaxed">${renderInlineMathHtml(q.explanation)}</div>
-                        </div>
-                    `
-                    : '';
-
-                return `
-                    ${passageBlockHtml}
-                    <div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900/95 border-2 ${borderStyle} shadow-sm space-y-3 text-xs text-left">
-                        <div class="flex justify-between items-start gap-2 flex-wrap pb-2 border-b border-slate-100 dark:border-slate-800">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 font-extrabold text-xs">
-                                    ข้อที่ ${escapeHtml(qNumDisplay)}
-                                </span>
-                                <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-[10px]">
-                                    ${escapeHtml(catTag)}
-                                </span>
-                                ${modeBadges}
-                            </div>
-                            <div class="shrink-0">${statusBadge}</div>
-                        </div>
-
-                        <div class="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-relaxed break-words">
-                            ${qTextHtml}
-                        </div>
-
-                        ${q.image_url ? `
-                        <div class="pt-1">
-                            <img src="${escapeHtml(q.image_url)}" alt="ภาพประกอบข้อที่ ${escapeHtml(qNumDisplay)}" class="max-h-64 rounded-xl border border-slate-200 dark:border-slate-700 object-contain bg-white" />
-                        </div>` : ''}
-
-                        ${answerBodyHtml}
-                        ${explanationHtml}
-                    </div>
-                `;
-            }).join('');
-
-            const hasCriteria = currentExam && currentExam.enable_grading_criteria && Array.isArray(currentExam.grading_criteria) && currentExam.grading_criteria.length > 0;
             const categorySummaryHtml = Object.entries(categoryStats).map(([cat, stat]) => {
                 const pct = stat.total > 0 ? ((stat.correct / stat.total) * 100).toFixed(1) : '0.0';
                 const levelName = evaluateCategoryCriteria(cat, parseFloat(pct));
@@ -3906,9 +3646,12 @@
                             <div class="font-bold text-slate-700 dark:text-slate-300">📊 สรุปผลคะแนน${hasCriteria ? 'และเกณฑ์การประเมิน' : ''}แยกตามหมวดหมู่:</div>
                             <div class="grid grid-cols-1 gap-2">${categorySummaryHtml}</div>
                         </div>
-                        <div class="pt-1">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                            <button onclick='goToGradingCenter(${JSON.stringify(String(att.id))})' class="w-full py-2.5 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 cursor-pointer">
+                                <i class="fas fa-pen-nib"></i> แก้ไขคะแนน / ตรวจอัตนัยของคนนี้
+                            </button>
                             <button onclick='downloadStudentReport(${JSON.stringify(displayLabel)}, ${JSON.stringify(studentIdCode)}, ${score}, ${maxScore}, ${JSON.stringify(categoryStats)})' class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 cursor-pointer">
-                                <i class="fas fa-file-pdf"></i> ดาวน์โหลด / พิมพ์รายงานสรุปผลการสอบรายบุคคล (PDF)
+                                <i class="fas fa-file-pdf"></i> พิมพ์รายงานผลการสอบรายบุคคล (PDF)
                             </button>
                         </div>
                         <div class="space-y-3 pt-1">${questionsHtml}</div>
