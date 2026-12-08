@@ -1352,7 +1352,20 @@
                     }
                     if (!Array.isArray(studentArr)) return 0;
 
+                    const rawWeights = effectiveBlanks.map(b => {
+                        const v = (b.score !== undefined && b.score !== null && b.score !== '')
+                            ? Number(b.score)
+                            : (b.points !== undefined && b.points !== null && b.points !== '' ? Number(b.points) : null);
+                        return (v !== null && Number.isFinite(v) && v >= 0) ? v : null;
+                    });
+                    const hasExplicitWeights = rawWeights.some(w => w !== null);
+                    const slotWeights = hasExplicitWeights
+                        ? rawWeights.map(w => (w !== null ? w : 0))
+                        : effectiveBlanks.map(() => fullPoints / effectiveBlanks.length);
+
                     let matchedCount = 0;
+                    let weightedEarned = 0;
+
                     effectiveBlanks.forEach((b, idx) => {
                         const sVal = String(studentArr[idx] ?? '').trim();
                         if (!sVal) return;
@@ -1362,15 +1375,17 @@
                                 ? b.acceptedAnswers
                                 : [b.answer]);
                         const isMatch = validAnswers.some(ans => String(ans || '').replace(/^\*+\s*/, '').trim() === sVal);
-                        if (isMatch) matchedCount++;
+                        if (isMatch) {
+                            matchedCount++;
+                            weightedEarned += Number(slotWeights[idx] || 0);
+                        }
                     });
 
                     const scoringMode = cfg.scoring_mode || 'partial';
                     if (scoringMode === 'all') {
                         return matchedCount === effectiveBlanks.length ? fullPoints : 0;
                     }
-                    const earned = (matchedCount / effectiveBlanks.length) * fullPoints;
-                    return Number(earned.toFixed(4));
+                    return Number(weightedEarned.toFixed(4));
                 }
 
                 if (window.SmartExamGrader) {
@@ -1383,7 +1398,7 @@
                             is_math: hydrated.is_math !== false,
                             match_mode: cfg.match_mode || 'exact',
                             scoring_mode: cfg.scoring_mode || 'partial',
-                            onlyFirstChoiceIsCorrect: false
+                            onlyFirstChoiceIsCorrect: (qType === 'drag_drop')
                         });
                         return Number((res?.earnedScore || 0).toFixed(4));
                     }
