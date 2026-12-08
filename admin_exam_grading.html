@@ -133,7 +133,7 @@
                     <div id="statTotalSubmitted" class="text-base font-extrabold text-sky-600 dark:text-sky-400 mt-0.5">0 คน</div>
                 </div>
                 <div class="p-3 rounded-xl bg-amber-500/5 border border-amber-500/25">
-                    <div class="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">รอคุณครูตรวจ (อัตนัย/ตรวจมือ)</div>
+                    <div class="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">รอตรวจ</div>
                     <div id="statPendingManual" class="text-base font-extrabold text-amber-600 dark:text-amber-400 mt-0.5">0 รายการ</div>
                 </div>
                 <div class="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/25">
@@ -156,8 +156,8 @@
                     </h2>
                     <select id="statusFilterSelect" onchange="renderStudentAttemptsSidebar()" class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-bold outline-none">
                         <option value="all">ทั้งหมด</option>
-                        <option value="pending">รอตรวจด้วยมือ</option>
-                        <option value="graded">ตรวจเรียบร้อยแล้ว</option>
+                        <option value="pending">รอตรวจ</option>
+                        <option value="graded">ตรวจแล้ว</option>
                     </select>
                 </div>
 
@@ -202,7 +202,7 @@
             <div class="flex items-center gap-3 min-w-0 w-full sm:w-auto justify-between sm:justify-start">
                 <div class="min-w-0">
                     <div class="text-[10px] text-slate-400 font-bold flex items-center gap-1">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> กำลังตรวจ:
+                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> กำลังตรวจ:
                     </div>
                     <div id="floatingStudentName" class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate max-w-[200px] sm:max-w-[240px]">-</div>
                 </div>
@@ -214,6 +214,10 @@
             </div>
 
             <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <button type="button" onclick="markCurrentAttemptAsPending()" class="px-3 py-2.5 bg-amber-500/15 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-white border border-amber-500/30 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5" title="ตั้งสถานะรายการนี้เป็น รอตรวจ">
+                    <i class="fas fa-hourglass-half"></i> <span class="hidden md:inline">ตั้งเป็นรอตรวจ</span>
+                </button>
+
                 <button type="button" onclick="saveCurrentStudentGrades(false)" class="flex-1 sm:flex-none px-4 py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-xl text-xs sm:text-sm font-extrabold shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-1.5">
                     <i class="fas fa-save"></i> บันทึกคะแนน &amp; Comment
                 </button>
@@ -244,9 +248,9 @@
         let sharedPassagesMap = new Map();
         let currentAttempts = [];
         let selectedAttemptId = null;
-        let profilesMap = {}; // map by lowercase id / username / email
-        let attemptAnswersCache = {}; // { [attemptId]: rows[] }
-        let commentHistoriesCache = {}; // { [attemptId]: historyRows[] }
+        let profilesMap = {};
+        let attemptAnswersCache = {};
+        let commentHistoriesCache = {};
 
         const htmlElement = document.documentElement;
         const themeIcon = document.getElementById('themeIcon');
@@ -497,7 +501,7 @@
                 if (op === '=') return Math.abs(scoreVal - target) < 0.001;
             }
 
-            const statusText = st === 'pending' ? 'รอตรวจด้วยมือ รอตรวจ pending' : 'ตรวจแล้ว สมบูรณ์ graded';
+            const statusText = st === 'pending' ? 'รอตรวจ รอตรวจมือ pending' : 'ตรวจแล้ว สมบูรณ์ graded';
             const haystackFull = normalizeSearchStr([
                 info.fullName,
                 info.nickname,
@@ -524,13 +528,11 @@
             ].filter(Boolean).join(''));
 
             const tokens = q.split(' ').filter(Boolean);
-            const allTokensMatch = tokens.every(tok => {
+            return tokens.every(tok => {
                 const cleanTok = tok.replace(/^@+/, '');
                 const compactTok = compactThaiAndAlpha(cleanTok);
                 return haystackFull.includes(cleanTok) || (compactTok && haystackCompact.includes(compactTok));
             });
-
-            return allTokensMatch;
         }
 
         function highlightMatchedText(text, rawQuery) {
@@ -583,13 +585,30 @@
             return Number(q.score ?? localMeta.score ?? q.points ?? q.max_score ?? 1);
         }
 
+        // ตรวจจับข้อที่ต้องตรวจ / ขึ้นสถานะ "รอตรวจ" ให้ครอบคลุมขึ้น
         function isManualOnlyQuestion(q) {
             const qType = getResolvedQuestionType(q);
-            if (qType === 'essay') return true;
+            const manualTypes = ['essay', 'subjective', 'long_answer', 'paragraph', 'open_ended', 'file_upload', 'upload', 'drawing', 'manual', 'manual_grade'];
+            if (manualTypes.includes(qType)) return true;
+
             const localMeta = readLocalQuestionMeta(q.id);
             const cfg = getQuestionInteractiveConfig(q);
-            const mode = q.grading_type || q.grading_mode || cfg.grading_mode || localMeta.grading_mode || 'auto';
-            return mode === 'manual';
+            const mode = String(q.grading_type || q.grading_mode || cfg.grading_mode || localMeta.grading_mode || '').toLowerCase();
+            if (mode === 'manual') return true;
+
+            if (q.requires_manual_grading === true || cfg.requires_manual_grading === true || localMeta.requires_manual_grading === true) {
+                return true;
+            }
+
+            if ((qType === 'short_answer' || qType === 'fill_blank') && !/\[\[([^\]]+)\]\]/.test(String(q.question_text || q.question || ''))) {
+                const hasAns = Boolean(String(q.correct_answer ?? '').trim())
+                    || (Array.isArray(cfg.accepted_answers) && cfg.accepted_answers.length > 0)
+                    || (Array.isArray(q.accepted_answers) && q.accepted_answers.length > 0)
+                    || (Array.isArray(localMeta.accepted_answers) && localMeta.accepted_answers.length > 0);
+                if (!hasAns && getChoices(q).length === 0) return true;
+            }
+
+            return false;
         }
 
         function isFillBlankType(qType) {
@@ -1642,8 +1661,11 @@
             profilesMap = loadedProfiles;
             currentAttempts = (attsRes.data || []).filter(isAttemptSubmitted);
 
-            const hasManual = currentQuestions.some(isManualOnlyQuestion);
+            const manualQs = currentQuestions.filter(isManualOnlyQuestion);
+            const hasManual = manualQs.length > 0;
+
             currentAttempts.forEach(att => {
+                const localMeta = readLocalGradingMeta(att.id);
                 const breakdown = computeAttemptAutoBreakdown(att, []);
                 const existingTotal = att.total_score ?? att.score;
                 if (existingTotal === null || existingTotal === undefined || Number.isNaN(Number(existingTotal))) {
@@ -1653,8 +1675,20 @@
                 if (!att.question_scores || Object.keys(att.question_scores || {}).length === 0) {
                     att.question_scores = breakdown.scoresMap;
                 }
-                if (!att.grading_status && !hasManual) {
-                    att.grading_status = 'graded';
+
+                // ถ้าชุดข้อสอบมีข้อที่ต้องตรวจมือและยังไม่มีคะแนนข้อตรวจมือครบ ให้คงสถานะเป็น 'pending' (รอตรวจ)
+                const mergedScores = { ...(att.question_scores || {}), ...(localMeta.question_scores || {}) };
+                const allManualScored = hasManual && manualQs.every(mq => {
+                    const v = mergedScores[String(mq.id)];
+                    return v !== undefined && v !== null && v !== '' && !Number.isNaN(Number(v));
+                });
+
+                if (localMeta.grading_status) {
+                    att.grading_status = localMeta.grading_status;
+                } else if (hasManual && !allManualScored) {
+                    att.grading_status = 'pending';
+                } else if (!att.grading_status) {
+                    att.grading_status = hasManual ? 'pending' : 'graded';
                 }
             });
 
@@ -1679,10 +1713,56 @@
 
         function getAttemptGradingState(att) {
             const localMeta = readLocalGradingMeta(att.id);
-            const hasManual = currentQuestions.some(isManualOnlyQuestion);
-            const status = att.grading_status || localMeta.grading_status || (hasManual ? 'pending' : 'graded');
-            return status === 'pending' ? 'pending' : 'graded';
+            const manualQs = currentQuestions.filter(isManualOnlyQuestion);
+            const hasManual = manualQs.length > 0;
+
+            let dbScores = att.question_scores || {};
+            if (typeof dbScores === 'string') {
+                try { dbScores = JSON.parse(dbScores); } catch (_) { dbScores = {}; }
+            }
+            const mergedScores = { ...(dbScores || {}), ...(localMeta.question_scores || {}) };
+            const allManualScored = hasManual && manualQs.every(mq => {
+                const v = mergedScores[String(mq.id)];
+                return v !== undefined && v !== null && v !== '' && !Number.isNaN(Number(v));
+            });
+
+            const explicitStatus = localMeta.grading_status || att.grading_status;
+            if (explicitStatus === 'pending') return 'pending';
+            if (hasManual && !allManualScored) return 'pending';
+            if (explicitStatus === 'graded') return 'graded';
+            return hasManual ? 'pending' : 'graded';
         }
+
+        window.markCurrentAttemptAsPending = async function() {
+            if (!selectedAttemptId) return;
+            const attempt = currentAttempts.find(a => String(a.id) === selectedAttemptId);
+            if (!attempt) return;
+
+            const nowIso = new Date().toISOString();
+            writeLocalGradingMeta(selectedAttemptId, {
+                grading_status: 'pending',
+                updated_at: nowIso
+            });
+
+            const { error } = await mySupabase
+                .from('exam_attempts')
+                .update({ grading_status: 'pending', updated_at: nowIso })
+                .eq('id', selectedAttemptId);
+
+            if (error) {
+                console.warn('Update pending status warning:', error.message);
+            }
+
+            attempt.grading_status = 'pending';
+            updateExamSummaryStats();
+            renderStudentAttemptsSidebar();
+
+            const ansRows = attemptAnswersCache[selectedAttemptId] || [];
+            renderGradingWorkspace(attempt, ansRows);
+
+            Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1600 })
+                .fire({ icon: 'warning', title: 'เปลี่ยนสถานะเป็น "รอตรวจ" แล้ว' });
+        };
 
         function updateExamSummaryStats() {
             const totalSub = currentAttempts.length;
@@ -1877,7 +1957,7 @@
                         <div class="text-right shrink-0 space-y-1">
                             <div class="font-extrabold text-xs text-sky-600 dark:text-sky-400">${Number(sc)} / ${maxPossible}</div>
                             ${st === 'pending'
-                                ? `<span class="inline-block px-2 py-0.5 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-full text-[9px] font-bold">รอตรวจมือ</span>`
+                                ? `<span class="inline-block px-2 py-0.5 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-full text-[9px] font-bold">รอตรวจ</span>`
                                 : `<span class="inline-block px-2 py-0.5 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 rounded-full text-[9px] font-bold">ตรวจแล้ว</span>`}
                         </div>
                     </button>
@@ -1959,7 +2039,6 @@
             });
         };
 
-        // ==================== ปุ่มปรับคะแนนด่วน (+0.5 / -0.5 / กด Enter เลื่อนไปข้อถัดไป) ====================
         window.nudgeQuestionScore = function(qId, delta) {
             const input = document.querySelector(`.question-score-input[data-qid="${qId}"]`);
             if (!input) return;
@@ -2052,6 +2131,7 @@
         function renderGradingWorkspace(attempt, ansRows) {
             const workspace = document.getElementById('gradingWorkspaceContainer');
             const studentInfo = getStudentInfo(attempt);
+            const attemptStatus = getAttemptGradingState(attempt);
             const storedScores = getStoredQuestionScoresMap(attempt, ansRows);
             const storedSlotScores = getStoredSlotScoresMap(attempt);
             const storedComments = getStoredQuestionCommentsMap(attempt, ansRows);
@@ -2122,7 +2202,7 @@
 
                 const isFull = currentScore >= evalRes.maxPoints && evalRes.maxPoints > 0;
                 const isZero = currentScore <= 0;
-                const borderCls = evalRes.isManual && storedScores[qId] === undefined
+                const borderCls = (evalRes.isManual && storedScores[qId] === undefined) || attemptStatus === 'pending'
                     ? 'border-l-amber-500'
                     : (isFull ? 'border-l-emerald-500' : (isZero ? 'border-l-rose-500' : 'border-l-amber-500'));
 
@@ -2175,7 +2255,7 @@
                 ` : '';
 
                 const statusBadgeHtml = evalRes.isManual
-                    ? `<span id="gradingOriginBadge_${qId}" class="px-2 py-0.5 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-hand-paper mr-1"></i>ข้ออัตนัย / ตรวจมือ</span>`
+                    ? `<span id="gradingOriginBadge_${qId}" class="px-2 py-0.5 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-hourglass-half mr-1"></i>รอตรวจ</span>`
                     : (isOverridden
                         ? `<span id="gradingOriginBadge_${qId}" class="px-2 py-0.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-user-check mr-1"></i>กรรมการแก้ไขคะแนนแล้ว</span>`
                         : `<span id="gradingOriginBadge_${qId}" class="px-2 py-0.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 rounded-full text-[10px] font-bold"><i class="fas fa-robot mr-1"></i>ระบบตรวจให้</span>`);
@@ -2200,7 +2280,6 @@
                                 ${hasComment ? `<span class="px-2 py-0.5 bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-comment-dots mr-1"></i>มี Comment</span>` : ''}
                             </div>
 
-                            <!-- แผงกรอกคะแนนแบบขยายใหญ่ + ปุ่มกดลัด -->
                             <div class="flex items-center gap-2 bg-slate-100 dark:bg-slate-900 px-3 py-2 rounded-2xl border-2 border-slate-200 dark:border-slate-700 flex-wrap w-full sm:w-auto justify-between sm:justify-end">
                                 <div class="flex items-center gap-1.5">
                                     <span class="text-xs font-extrabold text-slate-600 dark:text-slate-300">คะแนน:</span>
@@ -2224,7 +2303,6 @@
                         </div>
 
                         ${auditHintHtml}
-
                         ${passageHtml}
 
                         <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white rich-content">
@@ -2257,7 +2335,6 @@
                             </div>
                         </div>
 
-                        <!-- กล่อง Comment รายข้อ (แก้ไขได้ตลอด + ดูประวัติการแก้ไข) -->
                         <div class="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/20 border border-purple-500/25 space-y-2">
                             <div class="flex items-center justify-between gap-2 flex-wrap">
                                 <span class="text-[11px] font-extrabold text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
@@ -2298,16 +2375,27 @@
                 `;
             }).join('');
 
+            const workspaceStatusPill = attemptStatus === 'pending'
+                ? `<span class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-extrabold"><i class="fas fa-hourglass-half mr-1"></i>รอตรวจ</span>`
+                : `<span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold"><i class="fas fa-check-circle mr-1"></i>ตรวจแล้ว</span>`;
+
             workspace.innerHTML = `
                 <div class="hitech-card p-4 sm:p-5 rounded-2xl space-y-3 border-sky-500/30">
                     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                         <div class="min-w-0">
-                            <div class="text-[11px] text-slate-400 font-semibold">กำลังตรวจข้อสอบของ</div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-[11px] text-slate-400 font-semibold">กำลังตรวจข้อสอบของ</span>
+                                ${workspaceStatusPill}
+                            </div>
                             <h3 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(studentInfo.displayTitle)}</h3>
                             ${studentInfo.subLine ? `<div class="text-[11px] text-sky-600 dark:text-sky-400 font-semibold mt-0.5 truncate">${escapeHtml(studentInfo.subLine)}</div>` : ''}
                         </div>
 
                         <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-between sm:justify-end">
+                            <button type="button" onclick="markCurrentAttemptAsPending()" class="px-3 py-2 bg-amber-500/15 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-white border border-amber-500/30 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5">
+                                <i class="fas fa-hourglass-half"></i> ตั้งเป็นรอตรวจ
+                            </button>
+
                             <button type="button" onclick="openCommentHistoryModal(null)" class="px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 text-slate-700 dark:text-slate-200 hover:text-white border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5" title="ดูประวัติการแก้ไข Comment ทั้งหมดของคนนี้">
                                 <i class="fas fa-history text-indigo-500"></i> ประวัติ Comment (${histories.length})
                             </button>
@@ -2326,7 +2414,7 @@
                                 ทั้งหมด (${currentQuestions.length})
                             </button>
                             <button type="button" data-mode="manual" onclick="setWorkspaceQuestionFilter('manual')" class="ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
-                                เฉพาะข้ออัตนัย/ตรวจมือ (${manualQuestionsCount})
+                                ข้อที่ต้องตรวจ (${manualQuestionsCount})
                             </button>
                             <button type="button" data-mode="overridden" onclick="setWorkspaceQuestionFilter('overridden')" class="ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
                                 ข้อที่กรรมการแก้คะแนน (${overriddenQuestionsCount})
@@ -2342,7 +2430,6 @@
                     </div>
                 </div>
 
-                <!-- กล่อง Comment ภาพรวมทั้งชุดข้อสอบ -->
                 <div class="hitech-card p-4 sm:p-5 rounded-2xl border-l-4 border-l-purple-500 space-y-2.5">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                         <h4 class="font-extrabold text-xs sm:text-sm text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
@@ -2364,7 +2451,6 @@
                     ${cardsHtml}
                 </div>
 
-                <!-- แถบปุ่มบันทึกด้านล่างสุดของกระดาษคำตอบ -->
                 <div class="hitech-card p-4 sm:p-5 rounded-2xl border-2 border-sky-500/30 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <div class="text-xs text-slate-500 dark:text-slate-400">
                         ตรวจคำตอบครบแล้ว กดปุ่มบันทึกเพื่ออัปเดตคะแนนของ <span class="font-extrabold text-slate-900 dark:text-white">${escapeHtml(studentInfo.displayTitle)}</span>
