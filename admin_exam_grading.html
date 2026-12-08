@@ -669,12 +669,39 @@
                     : (Array.isArray(rawUserVal) ? String(rawUserVal[0] ?? '').trim() : String(rawUserVal).trim());
 
                 let acceptedList = [];
+                const pushAcceptedTokens = (val) => {
+                    if (val === null || val === undefined) return;
+                    if (Array.isArray(val)) {
+                        val.forEach(pushAcceptedTokens);
+                        return;
+                    }
+                    const s = String(val).trim();
+                    if (!s) return;
+                    if (s.startsWith('[') && s.endsWith(']')) {
+                        try {
+                            const parsed = JSON.parse(s);
+                            if (Array.isArray(parsed)) {
+                                parsed.forEach(pushAcceptedTokens);
+                                return;
+                            }
+                        } catch (_) {}
+                    }
+                    s.split('|').forEach(part => {
+                        const clean = part.replace(/^\*+/, '').trim();
+                        if (clean && !acceptedList.includes(clean)) {
+                            acceptedList.push(clean);
+                        }
+                    });
+                };
+
                 if (Array.isArray(cfg.accepted_answers) && cfg.accepted_answers.length > 0) {
-                    acceptedList = cfg.accepted_answers.map(a => String(a).trim()).filter(Boolean);
-                } else if (Array.isArray(q.accepted_answers) && q.accepted_answers.length > 0) {
-                    acceptedList = q.accepted_answers.map(a => String(a).trim()).filter(Boolean);
-                } else if (correctRaw) {
-                    acceptedList = correctRaw.split('|').map(a => a.replace(/^\*+/, '').trim()).filter(Boolean);
+                    pushAcceptedTokens(cfg.accepted_answers);
+                }
+                if (acceptedList.length === 0 && Array.isArray(q.accepted_answers) && q.accepted_answers.length > 0) {
+                    pushAcceptedTokens(q.accepted_answers);
+                }
+                if (acceptedList.length === 0 && correctRaw) {
+                    pushAcceptedTokens(correctRaw);
                 }
 
                 const matchMode = String(cfg.match_mode || q.blank_match_mode || 'exact').toLowerCase();
