@@ -810,6 +810,7 @@
             const prev = document.getElementById('qTextMarkdownPreview');
             if (prev) prev.classList.remove('hidden');
             refreshMarkdownPreview('qText', 'qTextMarkdownPreview');
+            if (typeof window.renderSlotWeightsEditor === 'function') window.renderSlotWeightsEditor(true);
         };
 
         window.refreshMarkdownPreview = function(textareaId, previewId) {
@@ -822,6 +823,9 @@
                 prev.innerHTML = renderClozePreviewHtml(ta.value, qType);
             } else {
                 prev.innerHTML = renderMarkdownSafe(ta.value);
+            }
+            if (textareaId === 'qText' && typeof window.renderSlotWeightsEditor === 'function') {
+                window.renderSlotWeightsEditor(true);
             }
         };
 
@@ -1908,7 +1912,8 @@
                         const blanksHtml = blanks.map((b, bIdx) => {
                             const acceptedWords = (b.choices && b.choices.length > 0) ? b.choices : [b.answer];
                             const ansStr = acceptedWords.map(w => `<span class="px-2 py-0.5 bg-emerald-600 text-white rounded-md text-[11px] font-bold">${escapeHtml(w)}</span>`).join(' <span class="text-[10px] text-slate-400">หรือ</span> ');
-                            return `<div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-500/30 text-[11px] flex items-center gap-1.5 flex-wrap"><span class="font-bold text-emerald-700 dark:text-emerald-300">ช่องที่ ${bIdx + 1}:</span> ${ansStr}</div>`;
+                            const slotScoreBadge = (b.score !== undefined && b.score !== null && b.score !== '') ? `<span class="ml-auto px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 text-[10px] font-bold">${Number(b.score)} คะแนน</span>` : '';
+                            return `<div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-500/30 text-[11px] flex items-center gap-1.5 flex-wrap"><span class="font-bold text-emerald-700 dark:text-emerald-300">ช่องที่ ${bIdx + 1}:</span> ${ansStr}${slotScoreBadge}</div>`;
                         }).join('');
 
                         optionsListHtml = `
@@ -1944,7 +1949,8 @@
                             const isRight = correctSet.has(cleanLabel) || correctSet.has(c) || (correctSet.size === 0 && ci === 0);
                             return isRight ? `<b class="text-emerald-600 dark:text-emerald-400">✓ ${escapeHtml(cleanLabel)}</b>` : escapeHtml(cleanLabel);
                         }).join(' | ');
-                        return `<div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-cyan-500/30 text-[11px]">ช่องที่ ${bIdx + 1}: ${optsStr}</div>`;
+                        const slotScoreBadge = (b.score !== undefined && b.score !== null && b.score !== '') ? ` <span class="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 text-[10px] font-bold ml-1">(${Number(b.score)} คะแนน)</span>` : '';
+                        return `<div class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-cyan-500/30 text-[11px]">ช่องที่ ${bIdx + 1}: ${optsStr}${slotScoreBadge}</div>`;
                     }).join('');
                     optionsListHtml = `
                         <div class="p-3 bg-cyan-50 dark:bg-cyan-950/30 rounded-xl border border-cyan-500/30 text-xs space-y-2">
@@ -1957,7 +1963,10 @@
                     const blanks = Array.isArray(cfg.blanks) ? cfg.blanks : [];
                     const distractors = Array.isArray(cfg.distractors) ? cfg.distractors : [];
                     const scoringTxt = cfg.scoring_mode === 'partial' ? 'ให้คะแนนตามสัดส่วนช่องที่วางถูก' : 'ต้องวางถูกครบทุกช่องจึงจะได้เต็ม';
-                    const blanksHtml = blanks.map((b, bIdx) => `<span class="px-2 py-0.5 rounded-md bg-fuchsia-600 text-white text-[11px] font-bold">ช่อง #${bIdx + 1}: ${escapeHtml(b.answer)}</span>`).join(' ');
+                    const blanksHtml = blanks.map((b, bIdx) => {
+                        const slotScoreTxt = (b.score !== undefined && b.score !== null && b.score !== '') ? ` (${Number(b.score)} คะแนน)` : '';
+                        return `<span class="px-2 py-0.5 rounded-md bg-fuchsia-600 text-white text-[11px] font-bold">ช่อง #${bIdx + 1}: ${escapeHtml(b.answer)}${slotScoreTxt}</span>`;
+                    }).join(' ');
                     const distHtml = distractors.map(d => `<span class="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px]">${escapeHtml(d)}</span>`).join(' ');
                     optionsListHtml = `
                         <div class="p-3 bg-fuchsia-50 dark:bg-fuchsia-950/30 rounded-xl border border-fuchsia-500/30 text-xs space-y-2">
@@ -2139,6 +2148,7 @@
                 clozeBtn.classList.toggle('hidden', layoutModeVal !== 'inline_multi');
             }
             refreshMarkdownPreview('qText', 'qTextMarkdownPreview');
+            if (typeof window.renderSlotWeightsEditor === 'function') window.renderSlotWeightsEditor(true);
         };
 
         window.toggleFillBlankGradingMode = function(gradingVal) {
@@ -2380,6 +2390,91 @@
             return blanks;
         }
 
+        let currentModalSlotWeights = [];
+
+        window.renderSlotWeightsEditor = function(preserveExistingScores = true) {
+            const qType = document.getElementById('qType')?.value || 'multiple_choice';
+            const fbLayout = document.getElementById('fbLayoutModeSelect')?.value || 'single_box';
+            const sec = document.getElementById('slotWeightsEditorSection');
+            const listEl = document.getElementById('slotWeightsInputsList');
+            if (!sec || !listEl) return;
+
+            const isMultiSlotType = (qType === 'dropdown' || qType === 'drag_drop' || (qType === 'fill_blank' && fbLayout === 'inline_multi'));
+            if (!isMultiSlotType) {
+                sec.classList.add('hidden');
+                return;
+            }
+
+            const rawText = document.getElementById('qText')?.value || '';
+            const blanks = extractClozeBlanksFromText(rawText, qType);
+            if (blanks.length === 0) {
+                sec.classList.remove('hidden');
+                listEl.innerHTML = `<div class="text-[11px] text-slate-400 py-1">พิมพ์รูปแบบ <code>[[...]]</code> ในช่องโจทย์ด้านบนเพื่อกำหนดคะแนนของแต่ละช่อง</div>`;
+                const disp = document.getElementById('slotWeightsTotalDisplay');
+                if (disp) disp.textContent = '0 คะแนน';
+                return;
+            }
+
+            sec.classList.remove('hidden');
+
+            const domInputs = Array.from(document.querySelectorAll('.slot-weight-input'));
+            if (preserveExistingScores && domInputs.length > 0) {
+                currentModalSlotWeights = domInputs.map(inp => parseFloat(inp.value));
+            }
+
+            const totalMainScore = parseFloat(document.getElementById('qScore')?.value) || blanks.length;
+            const defaultPerSlot = Number((totalMainScore / blanks.length).toFixed(2));
+
+            listEl.innerHTML = blanks.map((b, idx) => {
+                const savedVal = currentModalSlotWeights[idx];
+                const slotVal = (savedVal !== undefined && !Number.isNaN(savedVal)) ? savedVal : defaultPerSlot;
+                const previewAns = (b.correctAnswers && b.correctAnswers.length > 0) ? b.correctAnswers.join(' หรือ ') : (b.answer || '-');
+                return `
+                    <div class="flex items-center justify-between gap-2 bg-white dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-indigo-500/20">
+                        <div class="min-w-0 flex-1 text-[11px] truncate">
+                            <span class="font-extrabold text-indigo-600 dark:text-indigo-400">ช่องที่ ${idx + 1}:</span>
+                            <span class="text-slate-600 dark:text-slate-300">${escapeHtml(previewAns)}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <input type="number" step="any" min="0" value="${slotVal}" oninput="syncTotalScoreFromSlotWeights()" class="slot-weight-input w-20 px-2 py-1 border rounded-lg dark:bg-slate-900 font-mono font-bold text-xs text-center text-indigo-600 dark:text-indigo-300">
+                            <span class="text-[11px] text-slate-400">คะแนน</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            syncTotalScoreFromSlotWeights();
+        };
+
+        window.syncTotalScoreFromSlotWeights = function() {
+            const inputs = Array.from(document.querySelectorAll('.slot-weight-input'));
+            if (inputs.length === 0) return;
+
+            let sum = 0;
+            currentModalSlotWeights = inputs.map(inp => {
+                const v = parseFloat(inp.value);
+                const clean = Number.isNaN(v) || v < 0 ? 0 : v;
+                sum += clean;
+                return clean;
+            });
+
+            const roundedSum = Math.round(sum * 1000) / 1000;
+            const qScoreInp = document.getElementById('qScore');
+            if (qScoreInp) qScoreInp.value = roundedSum;
+
+            const totalDisp = document.getElementById('slotWeightsTotalDisplay');
+            if (totalDisp) totalDisp.textContent = `${roundedSum} คะแนน`;
+        };
+
+        window.distributeSlotScoresEqually = function() {
+            const inputs = Array.from(document.querySelectorAll('.slot-weight-input'));
+            if (inputs.length === 0) return;
+            const totalMain = parseFloat(document.getElementById('qScore')?.value) || inputs.length;
+            const perSlot = Math.round((totalMain / inputs.length) * 1000) / 1000;
+            inputs.forEach(inp => { inp.value = perSlot; });
+            syncTotalScoreFromSlotWeights();
+        };
+
         async function openQuestionModal(qData = null) {
             const isEdit = !!qData;
             const currentQType = qData?.question_type || 'multiple_choice';
@@ -2531,7 +2626,11 @@
                 title: isEdit ? `แก้ไขโจทย์ ข้อที่ ${qData.question_number}` : 'เพิ่มข้อสอบใหม่',
                 width: '740px',
                 didOpen: () => {
+                    currentModalSlotWeights = Array.isArray(cfg.blanks)
+                        ? cfg.blanks.map(b => (b.score !== undefined && b.score !== null && b.score !== '') ? Number(b.score) : NaN)
+                        : [];
                     toggleQuestionTypeModal(currentQType);
+                    renderSlotWeightsEditor(false);
                 },
                 html: `
                     <div class="space-y-3 text-left text-xs max-h-[75vh] overflow-y-auto pr-1">
@@ -2694,6 +2793,22 @@
                             </div>
                         </div>
 
+                        <div id="slotWeightsEditorSection" class="hidden space-y-2.5 p-3 bg-indigo-500/10 rounded-xl border border-indigo-500/30">
+                            <div class="flex justify-between items-center gap-2 flex-wrap">
+                                <label class="font-bold text-indigo-700 dark:text-indigo-300">
+                                    <i class="fas fa-scale-unbalanced mr-1"></i> กำหนดคะแนนแยกแต่ละช่อง (ไม่จำเป็นต้องเท่ากัน)
+                                </label>
+                                <button type="button" onclick="distributeSlotScoresEqually()" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-bold">
+                                    หารเฉลี่ยเท่ากันทุกช่อง
+                                </button>
+                            </div>
+                            <div id="slotWeightsInputsList" class="space-y-1.5"></div>
+                            <div class="flex justify-between items-center pt-1.5 border-t border-indigo-500/20 text-[11px] font-bold">
+                                <span class="text-slate-500">คะแนนรวมทุกช่อง (อัปเดตลงช่อง "คะแนนข้อนี้" อัตโนมัติ):</span>
+                                <span id="slotWeightsTotalDisplay" class="text-indigo-600 dark:text-indigo-300 font-mono text-xs">0 คะแนน</span>
+                            </div>
+                        </div>
+
                         <div id="essaySection" class="${currentQType === 'essay' ? '' : 'hidden'} space-y-3 pt-2 border-t dark:border-slate-800">
                             <label class="block font-bold">โหมดการตรวจอัตนัย</label>
                             <select id="qGradingType" onchange="toggleGradingTypeSec(this.value)" class="w-full px-3 py-1.5 border rounded-xl dark:bg-slate-800">
@@ -2739,11 +2854,19 @@
                                 Swal.showValidationMessage('กรุณาใส่ [[คำตอบที่ถูก]] ลงในข้อความโจทย์อย่างน้อย 1 ช่อง');
                                 return false;
                             }
+                            const slotInputs = Array.from(document.querySelectorAll('.slot-weight-input'));
+                            const blanksWithScores = blanks.map((b, i) => {
+                                const sc = slotInputs[i] ? parseFloat(slotInputs[i].value) : NaN;
+                                return {
+                                    ...b,
+                                    score: (!Number.isNaN(sc) && sc >= 0) ? sc : Number((scoreNum / blanks.length).toFixed(4))
+                                };
+                            });
                             const fbScoringMode = document.getElementById('fbScoringModeSelect')?.value || 'partial';
                             const interactiveConfig = {
                                 __interactive_type: 'fill_blank',
                                 layout_mode: 'inline_multi',
-                                blanks,
+                                blanks: blanksWithScores,
                                 grading_mode: fbGradingMode,
                                 scoring_mode: fbScoringMode,
                                 match_mode: fbMatchMode
@@ -2815,9 +2938,17 @@
                             Swal.showValidationMessage('กรุณาใส่ [[ตัวลวง 1|*คำตอบที่ถูก|...]] อย่างน้อย 1 ช่อง (ต้องมีอย่างน้อย 2 ตัวเลือกต่อช่อง)');
                             return false;
                         }
+                        const slotInputs = Array.from(document.querySelectorAll('.slot-weight-input'));
+                        const blanksWithScores = blanks.map((b, i) => {
+                            const sc = slotInputs[i] ? parseFloat(slotInputs[i].value) : NaN;
+                            return {
+                                ...b,
+                                score: (!Number.isNaN(sc) && sc >= 0) ? sc : Number((scoreNum / blanks.length).toFixed(4))
+                            };
+                        });
                         const interactiveConfig = {
                             __interactive_type: 'dropdown',
-                            blanks,
+                            blanks: blanksWithScores,
                             scoring_mode: document.getElementById('ddScoringModeSelect')?.value || 'partial'
                         };
                         return {
@@ -2849,12 +2980,20 @@
                             Swal.showValidationMessage('กรุณาใส่ [[คำศัพท์ที่ถูก]] ในโจทย์อย่างน้อย 1 ช่อง');
                             return false;
                         }
+                        const slotInputs = Array.from(document.querySelectorAll('.slot-weight-input'));
+                        const blanksWithScores = blanks.map((b, i) => {
+                            const sc = slotInputs[i] ? parseFloat(slotInputs[i].value) : NaN;
+                            return {
+                                ...b,
+                                score: (!Number.isNaN(sc) && sc >= 0) ? sc : Number((scoreNum / blanks.length).toFixed(4))
+                            };
+                        });
                         const distractorsRaw = document.getElementById('dgDistractorsInput')?.value || '';
                         const distractors = distractorsRaw.split(',').map(s => s.trim()).filter(Boolean);
                         const wordBank = Array.from(new Set([...blanks.map(b => b.answer), ...distractors]));
                         const interactiveConfig = {
                             __interactive_type: 'drag_drop',
-                            blanks,
+                            blanks: blanksWithScores,
                             distractors,
                             word_bank: wordBank,
                             scoring_mode: document.getElementById('dgScoringModeSelect')?.value || 'partial'
@@ -3240,7 +3379,10 @@
                     if (!Array.isArray(studentArr)) return 0;
 
                     let correctCount = 0;
+                    let earnedFromSlots = 0;
+                    const defaultPerSlot = qMaxScore / blanks.length;
                     blanks.forEach((b, idx) => {
+                        const slotMax = (b.score !== undefined && b.score !== null && b.score !== '') ? Number(b.score) : defaultPerSlot;
                         const actual = String(studentArr[idx] || '').trim().toLowerCase();
                         if (!actual) return;
                         const acceptableList = (Array.isArray(b.choices) && b.choices.length > 0) ? b.choices : [b.answer];
@@ -3249,14 +3391,17 @@
                             if (!cleanAcc) return false;
                             return matchMode === 'contains' ? actual.includes(cleanAcc) : actual === cleanAcc;
                         });
-                        if (isMatched) correctCount++;
+                        if (isMatched) {
+                            correctCount++;
+                            earnedFromSlots += slotMax;
+                        }
                     });
 
                     const scoringMode = cfg.scoring_mode || 'partial';
                     if (scoringMode === 'all') {
                         return correctCount === blanks.length ? qMaxScore : 0;
                     }
-                    return Number(((qMaxScore * correctCount) / blanks.length).toFixed(4));
+                    return Number(Math.min(earnedFromSlots, qMaxScore).toFixed(4));
                 }
 
                 const studentStr = String(userAns).trim().toLowerCase();
@@ -3282,21 +3427,27 @@
                 if (!Array.isArray(studentArr)) return 0;
 
                 let correctCount = 0;
+                let earnedFromSlots = 0;
+                const defaultPerSlot = qMaxScore / blanks.length;
                 blanks.forEach((b, idx) => {
+                    const slotMax = (b.score !== undefined && b.score !== null && b.score !== '') ? Number(b.score) : defaultPerSlot;
                     const actual = String(studentArr[idx] || '').replace(/^\*+\s*/, '').trim().toLowerCase();
                     if (!actual) return;
                     const validAnswers = (Array.isArray(b.correctAnswers) && b.correctAnswers.length > 0)
                         ? b.correctAnswers
                         : (Array.isArray(b.acceptedAnswers) && b.acceptedAnswers.length > 0 ? b.acceptedAnswers : [b.answer]);
                     const isMatched = validAnswers.some(ans => String(ans || '').replace(/^\*+\s*/, '').trim().toLowerCase() === actual);
-                    if (isMatched) correctCount++;
+                    if (isMatched) {
+                        correctCount++;
+                        earnedFromSlots += slotMax;
+                    }
                 });
 
                 const scoringMode = cfg.scoring_mode || 'partial';
                 if (scoringMode === 'all') {
                     return correctCount === blanks.length ? qMaxScore : 0;
                 }
-                return Number(((qMaxScore * correctCount) / blanks.length).toFixed(4));
+                return Number(Math.min(earnedFromSlots, qMaxScore).toFixed(4));
             }
 
             const correctArr = normalizeCorrectAnswerList(hydrated.correct_answer);
