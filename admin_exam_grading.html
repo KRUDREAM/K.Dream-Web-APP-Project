@@ -64,6 +64,8 @@
         .rich-content img { max-width: 100%; max-height: 240px; border-radius: 0.5rem; margin: 0.35rem 0; }
         mjx-container { display: inline-block !important; }
         mjx-container[display="true"] { display: block !important; margin: 0.4rem 0 !important; text-align: center; }
+        mark.search-hl { background: rgba(250, 204, 21, 0.45); color: inherit; padding: 0 2px; border-radius: 3px; font-weight: 800; }
+        .dark mark.search-hl { background: rgba(234, 179, 8, 0.35); color: #fef08a; }
     </style>
 </head>
 <body class="bg-slate-50 dark:bg-darkbg min-h-screen text-slate-900 dark:text-slate-100">
@@ -143,6 +145,7 @@
                 <div class="flex items-center justify-between gap-2">
                     <h2 class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
                         <i class="fas fa-users text-sky-500"></i> รายชื่อผู้เข้าสอบ
+                        <span id="sidebarMatchCountBadge" class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400 text-[10px] font-extrabold">0</span>
                     </h2>
                     <select id="statusFilterSelect" onchange="renderStudentAttemptsSidebar()" class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-bold outline-none">
                         <option value="all">ทั้งหมด</option>
@@ -151,12 +154,29 @@
                     </select>
                 </div>
 
-                <div class="relative">
-                    <i class="fas fa-search text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
-                    <input type="text" id="studentSearchInput" oninput="renderStudentAttemptsSidebar()" placeholder="ค้นหาชื่อนักเรียน..." class="w-full pl-8 pr-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs outline-none focus:border-sky-500">
+                <!-- Live Search อัจฉริยะ รองรับทุกรูปแบบ + Autocomplete + คีย์ลัด -->
+                <div class="relative" id="studentSearchWrapper">
+                    <i class="fas fa-search text-sky-500 text-xs absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    <input type="text" id="studentSearchInput" autocomplete="off"
+                        oninput="onStudentSearchInput()"
+                        onfocus="onStudentSearchFocus()"
+                        onkeydown="handleStudentSearchKeydown(event)"
+                        placeholder="ค้นหาชื่อ, นามสกุล, ชื่อเล่น, Username, รหัส, รร., >10..."
+                        class="w-full pl-8 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 transition-all">
+                    <button type="button" id="clearStudentSearchBtn" onclick="clearStudentSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 hover:bg-rose-500 hover:text-white text-slate-500 text-[10px] flex items-center justify-center transition-all" title="ล้างคำค้นหา">
+                        <i class="fas fa-xmark"></i>
+                    </button>
+
+                    <!-- Live Search Autocomplete Dropdown -->
+                    <div id="studentSearchAutocomplete" class="hidden absolute left-0 right-0 top-full mt-1.5 z-30 bg-white dark:bg-slate-900 border border-sky-500/40 rounded-2xl shadow-xl max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"></div>
                 </div>
 
-                <div id="studentAttemptsList" class="space-y-2 max-h-[68vh] overflow-y-auto pr-1">
+                <div class="flex items-center justify-between text-[10px] text-slate-400 px-0.5">
+                    <span>พิมพ์ได้ทั้ง ชื่อ-สกุล, ชื่อเล่น, @user, ชั้น/รร., หรือช่วงคะแนน เช่น <code class="text-sky-600 dark:text-sky-400 font-bold">&gt;10</code></span>
+                    <span class="hidden sm:inline">ลูกศร ↑↓ เลื่อนคน</span>
+                </div>
+
+                <div id="studentAttemptsList" class="space-y-2 max-h-[65vh] overflow-y-auto pr-1">
                     <div class="text-center py-8 text-slate-400 text-xs">กำลังโหลดรายชื่อ...</div>
                 </div>
             </div>
@@ -188,7 +208,7 @@
         let sharedPassagesMap = new Map();
         let currentAttempts = [];
         let selectedAttemptId = null;
-        let profilesMap = {};
+        let profilesMap = {}; // map by lowercase id / username / email
         let attemptAnswersCache = {}; // { [attemptId]: rows[] }
         let commentHistoriesCache = {}; // { [attemptId]: historyRows[] }
 
@@ -328,6 +348,181 @@
             return Boolean(att && (att.status === 'submitted' || att.status === 'completed' || att.submitted_at || att.submission_time));
         }
 
+        // ==================== ระบบดึงโปรไฟล์และจัดรูปแบบชื่อผู้เข้าสอบ (อ้างอิงโครงสร้าง profiles จริงจาก admin_users) ====================
+        function getProfileForAttempt(att) {
+            if (!att) return null;
+            const candidateKeys = [
+                att.student_id,
+                att.user_id,
+                att.profile_id,
+                att.username,
+                att.student_username,
+                att.email
+            ].filter(Boolean).map(v => String(v).trim().toLowerCase());
+
+            for (const k of candidateKeys) {
+                if (profilesMap[k]) return profilesMap[k];
+            }
+            return null;
+        }
+
+        function getStudentInfo(att) {
+            const prof = getProfileForAttempt(att);
+            const rawSid = String(att?.student_id || att?.user_id || att?.id || '');
+
+            let fullName = '';
+            if (prof) {
+                fullName = String(prof.full_name || '').trim();
+                if (!fullName && (prof.first_name || prof.last_name)) {
+                    fullName = `${prof.first_name || ''} ${prof.last_name || ''}`.trim();
+                }
+            }
+            if (!fullName) {
+                fullName = String(att?.student_name || att?.full_name || '').trim();
+            }
+
+            const nickname = String(prof?.nickname || att?.nickname || '').trim();
+            const username = String(prof?.username || att?.username || '').trim();
+            const rawEmail = String(prof?.email || att?.email || '').trim();
+            const cleanEmail = (rawEmail && !rawEmail.toLowerCase().endsWith('@lms-system.com')) ? rawEmail : '';
+            const gradeLevel = String(prof?.grade_level || prof?.grade || att?.grade_level || '').trim();
+            const school = String(prof?.school || att?.school || '').trim();
+            const phone = String(prof?.phone || prof?.phone_number || '').trim();
+            const lineId = String(prof?.line_id || '').trim();
+
+            const primaryName = fullName || (nickname ? `น้อง${nickname}` : '') || username || cleanEmail || `ผู้เข้าสอบ (${rawSid.slice(0, 6)})`;
+            const displayTitle = (fullName && nickname)
+                ? `${fullName} (น้อง${nickname})`
+                : primaryName;
+
+            const subParts = [];
+            if (username) subParts.push(`@${username}`);
+            if (gradeLevel) subParts.push(gradeLevel);
+            if (school) subParts.push(school);
+            if (!subParts.length && cleanEmail) subParts.push(cleanEmail);
+
+            return {
+                fullName,
+                nickname,
+                username,
+                email: cleanEmail,
+                gradeLevel,
+                school,
+                phone,
+                lineId,
+                shortId: rawSid.slice(0, 8),
+                primaryName,
+                displayTitle,
+                subLine: subParts.join(' • ')
+            };
+        }
+
+        function getStudentDisplayName(att) {
+            return getStudentInfo(att).displayTitle;
+        }
+
+        // ==================== ค้นหาอัจฉริยะทุกรูปแบบ (Live Search Engine) ====================
+        function normalizeSearchStr(str) {
+            return String(str || '')
+                .toLowerCase()
+                .replace(/^@+/, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function compactThaiAndAlpha(str) {
+            // ตัดคำนำหน้าทั่วไปและช่องว่าง เพื่อให้ค้นหาเช่น "น้องดรีม" หรือ "ดรีม" หรือ "สมชายใจดี" เจอทันที
+            return normalizeSearchStr(str)
+                .replace(/^(เด็กชาย|เด็กหญิง|นาย|นางสาว|นาง|ด\.ช\.|ด\.ญ\.|น้อง)\s*/g, '')
+                .replace(/\s+/g, '');
+        }
+
+        function matchesStudentSearchQuery(att, rawQuery) {
+            const q = normalizeSearchStr(rawQuery);
+            if (!q) return true;
+
+            const info = getStudentInfo(att);
+            const scoreVal = Number(att.total_score ?? att.score ?? computeAttemptAutoBreakdown(att, []).totalEarned ?? 0);
+            const st = getAttemptGradingState(att);
+
+            // 1. รองรับการค้นหาตามช่วงคะแนน เช่น >15, >=10, <5, <=8, =20, 10-15
+            const rangeMatch = q.match(/^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/);
+            if (rangeMatch) {
+                const minV = parseFloat(rangeMatch[1]);
+                const maxV = parseFloat(rangeMatch[2]);
+                return scoreVal >= minV && scoreVal <= maxV;
+            }
+            const cmpMatch = q.match(/^(>=|<=|>|<|=)\s*(\d+(?:\.\d+)?)$/);
+            if (cmpMatch) {
+                const op = cmpMatch[1];
+                const target = parseFloat(cmpMatch[2]);
+                if (op === '>') return scoreVal > target;
+                if (op === '>=') return scoreVal >= target;
+                if (op === '<') return scoreVal < target;
+                if (op === '<=') return scoreVal <= target;
+                if (op === '=') return Math.abs(scoreVal - target) < 0.001;
+            }
+
+            // 2. รวมข้อความทุกฟิลด์ของนักเรียนเพื่อเทียบทั้งแบบแยกคำ (AND tokens) และแบบติดกันไม่สนวรรค
+            const statusText = st === 'pending' ? 'รอตรวจด้วยมือ รอตรวจ pending' : 'ตรวจแล้ว สมบูรณ์ graded';
+            const haystackFull = normalizeSearchStr([
+                info.fullName,
+                info.nickname,
+                info.nickname ? `น้อง${info.nickname}` : '',
+                info.username,
+                info.email,
+                info.gradeLevel,
+                info.school,
+                info.phone,
+                info.lineId,
+                info.shortId,
+                String(scoreVal),
+                statusText
+            ].filter(Boolean).join(' '));
+
+            const haystackCompact = compactThaiAndAlpha([
+                info.fullName,
+                info.nickname,
+                info.username,
+                info.email,
+                info.gradeLevel,
+                info.school,
+                info.shortId
+            ].filter(Boolean).join(''));
+
+            // แยกคำค้นด้วยช่องว่าง ทุกคำต้องพบในข้อมูลนักเรียน (รองรับพิมพ์ "สมชาย ม.3" หรือ "ดรีม สวนกุหลาบ")
+            const tokens = q.split(' ').filter(Boolean);
+            const allTokensMatch = tokens.every(tok => {
+                const cleanTok = tok.replace(/^@+/, '');
+                const compactTok = compactThaiAndAlpha(cleanTok);
+                return haystackFull.includes(cleanTok) || (compactTok && haystackCompact.includes(compactTok));
+            });
+
+            return allTokensMatch;
+        }
+
+        function highlightMatchedText(text, rawQuery) {
+            const safeText = escapeHtml(text || '');
+            const q = normalizeSearchStr(rawQuery);
+            if (!q || /^[><=]|^\d+\s*-\s*\d+$/.test(q)) return safeText;
+
+            const tokens = Array.from(new Set(
+                q.split(' ')
+                    .map(t => t.replace(/^@+/, '').trim())
+                    .filter(t => t.length >= 1)
+            )).sort((a, b) => b.length - a.length);
+
+            if (tokens.length === 0) return safeText;
+            const escapedPattern = tokens.map(t => escapeHtml(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+            try {
+                const regex = new RegExp(`(${escapedPattern})`, 'gi');
+                return safeText.replace(regex, '<mark class="search-hl">$1</mark>');
+            } catch (_) {
+                return safeText;
+            }
+        }
+
+        // ==================== ข้อสอบ & ตรรกะการตรวจให้คะแนน ====================
         function getQuestionInteractiveConfig(q) {
             const localMeta = readLocalQuestionMeta(q.id);
             let cfg = q.interactive_config || localMeta.interactive_config || null;
@@ -953,7 +1148,6 @@
                     .order('created_at', { ascending: false });
 
                 if (!error && Array.isArray(data)) {
-                    // รวมข้อมูลจาก DB กับ Local เผื่อบางรายการถูกบันทึกออฟไลน์/fallback
                     const dbIds = new Set(data.map(d => `${d.question_id || 'OVERALL'}|${d.new_comment}|${String(d.created_at).slice(0, 16)}`));
                     const extraLocal = localHist.filter(l => !dbIds.has(`${l.question_id || 'OVERALL'}|${l.new_comment}|${String(l.created_at).slice(0, 16)}`));
                     const combined = [...data, ...extraLocal].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -1052,13 +1246,11 @@
             const updatedCommentsMap = { ...storedComments, [String(qId)]: newComment };
             const nowIso = new Date().toISOString();
 
-            // 1. บันทึกใน Local Meta
             writeLocalGradingMeta(selectedAttemptId, {
                 question_comments: updatedCommentsMap,
                 updated_at: nowIso
             });
 
-            // 2. อัปเดตตาราง exam_answers (ถ้ามีแถวอยู่แล้วให้ update ถ้าไม่มีให้ insert)
             const existingRow = ansRows.find(r => String(r.question_id) === String(qId));
             if (existingRow) {
                 await mySupabase
@@ -1081,7 +1273,6 @@
                 }
             }
 
-            // 3. อัปเดต JSON ใน exam_attempts
             await mySupabase
                 .from('exam_attempts')
                 .update({ question_comments: updatedCommentsMap, updated_at: nowIso })
@@ -1089,7 +1280,6 @@
 
             attempt.question_comments = updatedCommentsMap;
 
-            // 4. เก็บประวัติการแก้ไข
             await recordCommentHistoryEntry({
                 attempt,
                 questionId: qId,
@@ -1257,7 +1447,34 @@
                 .fire({ icon: 'info', title: 'ดึงข้อความเดิมมาใส่ในช่องแล้ว กดปุ่มบันทึกเพื่อยืนยัน' });
         };
 
-        // ==================== โหลดข้อมูลชุดข้อสอบ & รายชื่อผู้เข้าสอบ ====================
+        // ==================== โหลดข้อมูลชุดข้อสอบ & รายชื่อผู้เข้าสอบ (ดึงข้อมูลโปรไฟล์สมบูรณ์แบบ admin_users) ====================
+        async function loadAllStudentProfilesSafe() {
+            const map = {};
+            const registerProfile = (p) => {
+                if (!p) return;
+                if (p.id !== undefined && p.id !== null) map[String(p.id).trim().toLowerCase()] = p;
+                if (p.user_id !== undefined && p.user_id !== null) map[String(p.user_id).trim().toLowerCase()] = p;
+                if (p.username) map[String(p.username).trim().toLowerCase()] = p;
+                if (p.email) map[String(p.email).trim().toLowerCase()] = p;
+            };
+
+            try {
+                // ใช้ select('*') เหมือนหน้า admin_users เพื่อป้องกัน Error จากชื่อคอลัมน์ที่ไม่ตรงและดึงครบทุกฟิลด์ (first_name, last_name, full_name, nickname, username, grade_level, school, phone, line_id)
+                const { data: directProfiles } = await mySupabase.from('profiles').select('*');
+                if (Array.isArray(directProfiles) && directProfiles.length > 0) {
+                    directProfiles.forEach(registerProfile);
+                } else {
+                    const { data: rpcProfiles } = await mySupabase.rpc('get_students_with_auth_created');
+                    if (Array.isArray(rpcProfiles)) {
+                        rpcProfiles.forEach(registerProfile);
+                    }
+                }
+            } catch (e) {
+                console.warn('Profiles fetch fallback:', e);
+            }
+            return map;
+        }
+
         async function initGradingPage() {
             const { data: exams } = await mySupabase
                 .from('exams')
@@ -1322,14 +1539,19 @@
                 });
             } catch (_) {}
 
-            const { data: atts } = await mySupabase
-                .from('exam_attempts')
-                .select('*')
-                .eq('exam_id', currentExamId)
-                .order('submitted_at', { ascending: false });
+            const [attsRes, loadedProfiles] = await Promise.all([
+                mySupabase
+                    .from('exam_attempts')
+                    .select('*')
+                    .eq('exam_id', currentExamId)
+                    .order('submitted_at', { ascending: false }),
+                loadAllStudentProfilesSafe()
+            ]);
 
-            currentAttempts = (atts || []).filter(isAttemptSubmitted);
+            profilesMap = loadedProfiles;
+            currentAttempts = (attsRes.data || []).filter(isAttemptSubmitted);
 
+            // คำนวณคะแนนข้อที่ระบบตรวจได้โชว์ไว้ทันที (โดยคงคะแนนที่กรรมการเคยปรับแก้ไว้)
             const hasManual = currentQuestions.some(isManualOnlyQuestion);
             currentAttempts.forEach(att => {
                 const breakdown = computeAttemptAutoBreakdown(att, []);
@@ -1345,18 +1567,6 @@
                     att.grading_status = 'graded';
                 }
             });
-
-            const studentIds = Array.from(new Set(currentAttempts.map(a => a.student_id || a.user_id).filter(Boolean)));
-            profilesMap = {};
-            if (studentIds.length > 0) {
-                const { data: profs } = await mySupabase
-                    .from('profiles')
-                    .select('id, full_name, username, student_code')
-                    .in('id', studentIds);
-                (profs || []).forEach(p => {
-                    profilesMap[String(p.id)] = p;
-                });
-            }
 
             updateExamSummaryStats();
             renderStudentAttemptsSidebar();
@@ -1408,26 +1618,149 @@
             document.getElementById('statAvgAndMax').textContent = `${Number(maxPossible.toFixed(2))} / ${avgScore}`;
         }
 
-        function getStudentDisplayName(att) {
-            const sid = String(att.student_id || att.user_id || '');
-            const prof = profilesMap[sid];
-            if (prof) return prof.full_name || prof.username || `นักเรียน (${sid.slice(0, 6)})`;
-            return att.student_name || `นักเรียน (${sid.slice(0, 6)})`;
+        // ==================== Live Search UI, Autocomplete & Keyboard Navigation ====================
+        function getFilteredAttemptsList() {
+            const filterStatus = document.getElementById('statusFilterSelect')?.value || 'all';
+            const searchKw = document.getElementById('studentSearchInput')?.value || '';
+
+            return currentAttempts.filter(att => {
+                const st = getAttemptGradingState(att);
+                if (filterStatus !== 'all' && st !== filterStatus) return false;
+                return matchesStudentSearchQuery(att, searchKw);
+            });
         }
+
+        function updateSearchAutocompleteDropdown() {
+            const dropdown = document.getElementById('studentSearchAutocomplete');
+            const input = document.getElementById('studentSearchInput');
+            if (!dropdown || !input) return;
+
+            const rawKw = input.value.trim();
+            if (!rawKw) {
+                dropdown.classList.add('hidden');
+                dropdown.innerHTML = '';
+                return;
+            }
+
+            const matches = currentAttempts.filter(att => matchesStudentSearchQuery(att, rawKw)).slice(0, 8);
+            const maxPossible = Number(currentQuestions.reduce((acc, q) => acc + getQuestionMaxScore(q), 0).toFixed(2));
+
+            if (matches.length === 0) {
+                dropdown.innerHTML = `<div class="px-3.5 py-2.5 text-[11px] text-slate-400 text-center">ไม่พบผู้เข้าสอบที่ตรงกับ "${escapeHtml(rawKw)}"</div>`;
+                dropdown.classList.remove('hidden');
+                return;
+            }
+
+            dropdown.innerHTML = matches.map(att => {
+                const info = getStudentInfo(att);
+                const rawSc = att.total_score ?? att.score ?? computeAttemptAutoBreakdown(att, []).totalEarned;
+                const sc = Number(Number(rawSc || 0).toFixed(2));
+                const isSelected = String(att.id) === String(selectedAttemptId);
+
+                return `
+                    <button type="button" onmousedown="pickAutocompleteStudent('${att.id}')" class="w-full text-left px-3 py-2 hover:bg-sky-500/10 transition-colors flex items-center justify-between gap-2 ${isSelected ? 'bg-sky-500/10' : ''}">
+                        <div class="min-w-0 flex-1">
+                            <div class="text-xs font-extrabold text-slate-900 dark:text-white truncate">${highlightMatchedText(info.displayTitle, rawKw)}</div>
+                            ${info.subLine ? `<div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">${highlightMatchedText(info.subLine, rawKw)}</div>` : ''}
+                        </div>
+                        <span class="px-2 py-0.5 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 font-extrabold text-[10px] shrink-0">${sc}/${maxPossible}</span>
+                    </button>
+                `;
+            }).join('');
+
+            dropdown.classList.remove('hidden');
+        }
+
+        window.pickAutocompleteStudent = async function(attemptId) {
+            const dropdown = document.getElementById('studentSearchAutocomplete');
+            if (dropdown) dropdown.classList.add('hidden');
+            await selectAttemptForGrading(attemptId);
+        };
+
+        window.onStudentSearchInput = function() {
+            const input = document.getElementById('studentSearchInput');
+            const clearBtn = document.getElementById('clearStudentSearchBtn');
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', !input.value.trim());
+            }
+            renderStudentAttemptsSidebar();
+            updateSearchAutocompleteDropdown();
+        };
+
+        window.onStudentSearchFocus = function() {
+            const input = document.getElementById('studentSearchInput');
+            if (input && input.value.trim()) {
+                updateSearchAutocompleteDropdown();
+            }
+        };
+
+        window.clearStudentSearch = function() {
+            const input = document.getElementById('studentSearchInput');
+            const clearBtn = document.getElementById('clearStudentSearchBtn');
+            const dropdown = document.getElementById('studentSearchAutocomplete');
+            if (input) {
+                input.value = '';
+                input.focus();
+            }
+            if (clearBtn) clearBtn.classList.add('hidden');
+            if (dropdown) dropdown.classList.add('hidden');
+            renderStudentAttemptsSidebar();
+        };
+
+        window.handleStudentSearchKeydown = async function(event) {
+            const dropdown = document.getElementById('studentSearchAutocomplete');
+            if (event.key === 'Escape') {
+                if (dropdown && !dropdown.classList.contains('hidden')) {
+                    dropdown.classList.add('hidden');
+                } else {
+                    clearStudentSearch();
+                }
+                return;
+            }
+
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                const filtered = getFilteredAttemptsList();
+                if (filtered.length > 0) {
+                    if (dropdown) dropdown.classList.add('hidden');
+                    await selectAttemptForGrading(filtered[0].id);
+                }
+                return;
+            }
+
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                const filtered = getFilteredAttemptsList();
+                if (filtered.length === 0) return;
+                event.preventDefault();
+                const curIdx = filtered.findIndex(a => String(a.id) === String(selectedAttemptId));
+                let nextIdx = 0;
+                if (event.key === 'ArrowDown') {
+                    nextIdx = curIdx >= 0 ? (curIdx + 1) % filtered.length : 0;
+                } else {
+                    nextIdx = curIdx > 0 ? curIdx - 1 : filtered.length - 1;
+                }
+                await selectAttemptForGrading(filtered[nextIdx].id);
+            }
+        };
+
+        document.addEventListener('click', (e) => {
+            const wrapper = document.getElementById('studentSearchWrapper');
+            const dropdown = document.getElementById('studentSearchAutocomplete');
+            if (wrapper && dropdown && !wrapper.contains(e.target)) {
+                dropdown.classList.add('hidden');
+            }
+        });
 
         function renderStudentAttemptsSidebar() {
             const container = document.getElementById('studentAttemptsList');
-            const filterStatus = document.getElementById('statusFilterSelect')?.value || 'all';
-            const searchKw = (document.getElementById('studentSearchInput')?.value || '').trim().toLowerCase();
+            const countBadge = document.getElementById('sidebarMatchCountBadge');
+            const searchKw = (document.getElementById('studentSearchInput')?.value || '').trim();
             const maxPossible = Number(currentQuestions.reduce((acc, q) => acc + getQuestionMaxScore(q), 0).toFixed(2));
 
-            const filtered = currentAttempts.filter(att => {
-                const st = getAttemptGradingState(att);
-                if (filterStatus !== 'all' && st !== filterStatus) return false;
-                const name = getStudentDisplayName(att).toLowerCase();
-                if (searchKw && !name.includes(searchKw)) return false;
-                return true;
-            });
+            const filtered = getFilteredAttemptsList();
+            if (countBadge) {
+                countBadge.textContent = searchKw ? `${filtered.length}/${currentAttempts.length}` : `${filtered.length}`;
+            }
 
             if (filtered.length === 0) {
                 container.innerHTML = `<div class="text-center py-8 text-slate-400 text-xs">ไม่พบรายชื่อที่ตรงกับเงื่อนไข</div>`;
@@ -1437,7 +1770,7 @@
             container.innerHTML = filtered.map(att => {
                 const isSelected = String(att.id) === String(selectedAttemptId);
                 const st = getAttemptGradingState(att);
-                const name = getStudentDisplayName(att);
+                const info = getStudentInfo(att);
                 const rawSc = att.total_score ?? att.score ?? computeAttemptAutoBreakdown(att, []).totalEarned;
                 const sc = Number(rawSc || 0).toFixed(2);
                 const subDate = att.submitted_at || att.submission_time;
@@ -1445,9 +1778,10 @@
 
                 return `
                     <button type="button" onclick="selectAttemptForGrading('${att.id}')" class="w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-2 ${isSelected ? 'bg-sky-500/15 border-sky-500 shadow-sm' : 'bg-slate-50/80 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 hover:border-sky-400'}">
-                        <div class="min-w-0 flex-1">
-                            <div class="font-bold text-xs text-slate-900 dark:text-white truncate">${escapeHtml(name)}</div>
-                            <div class="text-[10px] text-slate-400 mt-0.5">ส่งเมื่อ: ${dateLabel}</div>
+                        <div class="min-w-0 flex-1 space-y-0.5">
+                            <div class="font-bold text-xs text-slate-900 dark:text-white truncate">${highlightMatchedText(info.displayTitle, searchKw)}</div>
+                            ${info.subLine ? `<div class="text-[10px] text-sky-600/90 dark:text-sky-400/90 font-medium truncate">${highlightMatchedText(info.subLine, searchKw)}</div>` : ''}
+                            <div class="text-[10px] text-slate-400">ส่งเมื่อ: ${dateLabel}</div>
                         </div>
                         <div class="text-right shrink-0 space-y-1">
                             <div class="font-extrabold text-xs text-sky-600 dark:text-sky-400">${Number(sc)} / ${maxPossible}</div>
@@ -1509,7 +1843,7 @@
             return { ...(dbSlotScores || {}), ...(localMeta.slot_scores || {}) };
         }
 
-        let workspaceQuestionFilterMode = 'all'; // 'all' | 'manual' | 'not_full' | 'commented'
+        let workspaceQuestionFilterMode = 'all'; // 'all' | 'manual' | 'overridden' | 'not_full' | 'commented'
 
         window.setWorkspaceQuestionFilter = function(mode) {
             workspaceQuestionFilterMode = mode;
@@ -1522,19 +1856,81 @@
 
             document.querySelectorAll('.grading-question-card').forEach(card => {
                 const isManualCard = card.dataset.isManual === 'true';
+                const isOverriddenCard = card.dataset.isOverridden === 'true';
                 const isFullCard = card.dataset.isFull === 'true';
                 const hasCommentCard = card.dataset.hasComment === 'true';
                 let show = true;
                 if (mode === 'manual') show = isManualCard;
+                else if (mode === 'overridden') show = isOverriddenCard;
                 else if (mode === 'not_full') show = !isFullCard;
                 else if (mode === 'commented') show = hasCommentCard;
                 card.classList.toggle('hidden', !show);
             });
         };
 
+        // ==================== อัปเดตสถานะป้าย "ระบบตรวจให้" vs "กรรมการแก้ไขคะแนนแล้ว" แบบ Real-time ====================
+        function refreshQuestionOverrideVisual(qId, newScoreVal) {
+            const card = document.querySelector(`.grading-question-card[data-qid="${qId}"]`);
+            if (!card) return;
+
+            const isManual = card.dataset.isManual === 'true';
+            const autoEarned = parseFloat(card.dataset.autoEarned || '0');
+            const badgeEl = document.getElementById(`gradingOriginBadge_${qId}`);
+            const auditEl = document.getElementById(`scoreAuditHint_${qId}`);
+            const resetBtn = document.getElementById(`resetAutoScoreBtn_${qId}`);
+
+            if (isManual) return;
+
+            const isOverridden = Math.abs(Number(newScoreVal) - Number(autoEarned)) > 0.001;
+            card.dataset.isOverridden = String(isOverridden);
+
+            if (badgeEl) {
+                if (isOverridden) {
+                    badgeEl.className = 'px-2 py-0.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-full text-[10px] font-bold';
+                    badgeEl.innerHTML = '<i class="fas fa-user-check mr-1"></i>กรรมการแก้ไขคะแนนแล้ว';
+                } else {
+                    badgeEl.className = 'px-2 py-0.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 rounded-full text-[10px] font-bold';
+                    badgeEl.innerHTML = '<i class="fas fa-robot mr-1"></i>ระบบตรวจให้';
+                }
+            }
+
+            if (auditEl) {
+                if (isOverridden) {
+                    auditEl.classList.remove('hidden');
+                    auditEl.innerHTML = `<i class="fas fa-code-branch mr-1"></i>ระบบตรวจให้ <b>${Number(autoEarned.toFixed(2))}</b> → กรรมการแก้เป็น <b>${Number(Number(newScoreVal).toFixed(2))}</b>`;
+                } else {
+                    auditEl.classList.add('hidden');
+                }
+            }
+
+            if (resetBtn) {
+                resetBtn.classList.toggle('hidden', !isOverridden);
+            }
+        }
+
+        window.resetQuestionToAutoScore = function(qId) {
+            const card = document.querySelector(`.grading-question-card[data-qid="${qId}"]`);
+            if (!card) return;
+            const autoEarned = parseFloat(card.dataset.autoEarned || '0');
+            const input = document.querySelector(`.question-score-input[data-qid="${qId}"]`);
+            if (input) {
+                input.value = Number(autoEarned.toFixed(2));
+            }
+
+            const slotInputs = document.querySelectorAll(`.slot-score-input[data-qid="${qId}"]`);
+            slotInputs.forEach(sInp => {
+                const autoSlot = parseFloat(sInp.dataset.autoSlot || '0');
+                sInp.value = Number(autoSlot.toFixed(2));
+            });
+
+            recalculateLiveTotalScore();
+            Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1400 })
+                .fire({ icon: 'info', title: `รีเซ็ตกลับเป็นคะแนนจากระบบ (${Number(autoEarned.toFixed(2))}) แล้ว` });
+        };
+
         function renderGradingWorkspace(attempt, ansRows) {
             const workspace = document.getElementById('gradingWorkspaceContainer');
-            const studentName = getStudentDisplayName(attempt);
+            const studentInfo = getStudentInfo(attempt);
             const storedScores = getStoredQuestionScoresMap(attempt, ansRows);
             const storedSlotScores = getStoredSlotScoresMap(attempt);
             const storedComments = getStoredQuestionCommentsMap(attempt, ansRows);
@@ -1544,6 +1940,7 @@
 
             let initialSum = 0;
             let manualQuestionsCount = 0;
+            let overriddenQuestionsCount = 0;
             let commentedQuestionsCount = 0;
 
             const cardsHtml = currentQuestions.map((q, idx) => {
@@ -1572,9 +1969,16 @@
                 }
 
                 const slotSumInit = resolvedSlotValues.reduce((acc, v) => acc + (Number(v) || 0), 0);
+                const autoBaselineScore = evalRes.hasSlots && evalRes.slotDetails.length > 0
+                    ? Number(evalRes.slotDetails.reduce((acc, sd) => acc + (Number(sd.earnedPoints) || 0), 0).toFixed(2))
+                    : Number(evalRes.earnedPoints.toFixed(2));
+
                 const currentScore = storedScores[qId] !== undefined
                     ? Number(storedScores[qId])
-                    : (evalRes.hasSlots && resolvedSlotValues.length > 0 ? Number(slotSumInit.toFixed(2)) : evalRes.earnedPoints);
+                    : (evalRes.hasSlots && resolvedSlotValues.length > 0 ? Number(slotSumInit.toFixed(2)) : autoBaselineScore);
+
+                const isOverridden = !evalRes.isManual && Math.abs(currentScore - autoBaselineScore) > 0.001;
+                if (isOverridden) overriddenQuestionsCount++;
 
                 initialSum += Number.isNaN(currentScore) ? 0 : currentScore;
 
@@ -1632,7 +2036,7 @@
 
                                         <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800">
                                             <div class="flex items-center gap-1">
-                                                <input type="number" step="0.25" min="0" max="${sd.maxPoints}" data-qid="${qId}" data-slot="${sIdx}" oninput="onSlotScoreChanged('${qId}')" value="${Number(Number(sVal).toFixed(2))}" class="slot-score-input w-14 px-1.5 py-0.5 bg-slate-50 dark:bg-darkinput border border-slate-300 dark:border-slate-700 rounded text-[11px] font-extrabold text-center text-indigo-600 dark:text-indigo-300 outline-none focus:border-indigo-500">
+                                                <input type="number" step="0.25" min="0" max="${sd.maxPoints}" data-qid="${qId}" data-slot="${sIdx}" data-auto-slot="${sd.earnedPoints}" oninput="onSlotScoreChanged('${qId}')" value="${Number(Number(sVal).toFixed(2))}" class="slot-score-input w-14 px-1.5 py-0.5 bg-slate-50 dark:bg-darkinput border border-slate-300 dark:border-slate-700 rounded text-[11px] font-extrabold text-center text-indigo-600 dark:text-indigo-300 outline-none focus:border-indigo-500">
                                                 <span class="text-[10px] font-bold text-slate-400">/ ${sd.maxPoints}</span>
                                             </div>
                                             <div class="flex items-center gap-1">
@@ -1648,11 +2052,19 @@
                 ` : '';
 
                 const statusBadgeHtml = evalRes.isManual
-                    ? `<span class="px-2 py-0.5 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-hand-paper mr-1"></i>รอตรวจด้วยมือ</span>`
-                    : `<span class="px-2 py-0.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 rounded-full text-[10px] font-bold"><i class="fas fa-robot mr-1"></i>ตรวจอัตโนมัติแล้ว</span>`;
+                    ? `<span id="gradingOriginBadge_${qId}" class="px-2 py-0.5 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-hand-paper mr-1"></i>ข้ออัตนัย / ตรวจมือ</span>`
+                    : (isOverridden
+                        ? `<span id="gradingOriginBadge_${qId}" class="px-2 py-0.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-user-check mr-1"></i>กรรมการแก้ไขคะแนนแล้ว</span>`
+                        : `<span id="gradingOriginBadge_${qId}" class="px-2 py-0.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 rounded-full text-[10px] font-bold"><i class="fas fa-robot mr-1"></i>ระบบตรวจให้</span>`);
+
+                const auditHintHtml = !evalRes.isManual ? `
+                    <div id="scoreAuditHint_${qId}" class="${isOverridden ? '' : 'hidden'} text-[10px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/25 px-2.5 py-1 rounded-lg inline-flex items-center gap-1">
+                        <i class="fas fa-code-branch"></i> ระบบตรวจให้ <b>${autoBaselineScore}</b> → กรรมการแก้เป็น <b>${Number(currentScore.toFixed(2))}</b>
+                    </div>
+                ` : '';
 
                 return `
-                    <div class="grading-question-card hitech-card border-l-4 ${borderCls} p-4 sm:p-5 rounded-2xl space-y-3" data-qid="${qId}" data-is-manual="${evalRes.isManual}" data-is-full="${isFull}" data-has-comment="${hasComment}">
+                    <div class="grading-question-card hitech-card border-l-4 ${borderCls} p-4 sm:p-5 rounded-2xl space-y-3" data-qid="${qId}" data-is-manual="${evalRes.isManual}" data-is-overridden="${isOverridden}" data-auto-earned="${autoBaselineScore}" data-is-full="${isFull}" data-has-comment="${hasComment}">
                         <div class="flex justify-between items-center gap-2 flex-wrap">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span class="px-2.5 py-1 bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20 rounded-xl text-xs font-extrabold">
@@ -1665,14 +2077,21 @@
                                 ${hasComment ? `<span class="px-2 py-0.5 bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-comment-dots mr-1"></i>มี Comment</span>` : ''}
                             </div>
 
-                            <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700">
+                            <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 flex-wrap">
                                 <span class="text-[11px] font-bold text-slate-500">คะแนนรวมข้อ:</span>
                                 <input type="number" step="0.25" min="0" max="${evalRes.maxPoints}" data-qid="${qId}" data-max="${evalRes.maxPoints}" oninput="recalculateLiveTotalScore()" value="${Number(currentScore.toFixed(2))}" class="question-score-input w-16 px-1.5 py-0.5 bg-white dark:bg-darkinput border border-slate-300 dark:border-slate-700 rounded text-xs font-extrabold text-center text-sky-600 dark:text-sky-400 outline-none focus:border-sky-500">
                                 <span class="text-[11px] font-bold text-slate-400">/ ${evalRes.maxPoints}</span>
                                 <button type="button" onclick="setSingleQuestionScore('${qId}', ${evalRes.maxPoints})" class="px-1.5 py-0.5 bg-emerald-500/15 hover:bg-emerald-600 text-emerald-600 hover:text-white rounded text-[10px] font-bold transition-all" title="ให้เต็ม">เต็ม</button>
                                 <button type="button" onclick="setSingleQuestionScore('${qId}', 0)" class="px-1.5 py-0.5 bg-rose-500/15 hover:bg-rose-600 text-rose-600 hover:text-white rounded text-[10px] font-bold transition-all" title="ให้ 0">0</button>
+                                ${!evalRes.isManual ? `
+                                    <button type="button" id="resetAutoScoreBtn_${qId}" onclick="resetQuestionToAutoScore('${qId}')" class="${isOverridden ? '' : 'hidden'} px-1.5 py-0.5 bg-indigo-500/15 hover:bg-indigo-600 text-indigo-600 dark:text-indigo-300 hover:text-white rounded text-[10px] font-bold transition-all" title="รีเซ็ตกลับเป็นคะแนนจากระบบ (${autoBaselineScore})">
+                                        <i class="fas fa-rotate-left"></i> ค่าระบบ
+                                    </button>
+                                ` : ''}
                             </div>
                         </div>
+
+                        ${auditHintHtml}
 
                         ${passageHtml}
 
@@ -1734,7 +2153,7 @@
                                 <div class="p-2.5 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-purple-200 dark:border-purple-900/50 text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words">${escapeHtml(qComment)}</div>
                             ` : ''}
 
-                            <div id="commentEditorBox_${qId}" class="${hasComment ? 'hidden' : 'hidden'} space-y-2 pt-1">
+                            <div id="commentEditorBox_${qId}" class="hidden space-y-2 pt-1">
                                 <textarea id="questionCommentInput_${qId}" data-qid="${qId}" rows="2" placeholder="เขียนคำแนะนำ จุดที่ผิด หรือคำชมให้นักเรียนเห็นในข้อนี้..." class="question-comment-input w-full px-3 py-2 bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-800 rounded-xl text-xs text-slate-900 dark:text-white outline-none focus:border-purple-500">${escapeHtml(qComment)}</textarea>
                                 <div class="flex justify-end gap-1.5">
                                     <button type="button" onclick="saveSingleQuestionComment('${qId}')" class="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-[11px] font-extrabold shadow-sm transition-all flex items-center gap-1">
@@ -1750,9 +2169,10 @@
             workspace.innerHTML = `
                 <div class="hitech-card p-4 sm:p-5 rounded-2xl space-y-3 sticky top-20 z-20 border-sky-500/30">
                     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                        <div>
+                        <div class="min-w-0">
                             <div class="text-[11px] text-slate-400 font-semibold">กำลังตรวจข้อสอบของ</div>
-                            <h3 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">${escapeHtml(studentName)}</h3>
+                            <h3 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(studentInfo.displayTitle)}</h3>
+                            ${studentInfo.subLine ? `<div class="text-[11px] text-sky-600 dark:text-sky-400 font-semibold mt-0.5 truncate">${escapeHtml(studentInfo.subLine)}</div>` : ''}
                         </div>
 
                         <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-between sm:justify-end">
@@ -1782,16 +2202,19 @@
                                 ทั้งหมด (${currentQuestions.length})
                             </button>
                             <button type="button" data-mode="manual" onclick="setWorkspaceQuestionFilter('manual')" class="ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
-                                เฉพาะข้อรอตรวจมือ (${manualQuestionsCount})
+                                เฉพาะข้ออัตนัย/ตรวจมือ (${manualQuestionsCount})
+                            </button>
+                            <button type="button" data-mode="overridden" onclick="setWorkspaceQuestionFilter('overridden')" class="ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
+                                ข้อที่กรรมการแก้คะแนน (${overriddenQuestionsCount})
                             </button>
                             <button type="button" data-mode="not_full" onclick="setWorkspaceQuestionFilter('not_full')" class="ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
-                                เฉพาะข้อที่ยังไม่เต็ม
+                                ข้อที่ยังไม่เต็ม
                             </button>
                             <button type="button" data-mode="commented" onclick="setWorkspaceQuestionFilter('commented')" class="ws-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
                                 ข้อที่มี Comment (${commentedQuestionsCount})
                             </button>
                         </div>
-                        <span class="text-[10px] text-slate-400">แก้ไข Comment ได้ทุกข้อและเก็บประวัติอัตโนมัติ</span>
+                        <span class="text-[10px] text-slate-400">ข้ออัตโนมัติระบบตรวจให้แล้ว (ปรับแก้คะแนนได้ทุกข้อ)</span>
                     </div>
                 </div>
 
@@ -1869,9 +2292,9 @@
             const inputs = document.querySelectorAll('.question-score-input');
             let sum = 0;
             inputs.forEach(inp => {
-                const v = parseFloat(inp.value);
+                const v = parseFloat(inp.value) || 0;
                 const maxV = parseFloat(inp.dataset.max || inp.getAttribute('max'));
-                if (!Number.isNaN(v)) sum += v;
+                sum += v;
 
                 const qId = inp.dataset.qid;
                 const card = document.querySelector(`.grading-question-card[data-qid="${qId}"]`);
@@ -1879,6 +2302,7 @@
                     const isFull = v >= maxV && maxV > 0;
                     card.dataset.isFull = String(isFull);
                 }
+                refreshQuestionOverrideVisual(qId, v);
             });
             const maxPossible = Number(currentQuestions.reduce((acc, q) => acc + getQuestionMaxScore(q), 0).toFixed(2));
             const badge = document.getElementById('liveTotalScoreBadge');
@@ -1958,7 +2382,6 @@
                 error = retry.error;
             }
 
-            // บันทึกคะแนนและ Comment รายข้อลงตาราง exam_answers พร้อมเก็บประวัติหากมีการแก้ไข
             for (const [qId, qScore] of Object.entries(scoresMap)) {
                 const qCommentVal = newCommentsMap[qId] ?? '';
                 const existingRow = ansRows.find(r => String(r.question_id) === String(qId));
