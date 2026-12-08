@@ -240,11 +240,17 @@
             </div>
 
             <div class="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div class="space-y-1">
-                    <span
-                        class="px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-[10px] font-extrabold tracking-wide uppercase">
-                        Exam Performance Analytics & Peer Benchmark
-                    </span>
+                <div class="space-y-1.5">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span
+                            class="px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-[10px] font-extrabold tracking-wide uppercase">
+                            Exam Performance Analytics & Peer Benchmark
+                        </span>
+                        <span id="attemptGradedStatusBadge"
+                            class="px-2.5 py-1 rounded-full text-[10px] font-extrabold border bg-white/15 border-white/25 text-white">
+                            กำลังตรวจสอบสถานะการตรวจ...
+                        </span>
+                    </div>
                     <h2 id="examTitleHeading" class="text-lg sm:text-2xl font-extrabold tracking-tight">
                         กำลังโหลดชุดข้อสอบ...</h2>
                     <p id="examMetaText" class="text-xs sm:text-sm text-sky-100 font-light">กรุณารอสักครู่...</p>
@@ -259,7 +265,7 @@
                     </div>
                     <div id="pendingDivider" class="hidden h-7 w-px bg-white/20"></div>
                     <div id="pendingBox" class="hidden px-3 py-1 text-center">
-                        <span class="text-[10px] text-purple-200 block">รอครูตรวจ</span>
+                        <span class="text-[10px] text-purple-200 block">รอตรวจ (Not Graded)</span>
                         <span id="pendingSummaryBadge"
                             class="text-sm sm:text-base font-extrabold text-purple-200">-- คะแนน</span>
                     </div>
@@ -369,7 +375,7 @@
                     </span>
                     <span id="systemPendingPill"
                         class="hidden px-3 py-1 bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 rounded-full text-xs font-extrabold">
-                        รอครูตรวจ -- คน
+                        รอตรวจ -- คน
                     </span>
                     <span id="peerCountPill"
                         class="px-3 py-1 bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20 rounded-full text-xs font-extrabold">
@@ -560,9 +566,11 @@
         let systemPendingGradersCount = 0;
         let computedCorrectCount = 0;
         let computedWrongCount = 0;
+        let isAttemptFullyGraded = true;
         let activeGradingCriteria = [];
         let isGradingCriteriaEnabled = false;
         let isSolutionRevealed = false;
+        let hasSolutionContentAvailable = false;
         let solutionLockReason = '';
         let isExamDownloadable = false;
         let peerCompareMode = 'all_attempts';
@@ -636,6 +644,47 @@
                 if (typeof u === 'string' && u.trim() !== '') return u.trim();
             }
             return null;
+        }
+
+        function getAttachedSolutionFileUrl() {
+            if (!examData) return null;
+            const candidates = [
+                examData.solution_file_url,
+                examData.answer_key_url,
+                examData.solution_url,
+                examData.explanation_file_url,
+                examData.key_file_url
+            ];
+            for (const u of candidates) {
+                if (typeof u === 'string' && u.trim() !== '') return u.trim();
+            }
+            return null;
+        }
+
+        function checkHasAnySolutionContent() {
+            if (getAttachedSolutionFileUrl()) return true;
+            if (!Array.isArray(questionsData) || questionsData.length === 0) return false;
+            return questionsData.some((q) => {
+                const exp = String(q?.explanation || q?.solution || '').trim();
+                const ans = String(q?.correct_answer ?? '').trim();
+                const hasSlots = Array.isArray(q?.blanks) && q.blanks.length > 0;
+                const hasCfgSlots = Array.isArray(getQuestionInteractiveConfig(q)?.blanks) && getQuestionInteractiveConfig(q).blanks.length > 0;
+                return Boolean(exp || (ans && ans.toUpperCase() !== 'MANUAL') || hasSlots || hasCfgSlots);
+            });
+        }
+
+        function syncSolutionDownloadButtonsVisibility() {
+            const navBtn = document.getElementById('navDownloadSolutionBtn');
+            const barBtn = document.getElementById('barDownloadSolutionBtn');
+            const canShow = Boolean(isSolutionRevealed && hasSolutionContentAvailable);
+
+            if (canShow) {
+                if (navBtn) navBtn.classList.remove('hidden');
+                if (barBtn) barBtn.classList.remove('hidden');
+            } else {
+                if (navBtn) navBtn.classList.add('hidden');
+                if (barBtn) barBtn.classList.add('hidden');
+            }
         }
 
         function resolveExamDownloadableState(exObj, targetExamId) {
@@ -754,27 +803,24 @@
             }
 
             isSolutionRevealed = Boolean(revealed);
+            hasSolutionContentAvailable = checkHasAnySolutionContent();
             solutionLockReason = reason;
 
-            const navBtn = document.getElementById('navDownloadSolutionBtn');
-            const barBtn = document.getElementById('barDownloadSolutionBtn');
             const filterGroup = document.getElementById('answerFilterButtonsGroup');
             const lockedPill = document.getElementById('lockedSolutionNoticePill');
             const lockedText = document.getElementById('lockedSolutionNoticeText');
 
             if (isSolutionRevealed) {
-                if (navBtn) navBtn.classList.remove('hidden');
-                if (barBtn) barBtn.classList.remove('hidden');
                 if (filterGroup) filterGroup.classList.remove('hidden');
                 if (lockedPill) lockedPill.classList.add('hidden');
             } else {
                 currentAnswerFilter = 'all';
-                if (navBtn) navBtn.classList.add('hidden');
-                if (barBtn) barBtn.classList.add('hidden');
                 if (filterGroup) filterGroup.classList.add('hidden');
                 if (lockedPill) lockedPill.classList.remove('hidden');
                 if (lockedText) lockedText.textContent = `${reason} (แสดงเฉพาะโจทย์และคำตอบของคุณ)`;
             }
+
+            syncSolutionDownloadButtonsVisibility();
         }
 
         function resolveGradingCriteriaState(exObj, targetExamId) {
@@ -1042,7 +1088,6 @@
         }
 
         // ==================== ผสานคะแนนตรวจมือ & Comment จาก admin_exam_grading ====================
-        // หมายเหตุ: ไม่เหมารวม score = 0 ที่บันทึกอัตโนมัติตอนนักเรียนส่งข้อสอบว่าเป็นคะแนนที่ครูตรวจแล้ว
         function buildMergedGradingMaps(att, ansRows) {
             const localMeta = readLocalGradingMeta(att?.id);
 
@@ -1144,6 +1189,23 @@
 
             if (allManualHaveScores) return false;
             return true;
+        }
+
+        function updateAttemptGradedBadgeUI() {
+            const badge = document.getElementById('attemptGradedStatusBadge');
+            if (!badge) return;
+
+            const hasManual = questionsData.some(isManualPendingQuestion);
+            if (computedPendingQuestionsCount > 0 || !isAttemptFullyGraded) {
+                badge.className = 'px-2.5 py-1 rounded-full text-[10px] font-extrabold border bg-purple-500/20 border-purple-300/40 text-purple-100';
+                badge.innerHTML = `<i class="fas fa-hourglass-half mr-1"></i> Not Graded (รอตรวจ ${computedPendingQuestionsCount} ข้อ)`;
+            } else if (hasManual) {
+                badge.className = 'px-2.5 py-1 rounded-full text-[10px] font-extrabold border bg-emerald-400/20 border-emerald-300/40 text-emerald-100';
+                badge.innerHTML = `<i class="fas fa-check-circle mr-1"></i> Graded (ครูตรวจครบแล้ว)`;
+            } else {
+                badge.className = 'px-2.5 py-1 rounded-full text-[10px] font-extrabold border bg-emerald-400/20 border-emerald-300/40 text-emerald-100';
+                badge.innerHTML = `<i class="fas fa-check-circle mr-1"></i> Graded (ตรวจแล้ว)`;
+            }
         }
 
         function parseSlotAnswerArray(val) {
@@ -1718,10 +1780,10 @@
                         sysPendingPill.classList.remove('hidden');
                         if (systemPendingGradersCount > 0) {
                             sysPendingPill.className = 'px-3 py-1 bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 rounded-full text-xs font-extrabold';
-                            sysPendingPill.textContent = `รอครูตรวจ ${systemPendingGradersCount} ${isMultiAttemptExam ? 'รายการ' : 'คน'}`;
+                            sysPendingPill.textContent = `รอตรวจ ${systemPendingGradersCount} ${isMultiAttemptExam ? 'รายการ' : 'คน'} (Not Graded)`;
                         } else {
                             sysPendingPill.className = 'px-3 py-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 rounded-full text-xs font-extrabold';
-                            sysPendingPill.textContent = 'ครูตรวจครบทุกคนแล้ว';
+                            sysPendingPill.textContent = 'ตรวจครบทุกคนแล้ว (Graded)';
                         }
                     } else {
                         sysPendingPill.classList.add('hidden');
@@ -1854,6 +1916,8 @@
             computedPendingQuestionsCount = pendingCount;
             computedManualGradedCount = manualGradedCount;
             computedWrongCount = Math.max(0, totalQuestions - correctCount - pendingCount);
+            isAttemptFullyGraded = (pendingCount === 0) && !isAttemptWaitingForManualGrade(attemptData, questionsData);
+            updateAttemptGradedBadgeUI();
 
             const dbScore = attemptData?.total_score !== undefined && attemptData?.total_score !== null
                 ? Number(attemptData.total_score)
@@ -1867,22 +1931,23 @@
             computedPendingPoints = Number(pendingPtsSum.toFixed(2));
             const pct = computedMaxScore > 0 ? Math.round((computedScore / computedMaxScore) * 100) : 0;
 
-            document.getElementById('navSubTitle').textContent = `${examTitle} • ${studentName}`;
+            const statusShort = isAttemptFullyGraded ? 'Graded' : 'Not Graded';
+            document.getElementById('navSubTitle').textContent = `${examTitle} • ${studentName} (${statusShort})`;
             document.getElementById('examTitleHeading').textContent = examTitle;
-            document.getElementById('examMetaText').textContent = `ผู้เข้าสอบ: ${studentName} • จำนวน ${totalQuestions} ข้อ`;
+            document.getElementById('examMetaText').textContent = `ผู้เข้าสอบ: ${studentName} • จำนวน ${totalQuestions} ข้อ • สถานะ: ${statusShort}`;
 
             document.getElementById('scoreSummaryBadge').textContent = `${computedScore} / ${computedMaxScore}`;
             if (computedPendingPoints > 0) {
                 document.getElementById('pendingDivider').classList.remove('hidden');
                 document.getElementById('pendingBox').classList.remove('hidden');
                 document.getElementById('pendingSummaryBadge').textContent = `${computedPendingPoints} คะแนน (${computedPendingQuestionsCount} ข้อ)`;
-                document.getElementById('metricScore').textContent = `${computedScore} / ${computedMaxScore} (รอครูตรวจ ${computedPendingQuestionsCount} ข้อ / ${computedPendingPoints} คะแนน)`;
+                document.getElementById('metricScore').textContent = `${computedScore} / ${computedMaxScore} (Not Graded ${computedPendingQuestionsCount} ข้อ / ${computedPendingPoints} คะแนน)`;
             } else {
                 document.getElementById('pendingDivider').classList.add('hidden');
                 document.getElementById('pendingBox').classList.add('hidden');
                 document.getElementById('metricScore').textContent = computedManualGradedCount > 0
-                    ? `${computedScore} / ${computedMaxScore} (ครูตรวจแล้ว ${computedManualGradedCount} ข้อ)`
-                    : `${computedScore} / ${computedMaxScore}`;
+                    ? `${computedScore} / ${computedMaxScore} (Graded ${computedManualGradedCount} ข้อ)`
+                    : `${computedScore} / ${computedMaxScore} (Graded)`;
             }
 
             document.getElementById('scoreProgressLabel').textContent = `${pct}%`;
@@ -1919,7 +1984,7 @@
                 ? (m.useFirstAttempt ? 'เทียบกับครั้งแรกที่คนอื่นทำ' : 'เทียบกับทุกครั้งที่คนอื่นทำ')
                 : 'เทียบกับผู้สอบทั้งหมด';
             const pendingNote = systemPendingGradersCount > 0
-                ? ` • ทั้งระบบรอครูตรวจ ${systemPendingGradersCount} ${isMultiAttemptExam ? 'รายการ' : 'คน'}`
+                ? ` • ยังไม่ตรวจ (Not Graded) ${systemPendingGradersCount} ${isMultiAttemptExam ? 'รายการ' : 'คน'}`
                 : '';
 
             document.getElementById('rankSummaryBadge').textContent = `#${m.rank} / ${m.participantCount}`;
@@ -2225,9 +2290,9 @@
                             : (graded.isPartial ? 'border-l-amber-500' : 'border-l-rose-500')));
 
                 const statusBadge = graded.isPending
-                    ? `<span class="px-2.5 py-1 bg-purple-600 text-white rounded-lg text-[10px] sm:text-xs font-extrabold"><i class="fas fa-hourglass-half mr-1"></i> รอครูตรวจ (${graded.maxPoints} คะแนน)</span>`
+                    ? `<span class="px-2.5 py-1 bg-purple-600 text-white rounded-lg text-[10px] sm:text-xs font-extrabold"><i class="fas fa-hourglass-half mr-1"></i> Not Graded (รอตรวจ ${graded.maxPoints} คะแนน)</span>`
                     : (graded.isTeacherGraded
-                        ? `<span class="px-2.5 py-1 ${graded.isCorrect ? 'bg-emerald-600' : (graded.isPartial ? 'bg-amber-500' : 'bg-rose-600')} text-white rounded-lg text-[10px] sm:text-xs font-extrabold"><i class="fas fa-user-check mr-1"></i> ครูตรวจแล้ว (${graded.earnedPoints}/${graded.maxPoints})</span>`
+                        ? `<span class="px-2.5 py-1 ${graded.isCorrect ? 'bg-emerald-600' : (graded.isPartial ? 'bg-amber-500' : 'bg-rose-600')} text-white rounded-lg text-[10px] sm:text-xs font-extrabold"><i class="fas fa-user-check mr-1"></i> Graded (${graded.earnedPoints}/${graded.maxPoints})</span>`
                         : (!isSolutionRevealed
                             ? `<span class="px-2.5 py-1 bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg text-[10px] sm:text-xs font-extrabold"><i class="fas fa-lock mr-1 text-amber-500"></i> รอเปิดเฉลย</span>`
                             : (graded.isCorrect
@@ -2289,7 +2354,7 @@
                         ${graded.isPending ? `
                             <div class="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                                 <div class="p-3 rounded-xl bg-purple-500/5 border border-purple-500/20">
-                                    <span class="text-[10px] text-purple-600 dark:text-purple-400 block">คำตอบของคุณ (รอครูตรวจ ${graded.maxPoints} คะแนน)</span>
+                                    <span class="text-[10px] text-purple-600 dark:text-purple-400 block">คำตอบของคุณ (Not Graded • รอตรวจ ${graded.maxPoints} คะแนน)</span>
                                     <span class="font-bold ${userAnswerColor}">${renderMarkdownAndMath(graded.userDisplay)}</span>
                                 </div>
                             </div>
@@ -2461,10 +2526,16 @@ window.MathJax = {
                 return;
             }
 
-            if (!questionsData || questionsData.length === 0) {
+            const attachedSolutionUrl = getAttachedSolutionFileUrl();
+            if (attachedSolutionUrl && (!questionsData || questionsData.length === 0)) {
+                window.open(attachedSolutionUrl, '_blank', 'noopener,noreferrer');
+                return;
+            }
+
+            if (!hasSolutionContentAvailable || !questionsData || questionsData.length === 0) {
                 Swal.fire({
                     icon: 'info',
-                    title: 'ไม่มีข้อมูลเฉลยสำหรับดาวน์โหลด',
+                    title: 'ไม่มีไฟล์เฉลยสำหรับชุดข้อสอบนี้',
                     confirmButtonColor: '#0284c7'
                 });
                 return;
@@ -2543,9 +2614,9 @@ window.MathJax = {
 
                 const tagClass = graded.isPending ? 'pending' : (graded.isCorrect ? 'ok' : (graded.isPartial ? 'partial' : 'no'));
                 const tagText = graded.isPending
-                    ? `รอครูตรวจ (${graded.maxPoints} คะแนน)`
+                    ? `Not Graded (${graded.maxPoints} คะแนน)`
                     : (graded.isTeacherGraded
-                        ? `ครูตรวจแล้ว (${graded.earnedPoints}/${graded.maxPoints})`
+                        ? `Graded (${graded.earnedPoints}/${graded.maxPoints})`
                         : (graded.isCorrect ? `ตอบถูก (${graded.earnedPoints}/${graded.maxPoints})` : (graded.isPartial ? `ได้บางส่วน (${graded.earnedPoints}/${graded.maxPoints})` : `ตอบผิด (0/${graded.maxPoints})`)));
 
                 const qCommentBlock = teacherQComment ? `
@@ -2575,7 +2646,7 @@ window.MathJax = {
                 `;
             }).join('');
 
-            const pendingText = computedPendingPoints > 0 ? ` (รอครูตรวจ ${computedPendingQuestionsCount} ข้อ / ${computedPendingPoints} คะแนน)` : '';
+            const pendingText = computedPendingPoints > 0 ? ` (Not Graded ${computedPendingQuestionsCount} ข้อ / ${computedPendingPoints} คะแนน)` : '';
 
             const htmlOutput = `<!DOCTYPE html>
 <html lang="th">
