@@ -66,6 +66,7 @@
         .math-prose ul { list-style-type: disc; padding-left: 1.3rem; margin: 0.3rem 0; }
         .math-prose ol { list-style-type: decimal; padding-left: 1.3rem; margin: 0.3rem 0; }
         .math-prose code { background: rgba(148, 163, 184, 0.18); padding: 0.1rem 0.3rem; border-radius: 0.3rem; font-size: 0.85em; }
+        .math-prose blockquote { border-left: 4px solid #0284c7; padding-left: 0.85rem; color: #64748b; margin: 0.4rem 0; background: rgba(2, 132, 199, 0.05); padding-top: 0.25rem; padding-bottom: 0.25rem; border-radius: 0 8px 8px 0; }
         .math-prose img { border-radius: 0.75rem; max-height: 300px; object-fit: contain; margin: 0.4rem auto; cursor: zoom-in; transition: transform 0.2s ease; }
         .math-prose img:hover { transform: scale(1.01); }
         .math-prose .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2rem 0; margin: 0.3rem 0; }
@@ -83,7 +84,7 @@
         .math-prose tbody tr:nth-child(even) td { background-color: #f8fafc; }
         .dark .math-prose tbody tr:nth-child(even) td { background-color: rgba(30, 41, 59, 0.45); }
 
-        /* สไตล์ช่องว่างรูปแบบใหม่ (Inline Blank / Dropdown / Drag & Drop) */
+        /* สไตล์ช่องว่างรูปแบบใหม่ (Inline Blank / Dropdown / Drag & Drop / Mixed Cloze) */
         .inline-blank-input {
             display: inline-block;
             min-width: 110px;
@@ -224,7 +225,7 @@
         </div>
     </div>
 
-    <!-- แผงภาพรวมข้อสอบ ลอยอยู่กึ่งกลางซ้าย (เริ่มต้นพับเก็บเพื่อไม่บังพื้นที่และไม่ตกขอบ) -->
+    <!-- แผงภาพรวมข้อสอบ ลอยอยู่กึ่งกลางซ้าย -->
     <div id="leftFloatOverview" class="fixed left-0 top-1/2 -translate-y-1/2 z-40 hidden xl:flex items-center transition-all duration-300">
         <div id="overviewCardBody" style="opacity:0; width:0px; padding:0px; overflow:hidden; pointer-events:none;" class="hitech-card rounded-r-2xl shadow-2xl backdrop-blur-md bg-white/95 dark:bg-darkbox/95 border border-sky-500/40 space-y-2 transition-all duration-300">
             <div class="flex justify-between items-center pb-1.5 border-b border-slate-200 dark:border-slate-800">
@@ -259,7 +260,7 @@
         </button>
     </div>
 
-    <!-- แถบ Navbar ด้านบน (กระชับ ไม่ตกขอบทุกขนาดหน้าจอ) -->
+    <!-- แถบ Navbar ด้านบน -->
     <nav class="glass-nav fixed w-full top-0 z-30">
         <div class="max-w-7xl mx-auto px-3 sm:px-4 h-14 flex justify-between items-center gap-2">
             <div class="flex items-center gap-2 min-w-0 flex-1">
@@ -415,7 +416,7 @@
 
         let halfTimeTriggered = false;
         let fiveMinsTriggered = false;
-        let isOverviewHidden = true; // เริ่มต้นซ่อนเพื่อประหยัดพื้นที่หน้าจอและกันตกขอบ
+        let isOverviewHidden = true;
         let isSubmitting = false;
 
         let pdfGlobalDoc = null;
@@ -426,7 +427,7 @@
         let currentStepIndex = 0;
         let examRealtimeChannel = null;
         let activeAttemptRecordId = null;
-        let selectedDragWordState = {}; // { [qId]: wordText } สำหรับโหมดคลิกเลือกคำแล้วคลิกวาง
+        let selectedDragWordState = {};
 
         // ==================== Modal ภาพรวมข้อสอบบนมือถือ/จอเล็ก ====================
         function toggleMobileOverviewModal(show) {
@@ -482,21 +483,18 @@
             `;
         }
 
-        function sortQuestionsInOrder(list) {
-            return [...(list || [])].sort((a, b) => {
-                const strA = String(a?.question_number ?? '').trim();
-                const strB = String(b?.question_number ?? '').trim();
-                const numA = Number(strA);
-                const numB = Number(strB);
+        // ==================== การเรียงลำดับเลขข้อ (รองรับทั้ง 16.1, A1, 1, 2, 10 แบบธรรมชาติเหมือน admin) ====================
+        function compareQuestionLabels(a, b) {
+            const labelA = String(a?.question_number_label ?? a?.question_number ?? '').trim();
+            const labelB = String(b?.question_number_label ?? b?.question_number ?? '').trim();
+            if (labelA && labelB && labelA !== labelB) {
+                return labelA.localeCompare(labelB, undefined, { numeric: true, sensitivity: 'base' });
+            }
+            return (Number(a?.id) || 0) - (Number(b?.id) || 0);
+        }
 
-                if (strA !== '' && strB !== '' && !Number.isNaN(numA) && !Number.isNaN(numB) && numA !== numB) {
-                    return numA - numB;
-                }
-                if (strA && strB && strA !== strB) {
-                    return strA.localeCompare(strB, undefined, { numeric: true, sensitivity: 'base' });
-                }
-                return (Number(a?.id) || 0) - (Number(b?.id) || 0);
-            });
+        function sortQuestionsInOrder(list) {
+            return [...(list || [])].sort(compareQuestionLabels);
         }
 
         function getQuestionMetaMap() {
@@ -543,6 +541,93 @@
             }
         }
 
+        function parseDropdownTokenChoices(rawChoices) {
+            const hasExplicitStar = rawChoices.some(item => String(item || '').trim().startsWith('*'));
+            const cleanedChoices = rawChoices.map((item, idx) => {
+                const rawStr = String(item || '').trim();
+                const isMarked = hasExplicitStar ? rawStr.startsWith('*') : idx === 0;
+                const label = rawStr.replace(/^\*+\s*/, '').trim();
+                return { label, isCorrect: isMarked };
+            }).filter(c => c.label !== '');
+
+            if (cleanedChoices.length > 0 && !cleanedChoices.some(c => c.isCorrect)) {
+                cleanedChoices[0].isCorrect = true;
+            }
+            return cleanedChoices;
+        }
+
+        function parseMixedClozeToken(rawInner) {
+            const trimmed = String(rawInner || '').trim();
+            const prefixMatch = trimmed.match(/^(select|dropdown|input|text|fill)\s*:\s*([\s\S]+)$/i);
+            let slotType = 'input';
+            let body = trimmed;
+            if (prefixMatch) {
+                const p = prefixMatch[1].toLowerCase();
+                slotType = (p === 'select' || p === 'dropdown') ? 'dropdown' : 'input';
+                body = prefixMatch[2].trim();
+            } else if (/^\*|^[^|]+\|\*/.test(trimmed)) {
+                slotType = 'dropdown';
+            }
+            const parts = body.split('|').map(s => s.trim()).filter(Boolean);
+            if (slotType === 'dropdown') {
+                const parsed = parseDropdownTokenChoices(parts);
+                const correctList = parsed.filter(c => c.isCorrect).map(c => c.label);
+                return {
+                    slot_type: 'dropdown',
+                    answer: correctList[0] || (parsed[0]?.label || ''),
+                    correctAnswers: correctList,
+                    acceptedAnswers: correctList,
+                    choices: parsed.map(c => c.label)
+                };
+            }
+            const cleanParts = parts.map(p => p.replace(/^\*+\s*/, '').trim()).filter(Boolean);
+            return {
+                slot_type: 'input',
+                answer: cleanParts[0] || '',
+                correctAnswers: cleanParts,
+                acceptedAnswers: cleanParts,
+                choices: cleanParts
+            };
+        }
+
+        function extractClozeBlanksFromText(rawText, activeType = 'fill_blank') {
+            const blanks = [];
+            const regex = /\[\[(.*?)\]\]/g;
+            let match;
+            while ((match = regex.exec(String(rawText || ''))) !== null) {
+                if (activeType === 'mixed_cloze') {
+                    const parsedMixed = parseMixedClozeToken(match[1]);
+                    if (parsedMixed.answer || (parsedMixed.choices && parsedMixed.choices.length > 0)) {
+                        blanks.push(parsedMixed);
+                    }
+                    continue;
+                }
+                const parts = match[1].split('|').map(s => s.trim()).filter(Boolean);
+                if (parts.length > 0) {
+                    if (activeType === 'dropdown') {
+                        const parsed = parseDropdownTokenChoices(parts);
+                        const correctList = parsed.filter(c => c.isCorrect).map(c => c.label);
+                        blanks.push({
+                            slot_type: 'dropdown',
+                            answer: correctList[0] || parsed[0].label,
+                            correctAnswers: correctList,
+                            acceptedAnswers: correctList,
+                            choices: parsed.map(c => c.label)
+                        });
+                    } else {
+                        blanks.push({
+                            slot_type: activeType === 'drag_drop' ? 'drag_drop' : 'input',
+                            answer: parts[0] || '',
+                            correctAnswers: parts,
+                            acceptedAnswers: parts,
+                            choices: parts
+                        });
+                    }
+                }
+            }
+            return blanks;
+        }
+
         function hydrateQuestionMeta(q) {
             const metaMap = getQuestionMetaMap();
             const meta = metaMap[String(q.id)] || {};
@@ -562,6 +647,19 @@
                 modeStr === 'single_multi_key'
             );
             const isMultiple = !isBonus && !isSingleMultiKey && Boolean(q.is_multiple_answers);
+
+            let cleanGradingMode = 'all';
+            if (isBonus) cleanGradingMode = 'bonus_all';
+            else if (isSingleMultiKey) cleanGradingMode = 'single_multi_key';
+            else if (['partial', 'at_least_one', 'all'].includes(modeStr)) cleanGradingMode = modeStr;
+
+            const rawLabel = (meta.question_number_label !== undefined && meta.question_number_label !== null && String(meta.question_number_label).trim() !== '')
+                ? String(meta.question_number_label).trim()
+                : (q.question_number !== undefined && q.question_number !== null ? String(q.question_number).trim() : '');
+
+            const resolvedCategoryTag = (q.category_tag !== undefined && q.category_tag !== null && String(q.category_tag).trim() !== '')
+                ? String(q.category_tag).trim()
+                : (meta.category_tag !== undefined && meta.category_tag !== null ? String(meta.category_tag).trim() : '');
 
             const rawPassageId =
                 q.shared_passage_id ??
@@ -587,13 +685,14 @@
                         : extractClozeBlanksFromText(q.question_text || '', resolvedType)));
 
             const blanks = rawBlanks.map(b => {
-                if (resolvedType === 'dropdown' && Array.isArray(b.choices) && b.choices.length > 0) {
+                if ((resolvedType === 'dropdown' || (resolvedType === 'mixed_cloze' && b.slot_type === 'dropdown')) && Array.isArray(b.choices) && b.choices.length > 0) {
                     const hasStarInChoices = b.choices.some(c => String(c || '').trim().startsWith('*'));
                     if (hasStarInChoices) {
                         const parsed = parseDropdownTokenChoices(b.choices);
                         const correctList = parsed.filter(c => c.isCorrect).map(c => c.label);
                         return {
                             ...b,
+                            slot_type: 'dropdown',
                             answer: correctList[0] || parsed[0].label,
                             correctAnswers: correctList,
                             acceptedAnswers: correctList,
@@ -612,21 +711,27 @@
 
             return {
                 ...q,
+                question_number: rawLabel || q.question_number,
+                question_number_label: rawLabel,
                 question_type: resolvedType,
-                interactive_config: interactiveCfg,
+                interactive_config: {
+                    ...interactiveCfg,
+                    blanks: blanks.length > 0 ? blanks : (interactiveCfg.blanks || [])
+                },
                 blanks,
+                category_tag: resolvedCategoryTag,
                 score: maxScore,
                 shared_passage_id: resolvedPassageId,
                 is_bonus_all: isBonus,
                 allow_multi_correct_keys: isSingleMultiKey,
                 is_multiple_answers: isMultiple,
-                multiple_grading_mode: isBonus ? 'bonus_all' : (isSingleMultiKey ? 'single_multi_key' : (q.multiple_grading_mode || meta.multiple_grading_mode || 'all'))
+                multiple_grading_mode: cleanGradingMode
             };
         }
 
         function isNewInteractiveBlankType(q) {
             const t = String(q?.question_type || '').toLowerCase();
-            return ['fill_blank', 'short_answer', 'multi_fill_blank', 'dropdown', 'drag_drop'].includes(t);
+            return ['fill_blank', 'short_answer', 'multi_fill_blank', 'dropdown', 'drag_drop', 'mixed_cloze'].includes(t);
         }
 
         function isManualOnlyQuestion(q) {
@@ -637,47 +742,84 @@
             return mode === 'manual';
         }
 
-        function parseDropdownTokenChoices(rawChoices) {
-            const hasExplicitStar = rawChoices.some(item => String(item || '').trim().startsWith('*'));
-            const cleanedChoices = rawChoices.map((item, idx) => {
-                const rawStr = String(item || '').trim();
-                const isMarked = hasExplicitStar ? rawStr.startsWith('*') : idx === 0;
-                const label = rawStr.replace(/^\*+\s*/, '').trim();
-                return { label, isCorrect: isMarked };
-            }).filter(c => c.label !== '');
+        // ==================== อัลกอริทึมคำนวณคะแนนแบบสลับลำดับคำตอบระหว่างช่อง (Order Swap DP) ====================
+        function evaluateOrderSwapClozeScore(blanks, studentArr, qMaxScore, scoringMode, matchFn) {
+            const n = blanks.length;
+            if (n === 0) return 0;
 
-            if (cleanedChoices.length > 0 && !cleanedChoices.some(c => c.isCorrect)) {
-                cleanedChoices[0].isCorrect = true;
-            }
-            return cleanedChoices;
-        }
+            const defaultPerSlot = qMaxScore / n;
+            const slotMaxScores = blanks.map(b =>
+                (b.score !== undefined && b.score !== null && b.score !== '') ? Number(b.score) : defaultPerSlot
+            );
 
-        function extractClozeBlanksFromText(rawText, activeType = 'fill_blank') {
-            const blanks = [];
-            const regex = /\[\[(.*?)\]\]/g;
-            let match;
-            while ((match = regex.exec(String(rawText || ''))) !== null) {
-                const parts = match[1].split('|').map(s => s.trim()).filter(Boolean);
-                if (parts.length > 0) {
-                    if (activeType === 'dropdown') {
-                        const parsed = parseDropdownTokenChoices(parts);
-                        const correctList = parsed.filter(c => c.isCorrect).map(c => c.label);
-                        blanks.push({
-                            answer: correctList[0] || parsed[0].label,
-                            correctAnswers: correctList,
-                            acceptedAnswers: correctList,
-                            choices: parsed.map(c => c.label)
-                        });
-                    } else {
-                        blanks.push({
-                            answer: parts[0] || '',
-                            acceptedAnswers: parts,
-                            choices: parts
-                        });
+            if (n <= 10) {
+                const fullMask = 1 << n;
+                const dp = new Array(fullMask).fill(-1);
+                const dpCount = new Array(fullMask).fill(0);
+                dp[0] = 0;
+
+                for (let sIdx = 0; sIdx < n; sIdx++) {
+                    const ansVal = studentArr[sIdx];
+                    if (ansVal === null || ansVal === undefined || String(ansVal).trim() === '') continue;
+
+                    for (let mask = fullMask - 1; mask >= 0; mask--) {
+                        if (dp[mask] < 0) continue;
+                        for (let bIdx = 0; bIdx < n; bIdx++) {
+                            if (mask & (1 << bIdx)) continue;
+                            if (matchFn(blanks[bIdx], ansVal)) {
+                                const nextMask = mask | (1 << bIdx);
+                                const nextScore = dp[mask] + slotMaxScores[bIdx];
+                                const nextCount = dpCount[mask] + 1;
+                                if (nextScore > dp[nextMask] + 1e-9 || (Math.abs(nextScore - dp[nextMask]) <= 1e-9 && nextCount > dpCount[nextMask])) {
+                                    dp[nextMask] = nextScore;
+                                    dpCount[nextMask] = nextCount;
+                                }
+                            }
+                        }
                     }
                 }
+
+                let bestScore = 0;
+                let bestCount = 0;
+                for (let mask = 0; mask < fullMask; mask++) {
+                    if (dp[mask] > bestScore + 1e-9 || (Math.abs(dp[mask] - bestScore) <= 1e-9 && dpCount[mask] > bestCount)) {
+                        bestScore = dp[mask];
+                        bestCount = dpCount[mask];
+                    }
+                }
+
+                if (scoringMode === 'all') {
+                    return bestCount === n ? qMaxScore : 0;
+                }
+                return Number(Math.min(bestScore, qMaxScore).toFixed(4));
             }
-            return blanks;
+
+            const usedBlankIndices = new Set();
+            let matchedCount = 0;
+            let earnedScore = 0;
+            for (let sIdx = 0; sIdx < n; sIdx++) {
+                const ansVal = studentArr[sIdx];
+                if (ansVal === null || ansVal === undefined || String(ansVal).trim() === '') continue;
+                let bestBlankIdx = -1;
+                let bestBlankWeight = -1;
+                for (let bIdx = 0; bIdx < n; bIdx++) {
+                    if (usedBlankIndices.has(bIdx)) continue;
+                    if (matchFn(blanks[bIdx], ansVal) && slotMaxScores[bIdx] > bestBlankWeight) {
+                        bestBlankWeight = slotMaxScores[bIdx];
+                        bestBlankIdx = bIdx;
+                    }
+                }
+                if (bestBlankIdx !== -1) {
+                    usedBlankIndices.add(bestBlankIdx);
+                    matchedCount++;
+                    earnedScore += bestBlankWeight;
+                }
+            }
+
+            if (scoringMode === 'all') {
+                return matchedCount === n ? qMaxScore : 0;
+            }
+            return Number(Math.min(earnedScore, qMaxScore).toFixed(4));
         }
 
         function readLocalExamFilesMetaForExam(targetExamId) {
@@ -722,7 +864,7 @@
                 '';
 
             const url = normalizeFileUrl(rawUrl);
-            const fallbackCode = (examObj.exam_code || examObj.title || 'exam-sheet').toString().trim().replace(/[^\w\u0E00-\u0E7F-]+/g, '-');
+            const fallbackCode = (examObj.exam_code || examObj.title || 'exam-sheet').toString().trim().replace(/[^\w฀-๿-]+/g, '-');
             const defaultName = url.toLowerCase().includes('.pdf') || examObj.pdf_url ? `${fallbackCode}.pdf` : `${fallbackCode}`;
             const fileName =
                 examObj.exam_file_name ||
@@ -901,7 +1043,7 @@
             });
         }
 
-        // ==================== ระบบจัดการคำตอบรูปแบบใหม่ (Fill Blank / Multi-Blank / Dropdown / Drag & Drop) ====================
+        // ==================== ระบบจัดการคำตอบรูปแบบใหม่ (Fill Blank / Multi-Blank / Dropdown / Drag & Drop / Mixed Cloze) ====================
         function getStudentBlankArray(qId, slotCount) {
             const raw = studentAnswers[qId];
             let arr = [];
@@ -1018,8 +1160,21 @@
             let slotCounter = 0;
             const withTokens = String(rawText || '').replace(/\[\[(.*?)\]\]/g, (_, inner) => {
                 const idx = slotCounter++;
-                const parts = inner.split('|').map(s => s.trim()).filter(Boolean);
                 const val = currentArr[idx] || '';
+
+                if (qType === 'mixed_cloze') {
+                    const parsed = parseMixedClozeToken(inner);
+                    if (parsed.slot_type === 'dropdown') {
+                        const cleanLabels = parsed.choices || [];
+                        const optionsHtml = [`<option value="">-- เลือกคำตอบ --</option>`]
+                            .concat(cleanLabels.map(opt => `<option value="${escapeHtmlText(opt)}" ${val === opt ? 'selected' : ''}>${escapeHtmlText(opt)}</option>`))
+                            .join('');
+                        return `CLZSLOT_${idx}_START<select onchange="saveSlotBlankAnswer('${qId}', ${idx}, this.value, ${totalSlots}, false)" class="inline-dropdown-select text-cyan-800 dark:text-cyan-200">${optionsHtml}</select>CLZSLOT_${idx}_END`;
+                    }
+                    return `CLZSLOT_${idx}_START<input type="text" value="${escapeHtmlText(val)}" oninput="saveSlotBlankAnswer('${qId}', ${idx}, this.value, ${totalSlots}, false)" placeholder="ช่องที่ ${idx + 1}" class="math-editable inline-blank-input" />CLZSLOT_${idx}_END`;
+                }
+
+                const parts = inner.split('|').map(s => s.trim()).filter(Boolean);
 
                 if (qType === 'dropdown') {
                     const cleanLabels = parseDropdownTokenChoices(parts).map(c => c.label);
@@ -1040,7 +1195,6 @@
                 return `CLZSLOT_${idx}_START<input type="text" value="${escapeHtmlText(val)}" oninput="saveSlotBlankAnswer('${qId}', ${idx}, this.value, ${totalSlots}, false)" placeholder="ช่องที่ ${idx + 1}" class="math-editable inline-blank-input" />CLZSLOT_${idx}_END`;
             });
 
-            // แยก HTML ของ input/select/dropzone ออกก่อนผ่าน Markdown เพื่อไม่ให้ Marked แปลงเพี้ยน
             const slotHtmlMap = [];
             const protectedSlotText = withTokens.replace(/CLZSLOT_(\d+)_START([\s\S]*?)CLZSLOT_\1_END/g, (_, idxStr, innerHtml) => {
                 const tokenIdx = slotHtmlMap.length;
@@ -1080,7 +1234,7 @@
                 const isUsed = currentArr.includes(w);
                 const isPicked = selectedWord === w;
                 return `
-                    <button type="button" draggable="true" ondragstart="handleWordChipDragStart(event, '${qId}', '${escapeHtmlText(w).replace(/'/g, "\\'")}')" onclick="selectDragWordChip('${qId}', '${escapeHtmlText(w).replace(/'/g, "\\'")}')" class="drag-word-chip ${isUsed ? 'used-chip' : ''} ${isPicked ? 'selected-chip' : ''}">
+                    <button type="button" draggable="true" ondragstart="handleWordChipDragStart(event, '${qId}', '${escapeHtmlText(w).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}')" onclick="selectDragWordChip('${qId}', '${escapeHtmlText(w).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}')" class="drag-word-chip ${isUsed ? 'used-chip' : ''} ${isPicked ? 'selected-chip' : ''}">
                         <i class="fas fa-grip-vertical text-[10px] opacity-60 mr-1"></i>${escapeHtmlText(w)}
                     </button>
                 `;
@@ -1102,7 +1256,7 @@
             const prev = document.getElementById(`essay-math-preview-${qId}`);
             if (!ta || !prev) return;
             const val = ta.value || '';
-            if (/(\$|\\\(|\\\[)/.test(val)) {
+            if (/(\$|\\(|\\[)/.test(val)) {
                 prev.classList.remove('hidden');
                 prev.innerHTML = renderStudentMathText(val);
             } else {
@@ -1133,18 +1287,18 @@
         };
 
         function buildEssayMathToolbar(qId, currentVal) {
-            const hasMath = /(\$|\\\(|\\\[)/.test(currentVal || '');
+            const hasMath = /(\$|\\(|\\[)/.test(currentVal || '');
             const mathButtons = [
                 { label: '$x^2$', snippet: '$x^2$' },
                 { label: '$x_n$', snippet: '$x_n$' },
-                { label: '$\\frac{a}{b}$', snippet: '$\\frac{a}{b}$' },
-                { label: '$\\sqrt{x}$', snippet: '$\\sqrt{x}$' },
-                { label: '$\\sum$', snippet: '$\\sum_{i=1}^{n} x_i$' },
-                { label: '$\\int$', snippet: '$\\int_{a}^{b} f(x)\\,dx$' },
-                { label: '$\\pi$', snippet: '$\\pi$' },
-                { label: '$\\theta$', snippet: '$\\theta$' },
-                { label: '$\\le$', snippet: '$\\le$' },
-                { label: '$\\ge$', snippet: '$\\ge$' },
+                { label: '$\frac{a}{b}$', snippet: '$\frac{a}{b}$' },
+                { label: '$\sqrt{x}$', snippet: '$\sqrt{x}$' },
+                { label: '$\sum$', snippet: '$\sum_{i=1}^{n} x_i$' },
+                { label: '$\int$', snippet: '$\int_{a}^{b} f(x)\,dx$' },
+                { label: '$\pi$', snippet: '$\pi$' },
+                { label: '$\theta$', snippet: '$\theta$' },
+                { label: '$\le$', snippet: '$\le$' },
+                { label: '$\ge$', snippet: '$\ge$' },
                 { label: '$$...$$', snippet: '\n$$\\frac{a}{b}$$\n' }
             ];
 
@@ -1262,11 +1416,12 @@
             }
         }
 
-        function getChoiceLabels(formatType) {
-            if (formatType === 'th_num') return ['ก', 'ข', 'ค', 'ง', 'จ'];
-            if (formatType === 'upper') return ['A', 'B', 'C', 'D', 'E'];
-            if (formatType === 'lower') return ['a', 'b', 'c', 'd', 'e'];
-            return ['1', '2', '3', '4', '5'];
+        function getChoiceLabels(formatType, count = 5) {
+            let fullList = ['1', '2', '3', '4', '5'];
+            if (formatType === 'th_num') fullList = ['ก', 'ข', 'ค', 'ง', 'จ'];
+            else if (formatType === 'upper') fullList = ['A', 'B', 'C', 'D', 'E'];
+            else if (formatType === 'lower') fullList = ['a', 'b', 'c', 'd', 'e'];
+            return fullList.slice(0, count);
         }
 
         function getChoiceFormatLabelText(formatType) {
@@ -1334,16 +1489,18 @@
             if (isBonusAll) return fullPoints;
             if (!isQuestionAnsweredValue(studentAns)) return 0;
 
-            // รูปแบบคำตอบใหม่: เติมคำสั้น / เติมคำหลายช่อง / Dropdown / Drag & Drop
+            // รูปแบบคำตอบใหม่: เติมคำสั้น / เติมคำหลายช่อง / Dropdown / Drag & Drop / Mixed Cloze
             if (isNewInteractiveBlankType(hydrated)) {
                 const cfg = hydrated.interactive_config || {};
                 const blanks = Array.isArray(hydrated.blanks) ? hydrated.blanks : [];
-                const isMultiBlank = qType === 'multi_fill_blank' || qType === 'dropdown' || qType === 'drag_drop' || cfg.layout_mode === 'inline_multi' || blanks.length > 0;
+                const isMultiBlank = qType === 'multi_fill_blank' || qType === 'dropdown' || qType === 'drag_drop' || qType === 'mixed_cloze' || cfg.layout_mode === 'inline_multi' || blanks.length > 0;
+                const scoringMode = cfg.scoring_mode || 'partial';
+                const matchMode = cfg.match_mode || 'exact';
 
-                if (qType === 'dropdown') {
+                if (isMultiBlank) {
                     const effectiveBlanks = blanks.length > 0
                         ? blanks
-                        : extractClozeBlanksFromText(hydrated.question_text || '', 'dropdown');
+                        : extractClozeBlanksFromText(hydrated.question_text || '', qType);
                     if (effectiveBlanks.length === 0) return 0;
 
                     let studentArr = studentAns;
@@ -1351,6 +1508,44 @@
                         try { studentArr = JSON.parse(studentArr); } catch (e) { studentArr = [studentArr]; }
                     }
                     if (!Array.isArray(studentArr)) return 0;
+
+                    const checkSlotMatch = (b, rawStudentVal) => {
+                        const sVal = String(rawStudentVal ?? '').trim();
+                        if (!sVal) return false;
+
+                        const isDropdownSlot = qType === 'dropdown' || (qType === 'mixed_cloze' && b.slot_type === 'dropdown');
+                        if (isDropdownSlot) {
+                            const cleanActual = sVal.replace(/^\*+\s*/, '').trim().toLowerCase();
+                            const validAnswers = (Array.isArray(b.correctAnswers) && b.correctAnswers.length > 0)
+                                ? b.correctAnswers
+                                : (Array.isArray(b.acceptedAnswers) && b.acceptedAnswers.length > 0 ? b.acceptedAnswers : [b.answer]);
+                            return validAnswers.some(ans => String(ans || '').replace(/^\*+\s*/, '').trim().toLowerCase() === cleanActual);
+                        }
+
+                        if (window.SmartExamGrader && typeof window.SmartExamGrader.isSingleBlankMatch === 'function') {
+                            const acceptedSpec = (Array.isArray(b.acceptedAnswers) && b.acceptedAnswers.length > 0)
+                                ? b.acceptedAnswers
+                                : ((Array.isArray(b.choices) && b.choices.length > 0 && qType !== 'drag_drop') ? b.choices : [b.answer]);
+                            return window.SmartExamGrader.isSingleBlankMatch(sVal, acceptedSpec, {
+                                isMathMode: hydrated.is_math !== false,
+                                matchMode
+                            });
+                        }
+
+                        const actualLower = sVal.toLowerCase();
+                        const acceptableList = (Array.isArray(b.acceptedAnswers) && b.acceptedAnswers.length > 0)
+                            ? b.acceptedAnswers
+                            : ((Array.isArray(b.choices) && b.choices.length > 0 && qType !== 'drag_drop') ? b.choices : [b.answer]);
+                        return acceptableList.some(acc => {
+                            const cleanAcc = String(acc || '').trim().toLowerCase();
+                            if (!cleanAcc) return false;
+                            return matchMode === 'contains' ? actualLower.includes(cleanAcc) : actualLower === cleanAcc;
+                        });
+                    };
+
+                    if (cfg.allow_order_swap === true) {
+                        return evaluateOrderSwapClozeScore(effectiveBlanks, studentArr, fullPoints, scoringMode, checkSlotMatch);
+                    }
 
                     const rawWeights = effectiveBlanks.map(b => {
                         const v = (b.score !== undefined && b.score !== null && b.score !== '')
@@ -1367,51 +1562,42 @@
                     let weightedEarned = 0;
 
                     effectiveBlanks.forEach((b, idx) => {
-                        const sVal = String(studentArr[idx] ?? '').trim();
-                        if (!sVal) return;
-                        const validAnswers = Array.isArray(b.correctAnswers) && b.correctAnswers.length > 0
-                            ? b.correctAnswers
-                            : (Array.isArray(b.acceptedAnswers) && b.acceptedAnswers.length > 0
-                                ? b.acceptedAnswers
-                                : [b.answer]);
-                        const isMatch = validAnswers.some(ans => String(ans || '').replace(/^\*+\s*/, '').trim() === sVal);
-                        if (isMatch) {
+                        if (checkSlotMatch(b, studentArr[idx])) {
                             matchedCount++;
                             weightedEarned += Number(slotWeights[idx] || 0);
                         }
                     });
 
-                    const scoringMode = cfg.scoring_mode || 'partial';
                     if (scoringMode === 'all') {
                         return matchedCount === effectiveBlanks.length ? fullPoints : 0;
                     }
-                    return Number(weightedEarned.toFixed(4));
+                    return Number(Math.min(weightedEarned, fullPoints).toFixed(4));
                 }
 
-                if (window.SmartExamGrader) {
-                    if (isMultiBlank) {
-                        const res = window.SmartExamGrader.gradeMultiBlankQuestion(studentAns, {
-                            question_text: hydrated.question_text || '',
-                            blanks,
-                            correct_answer: hydrated.correct_answer,
-                            max_score: fullPoints,
-                            is_math: hydrated.is_math !== false,
-                            match_mode: cfg.match_mode || 'exact',
-                            scoring_mode: cfg.scoring_mode || 'partial',
-                            onlyFirstChoiceIsCorrect: (qType === 'drag_drop')
-                        });
-                        return Number((res?.earnedScore || 0).toFixed(4));
-                    }
+                // Single Box Fill Blank
+                const acceptedSpec = Array.isArray(cfg.accepted_answers) && cfg.accepted_answers.length > 0
+                    ? cfg.accepted_answers
+                    : (hydrated.acceptable_answers || hydrated.correct_answer || '');
 
-                    const acceptedSpec = Array.isArray(cfg.accepted_answers) && cfg.accepted_answers.length > 0
-                        ? cfg.accepted_answers
-                        : (hydrated.acceptable_answers || hydrated.correct_answer || '');
+                if (window.SmartExamGrader && typeof window.SmartExamGrader.isSingleBlankMatch === 'function') {
                     const matched = window.SmartExamGrader.isSingleBlankMatch(studentAns, acceptedSpec, {
                         isMathMode: hydrated.is_math !== false,
-                        matchMode: cfg.match_mode || 'exact'
+                        matchMode
                     });
                     return matched ? fullPoints : 0;
                 }
+
+                const studentStr = String(studentAns).trim().toLowerCase();
+                let acceptedList = Array.isArray(acceptedSpec) ? acceptedSpec : [acceptedSpec];
+                if (typeof acceptedSpec === 'string' && acceptedSpec.trim().startsWith('[')) {
+                    try { acceptedList = JSON.parse(acceptedSpec); } catch (_) { acceptedList = [acceptedSpec]; }
+                }
+                const isMatched = acceptedList.some(acc => {
+                    const cleanAcc = String(acc || '').trim().toLowerCase();
+                    if (!cleanAcc) return false;
+                    return matchMode === 'contains' ? studentStr.includes(cleanAcc) : studentStr === cleanAcc;
+                });
+                return isMatched ? fullPoints : 0;
             }
 
             let correctAnsArr = hydrated.correct_answer;
@@ -1515,16 +1701,23 @@
 
             let rangeBadge = '';
             if (Array.isArray(childQuestions) && childQuestions.length > 0) {
-                const nums = childQuestions
-                    .map(c => Number(c.question_number))
-                    .filter(n => !Number.isNaN(n) && n > 0)
-                    .sort((a, b) => a - b);
+                const labels = childQuestions
+                    .map(c => String(c.question_number_label ?? c.question_number ?? '').trim())
+                    .filter(Boolean);
 
-                if (nums.length > 0) {
-                    const isContiguous = nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
-                    if (nums.length === 1) rangeBadge = `ใช้ตอบข้อที่ ${nums[0]}`;
-                    else if (isContiguous) rangeBadge = `ใช้ตอบข้อที่ ${nums[0]}-${nums[nums.length - 1]}`;
-                    else rangeBadge = `ใช้ตอบข้อที่ ${nums.join(', ')}`;
+                if (labels.length === 1) {
+                    rangeBadge = `ใช้ตอบข้อที่ ${labels[0]}`;
+                } else if (labels.length > 1) {
+                    const allPureInts = labels.every(l => /^\d+$/.test(l));
+                    if (allPureInts) {
+                        const nums = labels.map(Number).sort((a, b) => a - b);
+                        const isContiguous = nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
+                        rangeBadge = isContiguous
+                            ? `ใช้ตอบข้อที่ ${nums[0]}-${nums[nums.length - 1]}`
+                            : `ใช้ตอบข้อที่ ${nums.join(', ')}`;
+                    } else {
+                        rangeBadge = `ใช้ตอบข้อที่ ${labels.join(', ')}`;
+                    }
                 }
             }
 
@@ -1535,7 +1728,7 @@
                             <span class="font-extrabold text-xs text-teal-700 dark:text-teal-300 flex items-center gap-1.5">
                                 <i class="fas fa-book-open"></i> ${escapeHtmlText(title)}
                             </span>
-                            ${rangeBadge ? `<span class="px-2 py-0.5 bg-teal-600 text-white font-bold text-[10px] rounded">${rangeBadge}</span>` : ''}
+                            ${rangeBadge ? `<span class="px-2 py-0.5 bg-teal-600 text-white font-bold text-[10px] rounded">${escapeHtmlText(rangeBadge)}</span>` : ''}
                         </div>
                         <div class="text-xs text-slate-800 dark:text-slate-100 leading-relaxed math-prose">
                             ${renderedContent}
@@ -1551,7 +1744,7 @@
                         <span class="font-extrabold text-xs sm:text-sm text-teal-700 dark:text-teal-300 flex items-center gap-1.5">
                             <i class="fas fa-book-open"></i> ${escapeHtmlText(title)}
                         </span>
-                        ${rangeBadge ? `<span class="px-2.5 py-0.5 bg-teal-600 text-white font-bold text-[11px] rounded-md shadow-sm">${rangeBadge}</span>` : ''}
+                        ${rangeBadge ? `<span class="px-2.5 py-0.5 bg-teal-600 text-white font-bold text-[11px] rounded-md shadow-sm">${escapeHtmlText(rangeBadge)}</span>` : ''}
                     </div>
                     <div class="text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-relaxed math-prose">
                         ${renderedContent}
@@ -1706,7 +1899,8 @@
             const answerCardTitle = document.getElementById('answerCardTitle');
             const viewModeToggleContainer = document.getElementById('viewModeToggleContainer');
 
-            const hasPdf = exam.pdf_url && exam.pdf_url.trim() !== '';
+            const isOnlineDelivery = exam.delivery_type === 'online';
+            const hasPdf = !isOnlineDelivery && exam.pdf_url && exam.pdf_url.trim() !== '';
 
             if (hasPdf) {
                 if (pdfCard) pdfCard.classList.remove('hidden');
@@ -1953,7 +2147,7 @@
 
         function buildOverviewButtonsHtml(answerable) {
             return answerable.map((q, idx) => {
-                const qNum = q.question_number || (idx + 1);
+                const qNum = q.question_number_label || q.question_number || (idx + 1);
                 const isAnswered = isQuestionAnsweredValue(studentAnswers[q.id]);
                 const isFlagged = flaggedQuestions[q.id];
                 const isCurrent = (idx === currentStepIndex);
@@ -1970,8 +2164,8 @@
                     : '';
 
                 return `
-                    <button onclick="scrollToQuestion('${q.id}')" title="${isCurrent ? `กำลังอยู่ที่ข้อ ${qNum}` : `ไปยังข้อ ${qNum}`}" class="h-7 rounded-md font-bold text-[10px] border flex items-center justify-center transition-all relative ${bgClass} ${currentRingClass}">
-                        ${qNum}
+                    <button onclick="scrollToQuestion('${q.id}')" title="${isCurrent ? `กำลังอยู่ที่ข้อ ${escapeHtmlText(String(qNum))}` : `ไปยังข้อ ${escapeHtmlText(String(qNum))}`}" class="h-7 px-1 rounded-md font-bold text-[10px] border flex items-center justify-center transition-all relative truncate ${bgClass} ${currentRingClass}">
+                        ${escapeHtmlText(String(qNum))}
                         ${isFlagged && !isAnswered ? '<span class="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-amber-500 rounded-full border border-white"></span>' : ''}
                     </button>
                 `;
@@ -2005,7 +2199,7 @@
             const floatCurrentLabel = document.getElementById('floatCurrentQuestionLabel');
             if (floatCurrentLabel) {
                 if (currentActiveQ) {
-                    const activeNum = currentActiveQ.question_number || (currentStepIndex + 1);
+                    const activeNum = currentActiveQ.question_number_label || currentActiveQ.question_number || (currentStepIndex + 1);
                     floatCurrentLabel.textContent = `ข้อ ${activeNum}`;
                 } else {
                     floatCurrentLabel.textContent = '-';
@@ -2020,9 +2214,12 @@
         }
 
         function getCleanQuestionText(q) {
-            let raw = q.question_text || q.content || '';
-            let cleaned = raw.replace(/^(?:<[^>]+>)*\s*(?:ข้อที่\s*\d+|ข้อ\s*\d+[\.\)]?)\s*(?:<\/[^>]+>)*\s*/i, '').trim();
-            cleaned = cleaned.replace(/^(?:<[^>]+>)*\s*\d+[\.\)]\s*(?:<\/[^>]+>)*\s*/i, '').trim();
+            const raw = q.question_text || q.content || '';
+            const qLabel = String(q.question_number_label || q.question_number || '').trim();
+            if (!qLabel) return raw;
+            const escapedLabel = qLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const exactPrefixRegex = new RegExp(`^(?:<[^>]+>)*\\s*(?:ข้อที่\\s*${escapedLabel}|ข้อ\\s*${escapedLabel}|${escapedLabel}[\\.\\)])\\s*(?:<\\/[^>]+>)*\\s*`, 'i');
+            const cleaned = raw.replace(exactPrefixRegex, '').trim();
             return cleaned || raw;
         }
 
@@ -2031,8 +2228,8 @@
             if (typeof raw === 'string') {
                 try { raw = JSON.parse(raw); } catch (e) { raw = raw.split(',').map(s => s.trim()); }
             }
-            let list = (Array.isArray(raw) && raw.length > 0) ? raw : standardLabels;
-            return Array.from(new Set(list.map(o => String(o).trim()))).filter(o => o !== '');
+            const list = (Array.isArray(raw) && raw.length > 0) ? raw : standardLabels;
+            return list.map(o => String(o).trim()).filter(o => o !== '');
         }
 
         function buildSingleQuestionCardHtml(q, displayIdx, standardLabels, hasPdf, isStepMode = false, totalStepCount = 0) {
@@ -2042,17 +2239,21 @@
             const isMultiple = !!q.is_multiple_answers;
             const opts = getParsedOptions(q.options, standardLabels);
 
-            const qNum = q.question_number || (displayIdx + 1);
+            const qNum = escapeHtmlText(String(q.question_number_label || q.question_number || (displayIdx + 1)));
+            const qScoreVal = q.score !== undefined && q.score !== null ? Number(q.score) : 1;
+            const scoreChipHtml = `<span class="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 font-bold text-[10px]">${qScoreVal} คะแนน</span>`;
             const isFlagged = flaggedQuestions[q.id];
             const cleanQText = getCleanQuestionText(q);
             const stepSuffix = isStepMode ? ` / ${totalStepCount}` : '';
 
-            // ==================== โจทย์รูปแบบใหม่: เติมคำสั้น / เติมคำหลายช่อง / Dropdown / Drag & Drop ====================
+            // ==================== โจทย์รูปแบบใหม่: เติมคำสั้น / เติมคำหลายช่อง / Dropdown / Drag & Drop / Mixed Cloze ====================
             if (isInteractiveBlank) {
                 const hasInlineSlots = /\[\[(.*?)\]\]/.test(cleanQText);
                 const cfg = q.interactive_config || {};
                 const unitLabel = q.unit || cfg.unit || '';
                 const singleVal = Array.isArray(studentAnswers[q.id]) ? (studentAnswers[q.id][0] || '') : (studentAnswers[q.id] || '');
+                const allowOrderSwap = cfg.allow_order_swap === true;
+                const supportsOrderSwap = hasInlineSlots && (qType === 'fill_blank' || qType === 'multi_fill_blank' || qType === 'dropdown' || qType === 'drag_drop' || qType === 'mixed_cloze');
 
                 let typeBadgeText = 'เติมคำตอบ';
                 let typeBadgeCls = 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30';
@@ -2062,10 +2263,17 @@
                 } else if (qType === 'drag_drop') {
                     typeBadgeText = 'ลากคำเติมช่องว่าง';
                     typeBadgeCls = 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30';
+                } else if (qType === 'mixed_cloze') {
+                    typeBadgeText = 'ผสม Dropdown + เติมคำในช่องว่าง';
+                    typeBadgeCls = 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30';
                 } else if (hasInlineSlots || qType === 'multi_fill_blank') {
                     typeBadgeText = 'เติมคำหลายช่อง';
                     typeBadgeCls = 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
                 }
+
+                const swapBadgeHtml = (supportsOrderSwap && allowOrderSwap)
+                    ? `<span class="px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-600 dark:text-violet-300 border border-violet-500/30 font-bold text-[10px]"><i class="fas fa-shuffle mr-1"></i>สลับลำดับคำตอบได้</span>`
+                    : '';
 
                 const questionBodyHtml = hasInlineSlots
                     ? `<div class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white leading-loose math-prose">${renderInteractiveClozeHtml(q, cleanQText)}</div>`
@@ -2087,6 +2295,8 @@
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span class="font-extrabold text-xs sm:text-sm text-sky-600 dark:text-sky-400">ข้อที่ ${qNum}${stepSuffix}</span>
                                 <span class="px-2 py-0.5 border font-bold text-[10px] rounded-md ${typeBadgeCls}">${typeBadgeText}</span>
+                                ${swapBadgeHtml}
+                                ${scoreChipHtml}
                             </div>
                             <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0">
                                 <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
@@ -2107,13 +2317,14 @@
                     return `
                         <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-4 sm:p-6 bg-white/75 dark:bg-darkinput/75 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-3.5 shadow-sm relative">
                             <div class="flex items-center justify-between gap-2 flex-wrap">
-                                <span class="font-extrabold text-xs sm:text-sm text-amber-600 dark:text-amber-400">ข้อที่ ${qNum}${stepSuffix} (อัตนัย)</span>
-                                <div class="flex items-center gap-2">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-extrabold text-xs sm:text-sm text-amber-600 dark:text-amber-400">ข้อที่ ${qNum}${stepSuffix} (อัตนัย)</span>
                                     <span class="px-2 py-0.5 bg-amber-500/15 text-amber-600 border border-amber-500/30 font-bold text-[10px] rounded-md">เขียนตอบ</span>
-                                    <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
-                                        <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
-                                    </button>
+                                    ${scoreChipHtml}
                                 </div>
+                                <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
+                                    <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
+                                </button>
                             </div>
                             <div class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white leading-relaxed math-prose">
                                 ${renderedQText}
@@ -2170,6 +2381,7 @@
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span class="font-extrabold text-xs sm:text-sm text-sky-600 dark:text-sky-400">ข้อที่ ${qNum}${stepSuffix}</span>
                                 ${isMultiple ? '<span class="px-2 py-0.5 bg-indigo-500/20 text-indigo-500 text-[10px] font-bold rounded-md">เลือกได้หลายคำตอบ</span>' : ''}
+                                ${scoreChipHtml}
                             </div>
                             <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0">
                                 <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
@@ -2189,14 +2401,15 @@
             if (isEssay) {
                 return `
                     <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-3.5 bg-slate-50/70 dark:bg-slate-900/70 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5 relative">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="font-extrabold text-xs text-amber-600 dark:text-amber-400">ข้อ ${qNum}${stepSuffix} (อัตนัย)</span>
-                            <div class="flex items-center gap-1.5">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="font-extrabold text-xs text-amber-600 dark:text-amber-400">ข้อ ${qNum}${stepSuffix} (อัตนัย)</span>
                                 <span class="px-2 py-0.5 bg-amber-500 text-white font-bold text-[9px] rounded">เขียนตอบ</span>
-                                <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
-                                    <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : ''}</span>
-                                </button>
+                                ${scoreChipHtml}
                             </div>
+                            <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
+                                <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : ''}</span>
+                            </button>
                         </div>
                         ${cleanQText ? `<div class="text-xs font-semibold text-slate-800 dark:text-slate-200 bg-white/70 dark:bg-slate-800/70 p-2.5 rounded-lg border leading-relaxed math-prose">${renderedQText}</div>` : ''}
                         ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-48') : ''}
@@ -2256,8 +2469,9 @@
             }
 
             const formatType = currentExam?.choice_format || 'num';
-            const standardLabels = getChoiceLabels(formatType);
-            const hasPdf = currentExam?.pdf_url && currentExam.pdf_url.trim() !== '';
+            const standardLabels = getChoiceLabels(formatType, 5);
+            const isOnlineDelivery = currentExam?.delivery_type === 'online';
+            const hasPdf = !isOnlineDelivery && currentExam?.pdf_url && currentExam.pdf_url.trim() !== '';
 
             // ==================== โหมดทีละข้อ (Step Mode - ค่าเริ่มต้น) ====================
             if (currentViewMode === 'step') {
@@ -2394,10 +2608,10 @@
                     oscillator.start();
                     oscillator.stop(audioCtx.currentTime + 0.3);
                 } else if (type === 'five_mins') {
-                    let now = audioCtx.currentTime;
+                    const now = audioCtx.currentTime;
                     [0, 0.25, 0.5].forEach((delay) => {
-                        let osc = audioCtx.createOscillator();
-                        let gain = audioCtx.createGain();
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
                         osc.type = 'triangle';
                         osc.frequency.setValueAtTime(587.33, now + delay);
                         gain.gain.setValueAtTime(0.15, now + delay);
@@ -2518,9 +2732,9 @@
             if (isSubmitting) return;
 
             const answerable = getAnswerableQuestions();
-            let unanswered = [];
+            const unanswered = [];
             answerable.forEach((q, idx) => {
-                const qNum = q.question_number || (idx + 1);
+                const qNum = q.question_number_label || q.question_number || (idx + 1);
                 if (!isQuestionAnsweredValue(studentAnswers[q.id])) {
                     unanswered.push(qNum);
                     const box = document.getElementById(`q-box-${q.id}`);
@@ -2531,7 +2745,7 @@
             if (unanswered.length > 0) {
                 const res1 = await Swal.fire({
                     title: 'คุณยังทำข้อสอบไม่ครบทุกข้อ!',
-                    html: `มีข้อที่ยังไม่ได้ตอบดังนี้:<br><b class="text-red-500 text-sm">ข้อที่: ${unanswered.join(', ')}</b><br><br>ระบบได้ทำเครื่องหมายกรอบสีแดงไว้ ต้องการดำเนินการต่อหรือไม่?`,
+                    html: `มีข้อที่ยังไม่ได้ตอบดังนี้:<br><b class="text-red-500 text-sm">ข้อที่: ${escapeHtmlText(unanswered.join(', '))}</b><br><br>ระบบได้ทำเครื่องหมายกรอบสีแดงไว้ ต้องการดำเนินการต่อหรือไม่?`,
                     icon: 'warning',
                     showCancelButton: true,
                     confirmButtonText: 'ดำเนินการต่อ',
@@ -2617,12 +2831,12 @@
             answerableQuestions.forEach(q => {
                 const maxQScore = Number(q.score);
                 maxTotalScore += (!Number.isNaN(maxQScore) && maxQScore >= 0) ? maxQScore : 1;
-                const qEarned = Math.round(calculateQuestionScore(q, studentAnswers[q.id]) * 100) / 100;
+                const qEarned = Math.round(calculateQuestionScore(q, studentAnswers[q.id]) * 1000) / 1000;
                 questionScoresMap[String(q.id)] = qEarned;
                 totalScore += qEarned;
             });
 
-            const roundedTotalScore = Math.round(totalScore * 100) / 100;
+            const roundedTotalScore = Math.round(totalScore * 1000) / 1000;
             const studentId = getValidatedStudentId();
 
             if (!studentId || studentId === '00000000-0000-0000-0000-000000000000') {
@@ -2705,7 +2919,7 @@
             localStorage.removeItem(`exam_flags_${examId}_${currentStudentId}`);
 
             try {
-                let progress = JSON.parse(localStorage.getItem('student_in_progress_exams') || '{}');
+                const progress = JSON.parse(localStorage.getItem('student_in_progress_exams') || '{}');
                 delete progress[examId];
                 localStorage.setItem('student_in_progress_exams', JSON.stringify(progress));
             } catch (e) {}
@@ -2747,7 +2961,7 @@
             Swal.fire({
                 icon: 'success',
                 title: isTimeout ? 'หมดเวลาและส่งข้อสอบอัตโนมัติแล้ว!' : 'ส่งข้อสอบสำเร็จ!',
-                text: `คะแนนเบื้องต้นของคุณ: ${roundedTotalScore} / ${Math.round(maxTotalScore * 100) / 100}`,
+                text: `คะแนนเบื้องต้นของคุณ: ${roundedTotalScore} / ${Math.round(maxTotalScore * 1000) / 1000}`,
                 confirmButtonText: 'ดูผลการสอบและเฉลย',
                 allowOutsideClick: false
             }).then(() => {
