@@ -515,9 +515,9 @@
                     <i class="fas fa-paper-plane text-[11px]"></i> <span>ส่งข้อสอบ</span>
                 </button>
 
-                <button id="themeToggle"
-                    class="w-8 h-8 flex items-center justify-center rounded-lg bg-white dark:bg-darkinput border border-slate-200 dark:border-slate-800 shrink-0"
-                    title="สลับธีม">
+                <button id="themeToggle" type="button" onclick="toggleThemeMode()"
+                    class="w-8 h-8 flex items-center justify-center rounded-lg bg-white dark:bg-darkinput border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-sky-400 transition-all cursor-pointer shrink-0"
+                    title="สลับธีมมืด/สว่าง">
                     <i class="fas fa-moon text-xs" id="themeIcon"></i>
                 </button>
             </div>
@@ -646,6 +646,50 @@
     </main>
 
     <script>
+        const THEME_STORAGE_KEY = 'lms_theme_mode';
+
+        function applyThemeMode(mode, persist = true) {
+            const isDark = mode === 'dark';
+            const rootEl = document.documentElement;
+            const iconEl = document.getElementById('themeIcon');
+
+            rootEl.classList.toggle('dark', isDark);
+            rootEl.classList.toggle('light', !isDark);
+
+            if (iconEl) {
+                iconEl.classList.remove('fa-moon', 'fa-sun', 'text-amber-400');
+                if (isDark) {
+                    iconEl.classList.add('fa-sun', 'text-amber-400');
+                } else {
+                    iconEl.classList.add('fa-moon');
+                }
+            }
+
+            if (persist) {
+                try {
+                    localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+                } catch (_) { }
+            }
+        }
+
+        function getInitialThemeMode() {
+            try {
+                const saved = localStorage.getItem(THEME_STORAGE_KEY);
+                if (saved === 'dark' || saved === 'light') return saved;
+            } catch (_) { }
+            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                return 'dark';
+            }
+            return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+        }
+
+        window.toggleThemeMode = function () {
+            const nextIsDark = !document.documentElement.classList.contains('dark');
+            applyThemeMode(nextIsDark ? 'dark' : 'light', true);
+        };
+
+        applyThemeMode(getInitialThemeMode(), false);
+
         const SUPABASE_URL = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
         const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
         const mySupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -1265,9 +1309,10 @@
 
             let protectedText = text
                 .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => pushToken(expr, true))
-                .replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => pushToken(expr, true))
-                .replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => pushToken(expr, false))
-                .replace(/(?<!\\)\$(?!\$)([^$\n]+?)(?<!\\)\$(?!\$)/g, (_, expr) => pushToken(expr, false));
+                .replace(/\\[([\s\S]+?)\\]/g, (_, expr) => pushToken(expr, true))
+                .replace(/\\(([\s\S]+?)\\)/g, (_, expr) => pushToken(expr, false))
+                .replace(/(?<!\)\$(?!\$)([^$
+]+?)(?<!\)\$(?!\$)/g, (_, expr) => pushToken(expr, false));
 
             let html = '';
             try {
@@ -1282,7 +1327,9 @@
             } catch (e) { }
 
             if (!html) {
-                html = escapeHtmlText(protectedText).replace(/\r?\n/g, '<br>');
+                html = escapeHtmlText(protectedText).replace(/
+?
+/g, '<br>');
             }
 
             return html.replace(/MATHTOKENBLOCK(\d+)ENDMATHTOKEN/g, (_, idxStr) => {
@@ -1442,7 +1489,7 @@
             });
 
             const slotHtmlMap = [];
-            const protectedSlotText = withTokens.replace(/CLZSLOT_(\d+)_START([\s\S]*?)CLZSLOT_\1_END/g, (_, idxStr, innerHtml) => {
+            const protectedSlotText = withTokens.replace(/CLZSLOT_(\d+)_START([\s\S]*?)CLZSLOT__END/g, (_, idxStr, innerHtml) => {
                 const tokenIdx = slotHtmlMap.length;
                 slotHtmlMap.push(innerHtml);
                 return `SLOTPLACEHOLDER${tokenIdx}ENDSLOT`;
@@ -1458,10 +1505,12 @@
 
         function escapeJsAttrString(str) {
             return String(str ?? '')
-                .replace(/\\/g, '\\\\')
-                .replace(/'/g, "\\'")
-                .replace(/\r/g, '\\r')
-                .replace(/\n/g, '\\n');
+                .replace(/\/g, '\\')
+                .replace(/'/g, "\'")
+                .replace(/
+/g, '\r')
+                .replace(/
+/g, '\n');
         }
 
         function buildDragWordBankHtml(q, rawText) {
@@ -1516,7 +1565,7 @@
             const prev = document.getElementById(`essay-math-preview-${qId}`);
             if (!ta || !prev) return;
             const val = ta.value || '';
-            if (/(\$|\\\(|\\\[)/.test(val)) {
+            if (/(\$|\\(|\\[)/.test(val)) {
                 prev.classList.remove('hidden');
             }
             prev.innerHTML = renderStudentMathText(val);
@@ -1545,19 +1594,21 @@
         };
 
         function buildEssayMathToolbar(qId, currentVal) {
-            const hasMath = /(\$|\\\(|\\\[)/.test(currentVal || '');
+            const hasMath = /(\$|\\(|\\[)/.test(currentVal || '');
             const mathButtons = [
                 {label: '$x^2$', snippet: '$x^2$'},
                 {label: '$x_n$', snippet: '$x_n$'},
-                {label: '$\\frac{a}{b}$', snippet: '$\\frac{a}{b}$'},
-                {label: '$\\sqrt{x}$', snippet: '$\\sqrt{x}$'},
-                {label: '$\\sum$', snippet: '$\\sum_{i=1}^{n} x_i$'},
-                {label: '$\\int$', snippet: '$\\int_{a}^{b} f(x)\\,dx$'},
-                {label: '$\\pi$', snippet: '$\\pi$'},
-                {label: '$\\theta$', snippet: '$\\theta$'},
-                {label: '$\\le$', snippet: '$\\le$'},
-                {label: '$\\ge$', snippet: '$\\ge$'},
-                {label: '$$...$$', snippet: '\n$$\\frac{a}{b}$$\n'}
+                {label: '$\frac{a}{b}$', snippet: '$\frac{a}{b}$'},
+                {label: '$\sqrt{x}$', snippet: '$\sqrt{x}$'},
+                {label: '$\sum$', snippet: '$\sum_{i=1}^{n} x_i$'},
+                {label: '$\int$', snippet: '$\int_{a}^{b} f(x)\,dx$'},
+                {label: '$\pi$', snippet: '$\pi$'},
+                {label: '$\theta$', snippet: '$\theta$'},
+                {label: '$\le$', snippet: '$\le$'},
+                {label: '$\ge$', snippet: '$\ge$'},
+                {label: '$$...$$', snippet: '
+$$\frac{a}{b}$$
+'}
             ];
 
             const safeQIdJs = escapeJsAttrString(qId);
@@ -2424,8 +2475,8 @@
             const raw = q.question_text || q.content || '';
             const qLabel = String(q.question_number_label || q.question_number || '').trim();
             if (!qLabel) return raw;
-            const escapedLabel = qLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const exactPrefixRegex = new RegExp(`^(?:<[^>]+>)*\\s*(?:ข้อที่\\s*${escapedLabel}|ข้อ\\s*${escapedLabel}|${escapedLabel}[\\.\\)])\\s*(?:<\\/[^>]+>)*\\s*`, 'i');
+            const escapedLabel = qLabel.replace(/[.*+?^${}()|[\]\]/g, '\$&');
+            const exactPrefixRegex = new RegExp(`^(?:<[^>]+>)*\s*(?:ข้อที่\s*${escapedLabel}|ข้อ\s*${escapedLabel}|${escapedLabel}[\.\)])\s*(?:<\/[^>]+>)*\s*`, 'i');
             const cleaned = raw.replace(exactPrefixRegex, '').trim();
             return cleaned || raw;
         }
@@ -2821,7 +2872,7 @@
                         gain.gain.setValueAtTime(0.15, now + delay);
                         gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.15);
                         osc.connect(gain);
-                        gain.connect(audioCtx.destination);
+                        osc.connect(audioCtx.destination);
                         osc.start(now + delay);
                         osc.stop(now + delay + 0.15);
                     });
