@@ -657,8 +657,25 @@
             return Number(q.score ?? localMeta.score ?? q.points ?? q.max_score ?? 1);
         }
 
+        // -------------------------------------------------------------------------
+        // ข้อที่เป็นปรนัย (multiple_choice, multiple_select, true_false, dropdown, drag_drop, matching, ordering)
+        // หรือคำถามที่มีตัวเลือก / เฉลยชัดเจน ให้ตรวจอัตโนมัติทันที ไม่จัดเป็นรอตรวจ
+        // -------------------------------------------------------------------------
         function isManualOnlyQuestion(q) {
             const qType = getResolvedQuestionType(q);
+            const objectiveOrChoiceTypes = [
+                'multiple_choice',
+                'multiple_select',
+                'true_false',
+                'dropdown',
+                'drag_drop',
+                'matching',
+                'ordering'
+            ];
+            if (objectiveOrChoiceTypes.includes(qType)) {
+                return false;
+            }
+
             const manualTypes = ['essay', 'long_answer', 'paragraph', 'open_ended', 'file_upload', 'drawing', 'manual'];
             if (manualTypes.includes(qType)) return true;
 
@@ -671,7 +688,7 @@
                 return true;
             }
 
-            if ((qType === 'short_answer' || qType === 'fill_blank') && !/\[\[([^\]]+)\]\]/.test(String(q.question_text || q.question || ''))) {
+            if ((qType === 'short_answer' || qType === 'fill_blank' || qType === 'multi_fill_blank' || qType === 'numeric' || qType === 'code_output') && !/\[\[([^\]]+)\]\]/.test(String(q.question_text || q.question || ''))) {
                 const hasAns = Boolean(String(q.correct_answer ?? '').trim())
                     || (Array.isArray(cfg.accepted_answers) && cfg.accepted_answers.length > 0)
                     || (Array.isArray(q.accepted_answers) && q.accepted_answers.length > 0)
@@ -2053,8 +2070,8 @@
                     att.grading_status = localMeta.grading_status;
                 } else if (hasManual && !allManualScored) {
                     att.grading_status = 'pending';
-                } else if (!att.grading_status) {
-                    att.grading_status = hasManual ? 'pending' : 'graded';
+                } else {
+                    att.grading_status = 'graded';
                 }
             });
 
@@ -2157,7 +2174,7 @@
 
         function getFilteredAttemptsList() {
             const filterStatus = document.getElementById('statusFilterSelect')?.value || 'all';
-            const searchKw = document.getElementById('studentSearchInput')?.value || '';
+            const searchKw = (document.getElementById('studentSearchInput')?.value || '').trim();
 
             return currentAttempts.filter(att => {
                 const st = getAttemptGradingState(att);
