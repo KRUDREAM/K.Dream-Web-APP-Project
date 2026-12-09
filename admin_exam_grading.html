@@ -161,7 +161,6 @@
                     </select>
                 </div>
 
-                <!-- Live Search อัจฉริยะ รองรับทุกรูปแบบ + Autocomplete + คีย์ลัด -->
                 <div class="relative" id="studentSearchWrapper">
                     <i class="fas fa-search text-sky-500 text-xs absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
                     <input type="text" id="studentSearchInput" autocomplete="off"
@@ -174,7 +173,6 @@
                         <i class="fas fa-xmark"></i>
                     </button>
 
-                    <!-- Live Search Autocomplete Dropdown -->
                     <div id="studentSearchAutocomplete" class="hidden absolute left-0 right-0 top-full mt-1.5 z-30 bg-white dark:bg-slate-900 border border-sky-500/40 rounded-2xl shadow-xl max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"></div>
                 </div>
 
@@ -196,7 +194,6 @@
         </div>
     </main>
 
-    <!-- Pop-up / Floating Action Bar กลางจอด้านล่างสำหรับบันทึกคะแนน -->
     <div id="floatingSaveDock" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[95%] max-w-3xl floating-dock border-2 border-sky-500/40 rounded-2xl shadow-2xl shadow-sky-900/20 px-4 py-3 transition-all">
         <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0 w-full sm:w-auto justify-between sm:justify-start">
@@ -388,7 +385,6 @@
             return Boolean(att && (att.status === 'submitted' || att.status === 'completed' || att.submitted_at || att.submission_time));
         }
 
-        // ==================== ระบบดึงโปรไฟล์และจัดรูปแบบชื่อผู้เข้าสอบ ====================
         function getProfileForAttempt(att) {
             if (!att) return null;
             const candidateKeys = [
@@ -461,7 +457,6 @@
             return getStudentInfo(att).displayTitle;
         }
 
-        // ==================== ค้นหาอัจฉริยะทุกรูปแบบ (Live Search Engine) ====================
         function normalizeSearchStr(str) {
             return String(str || '')
                 .toLowerCase()
@@ -556,7 +551,6 @@
             }
         }
 
-        // ==================== รูปแบบโจทย์ใหม่ & ระบบตรวจให้คะแนนอัตโนมัติ ====================
         function getQuestionInteractiveConfig(q) {
             const localMeta = readLocalQuestionMeta(q.id);
             let cfg = q.interactive_config || q.config || q.metadata || localMeta.interactive_config || null;
@@ -663,7 +657,6 @@
             return Number(q.score ?? localMeta.score ?? q.points ?? q.max_score ?? 1);
         }
 
-        // ตรวจจับข้อที่ต้องตรวจ / ขึ้นสถานะ "รอตรวจ" ให้ครอบคลุมรูปแบบโจทย์ใหม่
         function isManualOnlyQuestion(q) {
             const qType = getResolvedQuestionType(q);
             const manualTypes = ['essay', 'long_answer', 'paragraph', 'open_ended', 'file_upload', 'drawing', 'manual'];
@@ -762,7 +755,7 @@
             return null;
         }
 
-        function parseChoiceTokens(val, choices = []) {
+        function normalizeMcqAnswerList(val, choices = []) {
             if (val === null || val === undefined || val === '' || val === '-') return [];
             let rawArr = [];
             if (Array.isArray(val)) {
@@ -771,9 +764,9 @@
                 const s = String(val).trim();
                 if (s.startsWith('[') && s.endsWith(']')) {
                     try {
-                        const p = JSON.parse(s);
-                        if (Array.isArray(p)) rawArr = p.map(v => String(v).trim());
-                    } catch (e) {}
+                        const parsed = JSON.parse(s);
+                        if (Array.isArray(parsed)) rawArr = parsed.map(v => String(v).trim());
+                    } catch (_) {}
                 }
                 if (rawArr.length === 0) {
                     rawArr = s.includes(',') ? s.split(',').map(v => v.trim()) : [s];
@@ -784,27 +777,133 @@
             const booleanFalse = ['false', 'f', 'no', 'n', '0', 'ผิด', 'เท็จ'];
             const letterMap = { 'ก': 0, 'a': 0, 'ข': 1, 'b': 1, 'ค': 2, 'c': 2, 'ง': 3, 'd': 3, 'จ': 4, 'e': 4 };
 
-            return rawArr.filter(Boolean).map((tok) => {
-                const low = tok.toLowerCase();
-                if (choices.length === 2 && choices[0].toLowerCase().includes('true') && choices[1].toLowerCase().includes('false')) {
-                    if (booleanTrue.includes(low)) return 0;
-                    if (booleanFalse.includes(low)) return 1;
+            return Array.from(new Set(
+                rawArr.filter(Boolean).map((tok) => {
+                    const low = tok.toLowerCase();
+                    if (choices.length === 2 && choices[0].toLowerCase().includes('true') && choices[1].toLowerCase().includes('false')) {
+                        if (booleanTrue.includes(low)) return '0';
+                        if (booleanFalse.includes(low)) return '1';
+                    }
+                    if (choices.length === 2 && choices[0].includes('ถูก') && choices[1].includes('ผิด')) {
+                        if (booleanTrue.includes(low)) return '0';
+                        if (booleanFalse.includes(low)) return '1';
+                    }
+                    if (!isNaN(tok) && tok !== '') {
+                        const idx = Number(tok);
+                        if (idx >= 0 && idx < choices.length) return String(idx);
+                    }
+                    if (low in letterMap && letterMap[low] < choices.length) {
+                        return String(letterMap[low]);
+                    }
+                    const textMatchIdx = choices.findIndex(c => String(c).trim().toLowerCase() === low);
+                    if (textMatchIdx !== -1) return String(textMatchIdx);
+                    return low;
+                })
+            ));
+        }
+
+        function evaluateMultipleChoiceQuestion(q, rawUserVal, maxPoints, choices = []) {
+            const cfg = getQuestionInteractiveConfig(q);
+            const localMeta = readLocalQuestionMeta(q.id);
+            const qType = getResolvedQuestionType(q);
+            const thaiLetters = ['ก', 'ข', 'ค', 'ง', 'จ', 'ฉ'];
+
+            const gradingMode = String(
+                q.multiple_grading_mode || cfg.multiple_grading_mode || localMeta.multiple_grading_mode || cfg.scoring_mode || 'all'
+            ).toLowerCase().trim();
+
+            const isBonusAll = Boolean(
+                q.is_bonus_all || cfg.is_bonus_all || localMeta.is_bonus_all ||
+                gradingMode === 'bonus_all' || String(q.correct_answer || '').trim().toUpperCase() === 'BONUS_ALL'
+            );
+
+            const allowMultiCorrectKeys = Boolean(
+                q.allow_multi_correct_keys || cfg.allow_multi_correct_keys || localMeta.allow_multi_correct_keys
+            );
+
+            const isMultiAnswers = Boolean(
+                q.is_multiple_answers || cfg.is_multiple_answers || localMeta.is_multiple_answers ||
+                qType === 'multiple_select' || cfg.allow_multiple
+            );
+
+            const uList = normalizeMcqAnswerList(rawUserVal, choices);
+            const cList = normalizeMcqAnswerList(q.correct_answer, choices);
+
+            const formatIndexList = (list, sep = ', ') => {
+                if (!list || list.length === 0) return 'ไม่ได้ตอบ';
+                return list.map((item) => {
+                    const idx = Number(item);
+                    if (!Number.isNaN(idx) && Number.isInteger(idx) && choices[idx] !== undefined) {
+                        const prefix = (qType === 'true_false') ? '' : (thaiLetters[idx] ? `${thaiLetters[idx]}. ` : '');
+                        return `${prefix}${choices[idx]}`;
+                    }
+                    return String(item);
+                }).join(sep);
+            };
+
+            if (isBonusAll) {
+                return {
+                    isCorrect: true,
+                    isPartial: false,
+                    isBonus: true,
+                    isManual: false,
+                    hasSlots: false,
+                    slotDetails: [],
+                    earnedPoints: maxPoints,
+                    maxPoints,
+                    userDisplay: formatIndexList(uList),
+                    correctDisplay: '🎁 แจกคะแนนฟรี (ทุกคำตอบได้คะแนนเต็ม)'
+                };
+            }
+
+            let earnedPts = 0;
+            let isFullOk = false;
+            let isPartialOk = false;
+
+            if (uList.length > 0 && cList.length > 0) {
+                const uSet = new Set(uList);
+                const cSet = new Set(cList);
+
+                if (!isMultiAnswers && allowMultiCorrectKeys) {
+                    isFullOk = uList.some(ans => cSet.has(ans));
+                    earnedPts = isFullOk ? maxPoints : 0;
+                } else if (isMultiAnswers) {
+                    const matchedCount = uList.filter(ans => cSet.has(ans)).length;
+                    if (gradingMode === 'at_least_one') {
+                        isFullOk = matchedCount >= 1;
+                        earnedPts = isFullOk ? maxPoints : 0;
+                    } else if (gradingMode === 'partial') {
+                        const ratio = matchedCount / cList.length;
+                        const extraSelected = Math.max(0, uList.length - cList.length);
+                        const penalty = 0.2 * extraSelected;
+                        const finalFactor = Math.max(0, ratio - penalty);
+                        earnedPts = Number((maxPoints * finalFactor).toFixed(2));
+                        isFullOk = earnedPts >= maxPoints && matchedCount === cList.length && extraSelected === 0;
+                        isPartialOk = !isFullOk && earnedPts > 0;
+                    } else {
+                        isFullOk = uSet.size === cSet.size && [...cSet].every(c => uSet.has(c));
+                        earnedPts = isFullOk ? maxPoints : 0;
+                    }
+                } else {
+                    isFullOk = String(uList[0]).trim().toLowerCase() === String(cList[0]).trim().toLowerCase();
+                    earnedPts = isFullOk ? maxPoints : 0;
                 }
-                if (choices.length === 2 && choices[0].includes('ถูก') && choices[1].includes('ผิด')) {
-                    if (booleanTrue.includes(low)) return 0;
-                    if (booleanFalse.includes(low)) return 1;
-                }
-                if (!isNaN(tok) && tok !== '') {
-                    const idx = Number(tok);
-                    if (idx >= 0 && idx < choices.length) return idx;
-                }
-                if (low in letterMap && letterMap[low] < choices.length) {
-                    return letterMap[low];
-                }
-                const textMatchIdx = choices.findIndex(c => String(c).trim().toLowerCase() === low);
-                if (textMatchIdx !== -1) return textMatchIdx;
-                return tok;
-            });
+            }
+
+            const separator = (!isMultiAnswers && allowMultiCorrectKeys && cList.length > 1) ? ' (หรือ) ' : ', ';
+
+            return {
+                isCorrect: isFullOk,
+                isPartial: isPartialOk,
+                isBonus: false,
+                isManual: false,
+                hasSlots: false,
+                slotDetails: [],
+                earnedPoints: earnedPts,
+                maxPoints,
+                userDisplay: formatIndexList(uList),
+                correctDisplay: cList.length > 0 ? formatIndexList(cList, separator) : '-'
+            };
         }
 
         function parseSlotAnswerArray(val) {
@@ -967,7 +1066,6 @@
             });
         }
 
-        // รองรับการตรวจ Matching และ Ordering อัตโนมัติ
         function evaluateMatchingQuestion(q, rawUserVal, maxPoints) {
             const cfg = getQuestionInteractiveConfig(q);
             let pairs = cfg.pairs || cfg.matches || cfg.correct_pairs || q.pairs || [];
@@ -1206,21 +1304,8 @@
             const isManual = isManualOnlyQuestion(q);
 
             if (correctRaw.toUpperCase() === 'BONUS_ALL' || q.is_bonus_all) {
-                const uDisplay = (rawUserVal === null || rawUserVal === undefined || rawUserVal === '' || rawUserVal === '-')
-                    ? 'ไม่ได้ตอบ'
-                    : formatSingleOrChoiceDisplay(q, rawUserVal);
-                return {
-                    isCorrect: true,
-                    isPartial: false,
-                    isBonus: true,
-                    isManual: false,
-                    hasSlots: false,
-                    slotDetails: [],
-                    earnedPoints: maxPoints,
-                    maxPoints,
-                    userDisplay: uDisplay,
-                    correctDisplay: '🎁 แจกคะแนนฟรี (ทุกคำตอบได้คะแนนเต็ม)'
-                };
+                const res = evaluateMultipleChoiceQuestion(q, rawUserVal, maxPoints, choices);
+                return { ...res, isBonus: true, earnedPoints: maxPoints, correctDisplay: '🎁 แจกคะแนนฟรี (ทุกคำตอบได้คะแนนเต็ม)' };
             }
 
             if (isManual) {
@@ -1256,15 +1341,9 @@
                 ].map(v => String(v ?? '').trim()).find(Boolean);
 
                 const displayParts = [];
-                if (rawModelAnswer) {
-                    displayParts.push(`**📌 เฉลย / แนวคำตอบในระบบ:**\n${rawModelAnswer}`);
-                }
-                if (rawRubric) {
-                    displayParts.push(`**📋 เกณฑ์การให้คะแนน:**\n${rawRubric}`);
-                }
-                if (rawExplanation && rawExplanation !== rawModelAnswer) {
-                    displayParts.push(`**💡 คำอธิบาย / วิธีทำเพิ่มเติม:**\n${rawExplanation}`);
-                }
+                if (rawModelAnswer) displayParts.push(`**📌 เฉลย / แนวคำตอบในระบบ:**\n${rawModelAnswer}`);
+                if (rawRubric) displayParts.push(`**📋 เกณฑ์การให้คะแนน:**\n${rawRubric}`);
+                if (rawExplanation && rawExplanation !== rawModelAnswer) displayParts.push(`**💡 คำอธิบาย / วิธีทำเพิ่มเติม:**\n${rawExplanation}`);
 
                 const finalManualGuide = displayParts.length > 0
                     ? displayParts.join('\n\n')
@@ -1284,13 +1363,8 @@
                 };
             }
 
-            if (qType === 'matching') {
-                return evaluateMatchingQuestion(q, rawUserVal, maxPoints);
-            }
-
-            if (qType === 'ordering') {
-                return evaluateOrderingQuestion(q, rawUserVal, maxPoints);
-            }
+            if (qType === 'matching') return evaluateMatchingQuestion(q, rawUserVal, maxPoints);
+            if (qType === 'ordering') return evaluateOrderingQuestion(q, rawUserVal, maxPoints);
 
             if (isFillBlankType(qType)) {
                 const cfg = getQuestionInteractiveConfig(q);
@@ -1447,91 +1521,7 @@
                 };
             }
 
-            // ปรนัย / หลายคำตอบ / ถูก-ผิด
-            const uTokens = parseChoiceTokens(rawUserVal, choices);
-            const cTokens = parseChoiceTokens(q.correct_answer, choices);
-            const thaiLetters = ['ก', 'ข', 'ค', 'ง', 'จ', 'ฉ'];
-
-            const formatTokens = (toks) => {
-                if (!toks || toks.length === 0) return 'ไม่ได้ตอบ';
-                return toks.map((t) => {
-                    if (typeof t === 'number' && choices[t] !== undefined) {
-                        const prefix = (qType === 'true_false') ? '' : (thaiLetters[t] ? `${thaiLetters[t]}. ` : '');
-                        return `${prefix}${choices[t]}`;
-                    }
-                    return String(t);
-                }).join(', ');
-            };
-
-            let isOk = false;
-            let partialRatio = 0;
-            const cfg = getQuestionInteractiveConfig(q);
-            const isMultiMode = Boolean(q.is_multiple_answers || qType === 'multiple_select' || cfg.allow_multiple);
-
-            if (uTokens.length > 0 && cTokens.length > 0) {
-                const uSet = new Set(uTokens.map(x => String(x).toLowerCase()));
-                const cSet = new Set(cTokens.map(x => String(x).toLowerCase()));
-
-                if (isMultiMode) {
-                    isOk = uSet.size === cSet.size && [...cSet].every(c => uSet.has(c));
-                    if (!isOk && String(cfg.scoring_mode || '').toLowerCase() === 'partial' && cSet.size > 0) {
-                        const hits = [...uSet].filter(u => cSet.has(u)).length;
-                        const wrongPicks = [...uSet].filter(u => !cSet.has(u)).length;
-                        if (hits > 0 && wrongPicks === 0) {
-                            partialRatio = hits / cSet.size;
-                        }
-                    }
-                } else {
-                    isOk = [...uSet].some(u => cSet.has(u));
-                }
-            }
-
-            const connector = (q.allow_multi_correct_keys && cTokens.length > 1) ? ' (หรือ) ' : ', ';
-            const correctFormatted = cTokens.length > 0
-                ? cTokens.map(t => {
-                    if (typeof t === 'number' && choices[t] !== undefined) {
-                        const prefix = (qType === 'true_false') ? '' : (thaiLetters[t] ? `${thaiLetters[t]}. ` : '');
-                        return `${prefix}${choices[t]}`;
-                    }
-                    return String(t);
-                }).join(connector)
-                : '-';
-
-            const earnedPts = isOk
-                ? maxPoints
-                : (partialRatio > 0 ? Number((maxPoints * partialRatio).toFixed(2)) : 0);
-
-            return {
-                isCorrect: isOk,
-                isPartial: !isOk && earnedPts > 0,
-                isBonus: false,
-                isManual: false,
-                hasSlots: false,
-                slotDetails: [],
-                earnedPoints: earnedPts,
-                maxPoints,
-                userDisplay: formatTokens(uTokens),
-                correctDisplay: correctFormatted
-            };
-        }
-
-        function formatSingleOrChoiceDisplay(q, val) {
-            const choices = getChoices(q);
-            const qType = getResolvedQuestionType(q);
-            const toks = parseChoiceTokens(val, choices);
-            if (!toks || toks.length === 0) {
-                if (Array.isArray(val)) return val.join(' → ');
-                if (val && typeof val === 'object') return JSON.stringify(val);
-                return String(val ?? 'ไม่ได้ตอบ');
-            }
-            const thaiLetters = ['ก', 'ข', 'ค', 'ง', 'จ', 'ฉ'];
-            return toks.map(t => {
-                if (typeof t === 'number' && choices[t] !== undefined) {
-                    const prefix = (qType === 'true_false') ? '' : (thaiLetters[t] ? `${thaiLetters[t]}. ` : '');
-                    return `${prefix}${choices[t]}`;
-                }
-                return String(t);
-            }).join(', ');
+            return evaluateMultipleChoiceQuestion(q, rawUserVal, maxPoints, choices);
         }
 
         function computeAttemptAutoBreakdown(att, ansRows = []) {
@@ -1583,7 +1573,6 @@
             };
         }
 
-        // ==================== จัดการ Comment และประวัติการแก้ไข Comment ====================
         function getStoredQuestionCommentsMap(attempt, ansRows) {
             const localMeta = readLocalGradingMeta(attempt.id);
             let dbComments = attempt.question_comments || {};
@@ -1918,7 +1907,6 @@
                 .fire({ icon: 'info', title: 'ดึงข้อความเดิมมาใส่ในช่องแล้ว กดปุ่มบันทึกเพื่อยืนยัน' });
         };
 
-        // ==================== โหลดข้อมูลชุดข้อสอบ & รายชื่อผู้เข้าสอบ ====================
         async function loadAllStudentProfilesSafe() {
             const map = {};
             const registerProfile = (p) => {
@@ -2044,7 +2032,6 @@
                 const breakdown = computeAttemptAutoBreakdown(att, []);
                 const existingTotal = att.total_score ?? att.score;
 
-                // ใส่คะแนนที่ระบบตรวจอัตโนมัติคำนวณได้ไว้ทันทีหากยังไม่เคยบันทึกคะแนนรวม หรือเป็นค่า 0 ที่ยังไม่มี question_scores
                 const hasExplicitScores = (att.question_scores && Object.keys(att.question_scores || {}).length > 0)
                     || (localMeta.question_scores && Object.keys(localMeta.question_scores || {}).length > 0);
 
@@ -2168,7 +2155,6 @@
             document.getElementById('statAvgAndMax').textContent = `${Number(maxPossible.toFixed(2))} / ${avgScore}`;
         }
 
-        // ==================== Live Search UI, Autocomplete & Keyboard Navigation ====================
         function getFilteredAttemptsList() {
             const filterStatus = document.getElementById('statusFilterSelect')?.value || 'all';
             const searchKw = document.getElementById('studentSearchInput')?.value || '';
@@ -2364,7 +2350,6 @@
                 attemptAnswersCache[selectedAttemptId] = ansRows;
             }
 
-            // คำนวณคะแนนอัตโนมัติจากคำตอบจริง (รวมแถวจาก exam_answers) และใส่ลงในคะแนนเริ่มต้นหากข้ออัตโนมัติยังไม่มีคะแนน
             const breakdown = computeAttemptAutoBreakdown(attempt, ansRows);
             if (!attempt.question_scores || Object.keys(attempt.question_scores || {}).length === 0) {
                 attempt.question_scores = breakdown.scoresMap;
@@ -2568,7 +2553,6 @@
                     ? Number(evalRes.slotDetails.reduce((acc, sd) => acc + (Number(sd.earnedPoints) || 0), 0).toFixed(2))
                     : Number(evalRes.earnedPoints.toFixed(2));
 
-                // ข้ออัตโนมัติจะใส่คะแนนที่ระบบตรวจให้ไว้ทันที (หากยังไม่เคยถูกกรรมการแก้)
                 const hasSavedScore = storedScores[qId] !== undefined && storedScores[qId] !== null && !Number.isNaN(Number(storedScores[qId]));
                 const currentScore = evalRes.isManual
                     ? (hasSavedScore ? Number(storedScores[qId]) : 0)
