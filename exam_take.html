@@ -756,6 +756,13 @@
             if (img) img.src = '';
         }
 
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeImageLightbox();
+                toggleMobileOverviewModal(false);
+            }
+        });
+
         document.addEventListener('click', (e) => {
             if (e.target && e.target.tagName === 'IMG' && e.target.closest('.math-prose')) {
                 openImageLightbox(e.target.src);
@@ -765,9 +772,10 @@
         function buildExpandableImageBlock(imageUrl, maxHeightClass = 'max-h-60', borderClass = 'border-slate-200 dark:border-slate-700') {
             if (!imageUrl) return '';
             const safeUrl = escapeHtmlText(imageUrl);
+            const safeJsUrl = escapeHtmlText(escapeJsAttrString(imageUrl));
             return `
                 <div class="my-3 flex flex-col items-center">
-                    <div onclick="openImageLightbox('${safeUrl}')" class="group relative inline-block cursor-zoom-in rounded-xl overflow-hidden border ${borderClass} shadow-sm bg-white/40 dark:bg-slate-900/40" title="คลิกเพื่อขยายดูแบบเต็มหน้าจอ">
+                    <div onclick="openImageLightbox('${safeJsUrl}')" class="group relative inline-block cursor-zoom-in rounded-xl overflow-hidden border ${borderClass} shadow-sm bg-white/40 dark:bg-slate-900/40" title="คลิกเพื่อขยายดูแบบเต็มหน้าจอ">
                         <img src="${safeUrl}" class="${maxHeightClass} rounded-xl object-contain transition-transform duration-200 group-hover:scale-[1.01]" />
                         <div class="absolute top-2 right-2 w-7 h-7 rounded-lg bg-slate-900/70 text-white flex items-center justify-center text-[11px] opacity-85 group-hover:opacity-100 group-hover:bg-sky-600 transition-all shadow">
                             <i class="fas fa-expand"></i>
@@ -1156,7 +1164,7 @@
                 '';
 
             const url = normalizeFileUrl(rawUrl);
-            const fallbackCode = (examObj.exam_code || examObj.title || 'exam-sheet').toString().trim().replace(/[^\w฀-๿-]+/g, '-');
+            const fallbackCode = (examObj.exam_code || examObj.title || 'exam-sheet').toString().trim().replace(/[^\w\u0E00-\u0E7F-]+/g, '-');
             const defaultName = url.toLowerCase().includes('.pdf') || examObj.pdf_url ? `${fallbackCode}.pdf` : `${fallbackCode}`;
             const fileName =
                 examObj.exam_file_name ||
@@ -1277,6 +1285,14 @@
                 .replace(/'/g, '&#39;');
         }
 
+        function escapeJsAttrString(str) {
+            return String(str ?? '')
+                .replace(/\\/g, '\\\\')
+                .replace(/'/g, "\\'")
+                .replace(/\r/g, '\\r')
+                .replace(/\n/g, '\\n');
+        }
+
         function renderKatexExpression(tex, displayMode) {
             if (typeof katex === 'undefined' || typeof katex.renderToString !== 'function') {
                 return displayMode
@@ -1309,10 +1325,9 @@
 
             let protectedText = text
                 .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => pushToken(expr, true))
-                .replace(/\\[([\s\S]+?)\\]/g, (_, expr) => pushToken(expr, true))
-                .replace(/\\(([\s\S]+?)\\)/g, (_, expr) => pushToken(expr, false))
-                .replace(/(?<!\)\$(?!\$)([^$
-]+?)(?<!\)\$(?!\$)/g, (_, expr) => pushToken(expr, false));
+                .replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => pushToken(expr, true))
+                .replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => pushToken(expr, false))
+                .replace(/(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)/g, (_, expr) => pushToken(expr, false));
 
             let html = '';
             try {
@@ -1327,9 +1342,7 @@
             } catch (e) { }
 
             if (!html) {
-                html = escapeHtmlText(protectedText).replace(/
-?
-/g, '<br>');
+                html = escapeHtmlText(protectedText).replace(/\r?\n/g, '<br>');
             }
 
             return html.replace(/MATHTOKENBLOCK(\d+)ENDMATHTOKEN/g, (_, idxStr) => {
@@ -1462,9 +1475,9 @@
                         const optionsHtml = [`<option value="">-- เลือกคำตอบ --</option>`]
                             .concat(cleanLabels.map(opt => `<option value="${escapeHtmlText(opt)}" ${val === opt ? 'selected' : ''}>${escapeHtmlText(opt)}</option>`))
                             .join('');
-                        return `CLZSLOT_${idx}_START<select onchange="saveSlotBlankAnswer('${qId}', ${idx}, this.value, ${totalSlots}, false)" class="inline-dropdown-select text-cyan-800 dark:text-cyan-200">${optionsHtml}</select>CLZSLOT_${idx}_END`;
+                        return `CLZSLOT_${idx}_START<select onchange="saveSlotBlankAnswer('${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, this.value, ${totalSlots}, false)" class="inline-dropdown-select text-cyan-800 dark:text-cyan-200">${optionsHtml}</select>CLZSLOT_${idx}_END`;
                     }
-                    return `CLZSLOT_${idx}_START<input type="text" value="${escapeHtmlText(val)}" oninput="saveSlotBlankAnswer('${qId}', ${idx}, this.value, ${totalSlots}, false)" placeholder="ช่องที่ ${idx + 1}" class="math-editable inline-blank-input" />CLZSLOT_${idx}_END`;
+                    return `CLZSLOT_${idx}_START<input type="text" value="${escapeHtmlText(val)}" oninput="saveSlotBlankAnswer('${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, this.value, ${totalSlots}, false)" placeholder="ช่องที่ ${idx + 1}" class="math-editable inline-blank-input" />CLZSLOT_${idx}_END`;
                 }
 
                 const parts = inner.split('|').map(s => s.trim()).filter(Boolean);
@@ -1474,7 +1487,7 @@
                     const optionsHtml = [`<option value="">-- เลือกคำตอบ --</option>`]
                         .concat(cleanLabels.map(opt => `<option value="${escapeHtmlText(opt)}" ${val === opt ? 'selected' : ''}>${escapeHtmlText(opt)}</option>`))
                         .join('');
-                    return `CLZSLOT_${idx}_START<select onchange="saveSlotBlankAnswer('${qId}', ${idx}, this.value, ${totalSlots}, false)" class="inline-dropdown-select text-cyan-800 dark:text-cyan-200">${optionsHtml}</select>CLZSLOT_${idx}_END`;
+                    return `CLZSLOT_${idx}_START<select onchange="saveSlotBlankAnswer('${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, this.value, ${totalSlots}, false)" class="inline-dropdown-select text-cyan-800 dark:text-cyan-200">${optionsHtml}</select>CLZSLOT_${idx}_END`;
                 }
 
                 if (qType === 'drag_drop') {
@@ -1482,14 +1495,14 @@
                     const labelHtml = val
                         ? `<span>${escapeHtmlText(val)}</span><i class="fas fa-times-circle text-[10px] opacity-70" title="คลิกเพื่อลบคำออก"></i>`
                         : `<span class="opacity-70 text-[11px]">วางคำที่ ${idx + 1}</span>`;
-                    return `CLZSLOT_${idx}_START<span ondragover="event.preventDefault(); this.classList.add('drag-over');" ondragleave="this.classList.remove('drag-over');" ondrop="handleDropZoneDrop(event, '${qId}', ${idx}, ${totalSlots})" onclick="handleDropZoneClick('${qId}', ${idx}, ${totalSlots})" class="drag-drop-zone ${filledCls}">${labelHtml}</span>CLZSLOT_${idx}_END`;
+                    return `CLZSLOT_${idx}_START<span ondragover="event.preventDefault(); this.classList.add('drag-over');" ondragleave="this.classList.remove('drag-over');" ondrop="handleDropZoneDrop(event, '${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, ${totalSlots})" onclick="handleDropZoneClick('${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, ${totalSlots})" class="drag-drop-zone ${filledCls}">${labelHtml}</span>CLZSLOT_${idx}_END`;
                 }
 
-                return `CLZSLOT_${idx}_START<input type="text" value="${escapeHtmlText(val)}" oninput="saveSlotBlankAnswer('${qId}', ${idx}, this.value, ${totalSlots}, false)" placeholder="ช่องที่ ${idx + 1}" class="math-editable inline-blank-input" />CLZSLOT_${idx}_END`;
+                return `CLZSLOT_${idx}_START<input type="text" value="${escapeHtmlText(val)}" oninput="saveSlotBlankAnswer('${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, this.value, ${totalSlots}, false)" placeholder="ช่องที่ ${idx + 1}" class="math-editable inline-blank-input" />CLZSLOT_${idx}_END`;
             });
 
             const slotHtmlMap = [];
-            const protectedSlotText = withTokens.replace(/CLZSLOT_(\d+)_START([\s\S]*?)CLZSLOT__END/g, (_, idxStr, innerHtml) => {
+            const protectedSlotText = withTokens.replace(/CLZSLOT_(\d+)_START([\s\S]*?)CLZSLOT_\1_END/g, (_, idxStr, innerHtml) => {
                 const tokenIdx = slotHtmlMap.length;
                 slotHtmlMap.push(innerHtml);
                 return `SLOTPLACEHOLDER${tokenIdx}ENDSLOT`;
@@ -1501,16 +1514,6 @@
                 return slotHtmlMap[i] !== undefined ? slotHtmlMap[i] : '';
             });
             return rendered;
-        }
-
-        function escapeJsAttrString(str) {
-            return String(str ?? '')
-                .replace(/\/g, '\\')
-                .replace(/'/g, "\'")
-                .replace(/
-/g, '\r')
-                .replace(/
-/g, '\n');
         }
 
         function buildDragWordBankHtml(q, rawText) {
@@ -1543,7 +1546,7 @@
                 const safeWordLabel = escapeHtmlText(w);
 
                 return `
-                    <button type="button" draggable="true" ondragstart="handleWordChipDragStart(event, '${safeQIdJs}', '${safeWordJs}')" onclick="selectDragWordChip('${safeQIdJs}', '${safeWordJs}')" class="drag-word-chip ${isUsed ? 'used-chip' : ''} ${isPicked ? 'selected-chip' : ''}">
+                    <button type="button" draggable="true" ondragstart="handleWordChipDragStart(event, '${escapeHtmlText(safeQIdJs)}', '${safeWordJs}')" onclick="selectDragWordChip('${escapeHtmlText(safeQIdJs)}', '${safeWordJs}')" class="drag-word-chip ${isUsed ? 'used-chip' : ''} ${isPicked ? 'selected-chip' : ''}">
                         <i class="fas fa-grip-vertical text-[10px] opacity-60 mr-1"></i>${safeWordLabel}
                     </button>
                 `;
@@ -1565,7 +1568,7 @@
             const prev = document.getElementById(`essay-math-preview-${qId}`);
             if (!ta || !prev) return;
             const val = ta.value || '';
-            if (/(\$|\\(|\\[)/.test(val)) {
+            if (/(\$|\\\(|\\\[)/.test(val)) {
                 prev.classList.remove('hidden');
             }
             prev.innerHTML = renderStudentMathText(val);
@@ -1594,28 +1597,26 @@
         };
 
         function buildEssayMathToolbar(qId, currentVal) {
-            const hasMath = /(\$|\\(|\\[)/.test(currentVal || '');
+            const hasMath = /(\$|\\\(|\\\[)/.test(currentVal || '');
             const mathButtons = [
                 {label: '$x^2$', snippet: '$x^2$'},
                 {label: '$x_n$', snippet: '$x_n$'},
-                {label: '$\frac{a}{b}$', snippet: '$\frac{a}{b}$'},
-                {label: '$\sqrt{x}$', snippet: '$\sqrt{x}$'},
-                {label: '$\sum$', snippet: '$\sum_{i=1}^{n} x_i$'},
-                {label: '$\int$', snippet: '$\int_{a}^{b} f(x)\,dx$'},
-                {label: '$\pi$', snippet: '$\pi$'},
-                {label: '$\theta$', snippet: '$\theta$'},
-                {label: '$\le$', snippet: '$\le$'},
-                {label: '$\ge$', snippet: '$\ge$'},
-                {label: '$$...$$', snippet: '
-$$\frac{a}{b}$$
-'}
+                {label: '$\\frac{a}{b}$', snippet: '$\\frac{a}{b}$'},
+                {label: '$\\sqrt{x}$', snippet: '$\\sqrt{x}$'},
+                {label: '$\\sum$', snippet: '$\\sum_{i=1}^{n} x_i$'},
+                {label: '$\\int$', snippet: '$\\int_{a}^{b} f(x)\\,dx$'},
+                {label: '$\\pi$', snippet: '$\\pi$'},
+                {label: '$\\theta$', snippet: '$\\theta$'},
+                {label: '$\\le$', snippet: '$\\le$'},
+                {label: '$\\ge$', snippet: '$\\ge$'},
+                {label: '$$...$$', snippet: '\n$$\n\\frac{a}{b}\n$$\n'}
             ];
 
             const safeQIdJs = escapeJsAttrString(qId);
             const btnsHtml = mathButtons.map(b => {
                 const safeSnippetJs = escapeHtmlText(escapeJsAttrString(b.snippet));
                 return `
-                    <button type="button" onclick="insertEssayMathSymbol('${safeQIdJs}', '${safeSnippetJs}')" class="px-2 py-0.5 bg-purple-600/15 hover:bg-purple-600/25 text-purple-700 dark:text-purple-300 border border-purple-500/30 rounded-md text-[10px] font-bold transition-all cursor-pointer">
+                    <button type="button" onclick="insertEssayMathSymbol('${escapeHtmlText(safeQIdJs)}', '${safeSnippetJs}')" class="px-2 py-0.5 bg-purple-600/15 hover:bg-purple-600/25 text-purple-700 dark:text-purple-300 border border-purple-500/30 rounded-md text-[10px] font-bold transition-all cursor-pointer">
                         ${escapeHtmlText(b.label)}
                     </button>
                 `;
@@ -2186,7 +2187,7 @@ $$\frac{a}{b}$$
             let startTime = localStorage.getItem(timerKey);
             if (!startTime || isPreview) {
                 startTime = Date.now();
-                if (!isPreview) localStorage.setItem(timerKey, startTime);
+                if (!isPreview) localStorage.setItem(timerKey, String(startTime));
             }
 
             totalExamSeconds = (currentExam.time_limit || 60) * 60;
@@ -2422,7 +2423,7 @@ $$\frac{a}{b}$$
                     : '';
 
                 return `
-                    <button onclick="scrollToQuestion('${q.id}')" title="${isCurrent ? `กำลังอยู่ที่ข้อ ${escapeHtmlText(String(qNum))}` : `ไปยังข้อ ${escapeHtmlText(String(qNum))}`}" class="h-7 px-1 rounded-md font-bold text-[10px] border flex items-center justify-center transition-all relative truncate ${bgClass} ${currentRingClass}">
+                    <button onclick="scrollToQuestion('${escapeHtmlText(escapeJsAttrString(q.id))}')" title="${isCurrent ? `กำลังอยู่ที่ข้อ ${escapeHtmlText(String(qNum))}` : `ไปยังข้อ ${escapeHtmlText(String(qNum))}`}" class="h-7 px-1 rounded-md font-bold text-[10px] border flex items-center justify-center transition-all relative truncate ${bgClass} ${currentRingClass}">
                         ${escapeHtmlText(String(qNum))}
                         ${isFlagged && !isAnswered ? '<span class="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-amber-500 rounded-full border border-white"></span>' : ''}
                     </button>
@@ -2475,8 +2476,8 @@ $$\frac{a}{b}$$
             const raw = q.question_text || q.content || '';
             const qLabel = String(q.question_number_label || q.question_number || '').trim();
             if (!qLabel) return raw;
-            const escapedLabel = qLabel.replace(/[.*+?^${}()|[\]\]/g, '\$&');
-            const exactPrefixRegex = new RegExp(`^(?:<[^>]+>)*\s*(?:ข้อที่\s*${escapedLabel}|ข้อ\s*${escapedLabel}|${escapedLabel}[\.\)])\s*(?:<\/[^>]+>)*\s*`, 'i');
+            const escapedLabel = qLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const exactPrefixRegex = new RegExp(`^(?:<[^>]+>)*\\s*(?:ข้อที่\\s*${escapedLabel}|ข้อ\\s*${escapedLabel}|${escapedLabel}[\\.\\)])\\s*(?:<\\/[^>]+>)*\\s*`, 'i');
             const cleaned = raw.replace(exactPrefixRegex, '').trim();
             return cleaned || raw;
         }
@@ -2503,6 +2504,7 @@ $$\frac{a}{b}$$
             const isFlagged = flaggedQuestions[q.id];
             const cleanQText = getCleanQuestionText(q);
             const stepSuffix = isStepMode ? ` / ${totalStepCount}` : '';
+            const safeQIdJs = escapeHtmlText(escapeJsAttrString(q.id));
 
             if (isInteractiveBlank) {
                 const hasInlineSlots = /\[\[(.*?)\]\]/.test(cleanQText);
@@ -2537,7 +2539,7 @@ $$\frac{a}{b}$$
                     : `
                         <div class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white leading-relaxed math-prose">${renderStudentMathText(cleanQText)}</div>
                         <div class="pt-1 flex items-center gap-2 flex-wrap">
-                            <input type="text" value="${escapeHtmlText(singleVal)}" onfocus="setCurrentQuestionFocus('${q.id}')" oninput="saveSingleBlankAnswer('${q.id}', this.value)" placeholder="พิมพ์คำตอบสั้นๆ ของคุณที่นี่ (รองรับตัวเลข, เศษส่วน เช่น 1/2)..." class="math-editable flex-1 min-w-[200px] px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900 border-2 border-sky-500/40 focus:border-sky-500 rounded-xl text-xs sm:text-sm font-bold outline-none" />
+                            <input type="text" value="${escapeHtmlText(singleVal)}" onfocus="setCurrentQuestionFocus('${safeQIdJs}')" oninput="saveSingleBlankAnswer('${safeQIdJs}', this.value)" placeholder="พิมพ์คำตอบสั้นๆ ของคุณที่นี่ (รองรับตัวเลข, เศษส่วน เช่น 1/2)..." class="math-editable flex-1 min-w-[200px] px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900 border-2 border-sky-500/40 focus:border-sky-500 rounded-xl text-xs sm:text-sm font-bold outline-none" />
                             ${unitLabel ? `<span class="text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">${escapeHtmlText(unitLabel)}</span>` : ''}
                         </div>
                     `;
@@ -2547,7 +2549,7 @@ $$\frac{a}{b}$$
                     : '';
 
                 return `
-                    <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-4 sm:p-5 bg-white/80 dark:bg-darkinput/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-3 shadow-sm">
+                    <div id="q-box-${escapeHtmlText(String(q.id))}" onclick="setCurrentQuestionFocus('${safeQIdJs}')" class="p-4 sm:p-5 bg-white/80 dark:bg-darkinput/80 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-3 shadow-sm">
                         <div class="flex items-center justify-between gap-2 flex-wrap">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span class="font-extrabold text-xs sm:text-sm text-sky-600 dark:text-sky-400">ข้อที่ ${qNum}${stepSuffix}</span>
@@ -2555,8 +2557,8 @@ $$\frac{a}{b}$$
                                 ${swapBadgeHtml}
                                 ${scoreChipHtml}
                             </div>
-                            <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0">
-                                <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
+                            <button onclick="toggleFlag('${safeQIdJs}')" id="flag-btn-${escapeHtmlText(String(q.id))}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0">
+                                <i class="fas fa-flag"></i> <span id="flag-text-${escapeHtmlText(String(q.id))}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
                             </button>
                         </div>
                         ${questionBodyHtml}
@@ -2572,22 +2574,22 @@ $$\frac{a}{b}$$
             if (!hasPdf) {
                 if (isEssay) {
                     return `
-                        <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-4 sm:p-6 bg-white/75 dark:bg-darkinput/75 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-3.5 shadow-sm relative">
+                        <div id="q-box-${escapeHtmlText(String(q.id))}" onclick="setCurrentQuestionFocus('${safeQIdJs}')" class="p-4 sm:p-6 bg-white/75 dark:bg-darkinput/75 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-3.5 shadow-sm relative">
                             <div class="flex items-center justify-between gap-2 flex-wrap">
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="font-extrabold text-xs sm:text-sm text-amber-600 dark:text-amber-400">ข้อที่ ${qNum}${stepSuffix} (อัตนัย)</span>
                                     <span class="px-2 py-0.5 bg-amber-500/15 text-amber-600 border border-amber-500/30 font-bold text-[10px] rounded-md">เขียนตอบ</span>
                                     ${scoreChipHtml}
                                 </div>
-                                <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
-                                    <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
+                                <button onclick="toggleFlag('${safeQIdJs}')" id="flag-btn-${escapeHtmlText(String(q.id))}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
+                                    <i class="fas fa-flag"></i> <span id="flag-text-${escapeHtmlText(String(q.id))}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
                                 </button>
                             </div>
                             <div class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white leading-relaxed math-prose">
                                 ${renderedQText}
                             </div>
                             ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-64') : ''}
-                            <textarea id="ans-${q.id}" onfocus="setCurrentQuestionFocus('${q.id}')" oninput="saveEssayAnswer('${q.id}', this.value); refreshEssayMathPreview('${q.id}');" rows="${isStepMode ? 5 : 4}" class="math-editable w-full p-3 bg-slate-50/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-xl text-xs sm:text-sm leading-relaxed outline-none focus:border-sky-500" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2 + 2x + 1 = 0$...">${escapeHtmlText(currentEssayVal)}</textarea>
+                            <textarea id="ans-${escapeHtmlText(String(q.id))}" onfocus="setCurrentQuestionFocus('${safeQIdJs}')" oninput="saveEssayAnswer('${safeQIdJs}', this.value); refreshEssayMathPreview('${safeQIdJs}');" rows="${isStepMode ? 5 : 4}" class="math-editable w-full p-3 bg-slate-50/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-xl text-xs sm:text-sm leading-relaxed outline-none focus:border-sky-500" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2 + 2x + 1 = 0$...">${escapeHtmlText(currentEssayVal)}</textarea>
                             ${buildEssayMathToolbar(q.id, currentEssayVal)}
                         </div>
                     `;
@@ -2620,7 +2622,7 @@ $$\frac{a}{b}$$
                     const renderedOptText = renderStudentMathText(rawText);
 
                     return `
-                        <div onclick="selectAnswer('${q.id}', '${cIdx}', ${isMultiple})" id="opt-card-${q.id}-${cIdx}" class="p-3 sm:p-3.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between gap-2.5 backdrop-blur-sm ${isSelected ? 'bg-sky-500/15 dark:bg-sky-500/20 border-sky-500 text-sky-600 dark:text-sky-400 shadow-sm' : 'bg-white/60 dark:bg-darkinput/50 border-slate-200/80 dark:border-slate-800/80 text-slate-800 dark:text-slate-200 hover:border-sky-400'}">
+                        <div onclick="selectAnswer('${safeQIdJs}', '${cIdx}', ${isMultiple})" id="opt-card-${escapeHtmlText(String(q.id))}-${cIdx}" class="p-3 sm:p-3.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between gap-2.5 backdrop-blur-sm ${isSelected ? 'bg-sky-500/15 dark:bg-sky-500/20 border-sky-500 text-sky-600 dark:text-sky-400 shadow-sm' : 'bg-white/60 dark:bg-darkinput/50 border-slate-200/80 dark:border-slate-800/80 text-slate-800 dark:text-slate-200 hover:border-sky-400'}">
                             <div class="font-bold text-xs sm:text-sm text-left math-prose flex items-baseline gap-1.5 min-w-0 flex-1 break-words">
                                 <span class="shrink-0">${escapeHtmlText(String(displayLabel))}.</span>
                                 <span class="min-w-0">${renderedOptText}</span>
@@ -2633,22 +2635,22 @@ $$\frac{a}{b}$$
                 }).join('');
 
                 return `
-                    <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-4 sm:p-6 bg-white/75 dark:bg-darkinput/75 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-4 shadow-sm">
+                    <div id="q-box-${escapeHtmlText(String(q.id))}" onclick="setCurrentQuestionFocus('${safeQIdJs}')" class="p-4 sm:p-6 bg-white/75 dark:bg-darkinput/75 backdrop-blur-md rounded-2xl border border-slate-200/80 dark:border-slate-800/80 space-y-4 shadow-sm">
                         <div class="flex items-center justify-between gap-2">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span class="font-extrabold text-xs sm:text-sm text-sky-600 dark:text-sky-400">ข้อที่ ${qNum}${stepSuffix}</span>
                                 ${isMultiple ? '<span class="px-2 py-0.5 bg-indigo-500/20 text-indigo-500 text-[10px] font-bold rounded-md">เลือกได้หลายคำตอบ</span>' : ''}
                                 ${scoreChipHtml}
                             </div>
-                            <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0">
-                                <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
+                            <button onclick="toggleFlag('${safeQIdJs}')" id="flag-btn-${escapeHtmlText(String(q.id))}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0">
+                                <i class="fas fa-flag"></i> <span id="flag-text-${escapeHtmlText(String(q.id))}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
                             </button>
                         </div>
                         <div class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white leading-relaxed math-prose">
                             ${renderedQText}
                         </div>
                         ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-64') : ''}
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1" id="options-container-${q.id}">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1" id="options-container-${escapeHtmlText(String(q.id))}">
                             ${optionsHtml}
                         </div>
                     </div>
@@ -2657,20 +2659,20 @@ $$\frac{a}{b}$$
 
             if (isEssay) {
                 return `
-                    <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="p-3.5 bg-slate-50/70 dark:bg-slate-900/70 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5 relative">
+                    <div id="q-box-${escapeHtmlText(String(q.id))}" onclick="setCurrentQuestionFocus('${safeQIdJs}')" class="p-3.5 bg-slate-50/70 dark:bg-slate-900/70 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5 relative">
                         <div class="flex items-center justify-between gap-2 flex-wrap">
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="font-extrabold text-xs text-amber-600 dark:text-amber-400">ข้อ ${qNum}${stepSuffix} (อัตนัย)</span>
                                 <span class="px-2 py-0.5 bg-amber-500 text-white font-bold text-[9px] rounded">เขียนตอบ</span>
                                 ${scoreChipHtml}
                             </div>
-                            <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
-                                <i class="fas fa-flag"></i> <span id="flag-text-${q.id}">${isFlagged ? 'ปักธงแล้ว' : ''}</span>
+                            <button onclick="toggleFlag('${safeQIdJs}')" id="flag-btn-${escapeHtmlText(String(q.id))}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
+                                <i class="fas fa-flag"></i> <span id="flag-text-${escapeHtmlText(String(q.id))}">${isFlagged ? 'ปักธงแล้ว' : ''}</span>
                             </button>
                         </div>
                         ${cleanQText ? `<div class="text-xs font-semibold text-slate-800 dark:text-slate-200 bg-white/70 dark:bg-slate-800/70 p-2.5 rounded-lg border leading-relaxed math-prose">${renderedQText}</div>` : ''}
                         ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-48') : ''}
-                        <textarea id="ans-${q.id}" onfocus="setCurrentQuestionFocus('${q.id}')" oninput="saveEssayAnswer('${q.id}', this.value); refreshEssayMathPreview('${q.id}');" rows="3" class="math-editable w-full p-2.5 bg-white/70 dark:bg-slate-800/70 border rounded-lg text-xs outline-none leading-relaxed" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2$...">${escapeHtmlText(currentEssayVal)}</textarea>
+                        <textarea id="ans-${escapeHtmlText(String(q.id))}" onfocus="setCurrentQuestionFocus('${safeQIdJs}')" oninput="saveEssayAnswer('${safeQIdJs}', this.value); refreshEssayMathPreview('${safeQIdJs}');" rows="3" class="math-editable w-full p-2.5 bg-white/70 dark:bg-slate-800/70 border rounded-lg text-xs outline-none leading-relaxed" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2$...">${escapeHtmlText(currentEssayVal)}</textarea>
                         ${buildEssayMathToolbar(q.id, currentEssayVal)}
                     </div>
                 `;
@@ -2687,23 +2689,23 @@ $$\frac{a}{b}$$
                 }
                 const displayLabel = standardLabels[cIdx] || (cIdx + 1);
                 return `
-                    <div onclick="selectAnswer('${q.id}', '${cIdx}', ${isMultiple})" id="bubble-${q.id}-${cIdx}" class="omr-bubble-compact ${isSelected ? 'active' : ''}">
+                    <div onclick="selectAnswer('${safeQIdJs}', '${cIdx}', ${isMultiple})" id="bubble-${escapeHtmlText(String(q.id))}-${cIdx}" class="omr-bubble-compact ${isSelected ? 'active' : ''}">
                         ${escapeHtmlText(String(displayLabel))}
                     </div>
                 `;
             }).join('');
 
             return `
-                <div id="q-box-${q.id}" onclick="setCurrentQuestionFocus('${q.id}')" class="px-3 py-2.5 bg-slate-50/70 dark:bg-slate-900/70 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div id="q-box-${escapeHtmlText(String(q.id))}" onclick="setCurrentQuestionFocus('${safeQIdJs}')" class="px-3 py-2.5 bg-slate-50/70 dark:bg-slate-900/70 backdrop-blur-md rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
                         <div class="flex flex-col shrink-0">
                             <span class="font-extrabold text-xs text-sky-600 dark:text-sky-400">ข้อ ${qNum}${stepSuffix}</span>
                             ${isMultiple ? '<span class="text-[9px] text-indigo-500 font-bold">หลายคำตอบ</span>' : ''}
                         </div>
-                        <div class="flex items-center gap-1.5 flex-wrap" id="bubbles-container-${q.id}">${bubblesHtml}</div>
+                        <div class="flex items-center gap-1.5 flex-wrap" id="bubbles-container-${escapeHtmlText(String(q.id))}">${bubblesHtml}</div>
                     </div>
-                    <button onclick="toggleFlag('${q.id}')" id="flag-btn-${q.id}" class="text-xs ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0">
-                        <i class="fas fa-flag"></i> <span id="flag-text-${q.id}" class="text-[10px]">${isFlagged ? 'ปักธงแล้ว' : ''}</span>
+                    <button onclick="toggleFlag('${safeQIdJs}')" id="flag-btn-${escapeHtmlText(String(q.id))}" class="text-xs ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'} shrink-0">
+                        <i class="fas fa-flag"></i> <span id="flag-text-${escapeHtmlText(String(q.id))}" class="text-[10px]">${isFlagged ? 'ปักธงแล้ว' : ''}</span>
                     </button>
                 </div>
             `;
@@ -2817,10 +2819,9 @@ $$\frac{a}{b}$$
                     lastInlinePassageKey = null;
                 }
 
-                const isLast = (answerableCounter === answerable.length - 1);
                 htmlContent += buildSingleQuestionCardHtml(q, answerableCounter, standardLabels, hasPdf, false, answerable.length);
 
-                if (isLast) {
+                if (answerableCounter === answerable.length - 1) {
                     htmlContent += `
                         <div class="pt-2 pb-1 flex justify-end">
                             <button onclick="confirmSubmitExam()" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg transition-all flex items-center gap-2">
@@ -3163,7 +3164,7 @@ $$\frac{a}{b}$$
                 Swal.fire({
                     icon: 'error',
                     title: 'Supabase Error!',
-                    html: `<div class="text-left text-xs bg-slate-900 p-3 rounded text-red-400 font-mono">${JSON.stringify(updateError, null, 2)}</div>`,
+                    html: `<div class="text-left text-xs bg-slate-900 p-3 rounded text-red-400 font-mono">${escapeHtmlText(JSON.stringify(updateError, null, 2))}</div>`,
                     confirmButtonText: 'รับทราบ'
                 });
                 return;
