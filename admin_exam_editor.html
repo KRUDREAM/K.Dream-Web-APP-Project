@@ -555,7 +555,7 @@
 
             protectedText = protectedText
                 .replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => storeMath(expr, false))
-                .replace(/(?<!\$)(?!\$)([^$\n]+?)(?<!\$)(?!\$)/g, (_, expr) => storeMath(expr, false));
+                .replace(/(?<!\$)\$(?!\$)([^$\n]+?)(?<!\$)\$(?!\$)/g, (_, expr) => storeMath(expr, false));
 
             let htmlOutput = '';
             try {
@@ -2672,7 +2672,7 @@
                             <button type="button" onclick="insertTableSnippetIntoTextarea('${optInputId}', '${optPrevId}')" class="text-emerald-600 dark:text-emerald-400 font-bold"><i class="fas fa-table"></i> ตาราง</button>
                             <label class="text-sky-600 dark:text-sky-400 font-bold cursor-pointer"><i class="fas fa-image"></i> แทรกรูป<input type="file" accept="image/*" class="hidden" onchange="handleEditorFileInsert(this, '${optInputId}', '${optPrevId}')"></label>
                             <button type="button" onclick="insertImageUrlPromptIntoTextarea('${optInputId}', '${optPrevId}')" class="text-indigo-500 font-bold">URL รูป</button>
-                            <button type="button" onclick="toggleMarkdownPreviewPane('${optPrevId}'); refreshMarkdownPreview('${optInputId}', '${optPrevId}');" class="text-slate-500 underline">Preview</button>
+                            <button type="button" onclick="toggleMarkdownPreviewPane('${optPrevId}'); refreshMarkdownPreview('${optId}', '${optPrevId}');" class="text-slate-500 underline">Preview</button>
                         </div>
                         <div id="${optPrevId}" onclick="handleMarkdownBodyClick(event)" class="${hasOptPreview ? '' : 'hidden'} p-2 rounded-lg bg-slate-50 dark:bg-slate-900 border prose dark:prose-invert max-w-none text-[11px]">${renderMarkdownSafe(opt)}</div>
                     </div>
@@ -4114,144 +4114,177 @@ function exportExamPdfClean(opts = {}) {
         const passageHtml = linkedPassage
             ? `<div class="q-passage-box">
                    <div class="q-passage-title">${escapeHtml(linkedPassage.title || 'ชุดโจทย์ร่วม')}</div>
-                   <div class="q-passage-body md-content">${renderMarkdownSafe(linkedPassage.content || '')}</div>
+                   <div class="q-markdown">${renderMarkdownSafe(linkedPassage.content || '')}</div>
                </div>`
             : '';
 
         const rawQText = q.question_text || q.content || '';
-        const questionBodyHtml =
-            (qType === 'dropdown' || qType === 'drag_drop' || qType === 'mixed_cloze' || isInlineMultiFillBlank)
-                ? renderClozeForStudentPdfHtml(rawQText, qType)
-                : renderMarkdownSafe(rawQText);
+        const questionBodyHtml = (
+            qType === 'dropdown' ||
+            qType === 'drag_drop' ||
+            qType === 'mixed_cloze' ||
+            isInlineMultiFillBlank
+        )
+            ? renderClozeForStudentPdfHtml(rawQText, qType)
+            : renderMarkdownSafe(rawQText);
 
-        let answerAreaHtml = '';
+        let interactionAreaHtml = '';
         if (qType === 'multiple_choice') {
-            const rawOpts = Array.isArray(q.options) && q.options.length > 0
+            const optsList = (Array.isArray(q.options) && q.options.length > 0)
                 ? q.options
                 : getChoiceLabels(formatType, 4);
-            const hasExplicitChoicePrefix = rawOpts.some(o =>
-                /^(ตัวเลือกที่\s*)?[ก-ฮA-Za-z0-9]\s*[\.\):]/i.test(String(o || '').trim())
-            );
-            const optsHtml = rawOpts.map((opt, cIdx) => {
-                const lbl = standardLabels[cIdx] || String.fromCharCode(65 + cIdx);
-                const renderedOpt = renderMarkdownSafe(opt);
-                const prefixHtml = hasExplicitChoicePrefix
-                    ? ''
-                    : `<span class="choice-bullet">${escapeHtml(lbl)}.</span>`;
-                return `<div class="choice-item">
-                    ${prefixHtml}
-                    <div class="choice-text md-content">${renderedOpt}</div>
-                </div>`;
+            const hasRichContent = optsList.some(o => /(!\[.*?\]\(.*?\)|\|.*\||\$\$|\n)/.test(String(o || '')));
+            const isShortChoices = !hasRichContent && optsList.every(o => String(o || '').trim().length <= 28);
+            const gridClass = hasRichContent
+                ? 'choices-grid cols-1'
+                : (isShortChoices ? 'choices-grid cols-2' : 'choices-grid cols-1');
+
+            const choicesItems = optsList.map((optText, i) => {
+                const cLabel = standardLabels[i] || String.fromCharCode(65 + i);
+                return `
+                    <div class="choice-row">
+                        <span class="choice-circle">${escapeHtml(cLabel)}</span>
+                        <div class="choice-text q-markdown">${renderMarkdownSafe(optText)}</div>
+                    </div>
+                `;
             }).join('');
-            answerAreaHtml = `<div class="choices-grid">${optsHtml}</div>`;
+
+            interactionAreaHtml = `<div class="${gridClass}">${choicesItems}</div>`;
         } else if (qType === 'fill_blank' && !isInlineMultiFillBlank) {
-            const unitHtml = cfg.unit
-                ? `<span class="unit-label">${escapeHtml(cfg.unit)}</span>`
-                : '';
-            answerAreaHtml = `<div class="fill-single-line">
-                <span class="fill-label">คำตอบ:</span>
-                <span class="fill-dots"></span>
-                ${unitHtml}
-            </div>`;
-        } else if (qType === 'essay') {
-            answerAreaHtml = `<div class="essay-lines">
-                <div class="essay-line"></div>
-                <div class="essay-line"></div>
-                <div class="essay-line"></div>
-            </div>`;
+            const unitTxt = cfg.unit ? ` <span class="unit-label">${escapeHtml(cfg.unit)}</span>` : '';
+            interactionAreaHtml = `
+                <div class="answer-line-wrap">
+                    <span class="answer-prefix">คำตอบ:</span>
+                    <span class="answer-blank-line"></span>${unitTxt}
+                </div>
+            `;
+        } else if (qType === 'drag_drop') {
+            const bank = Array.isArray(cfg.word_bank) && cfg.word_bank.length > 0
+                ? cfg.word_bank
+                : Array.from(new Set([
+                    ...(Array.isArray(cfg.blanks) ? cfg.blanks.map(b => b.answer) : []),
+                    ...(Array.isArray(cfg.distractors) ? cfg.distractors : [])
+                ]));
+            const shuffledBank = [...bank].sort((a, b) => String(a).localeCompare(String(b), 'th'));
+            if (shuffledBank.length > 0) {
+                interactionAreaHtml = `
+                    <div class="word-bank-box">
+                        <span class="word-bank-title">คลังคำเลือกเติม:</span>
+                        ${shuffledBank.map(w => `<span class="word-bank-chip">${escapeHtml(w)}</span>`).join('')}
+                    </div>
+                `;
+            }
         }
 
-        const scratchBoxHtml = showScratch
-            ? `<div class="scratch-box">
-                   <span class="scratch-tag">พื้นที่ทดเลข / บันทึก</span>
+        const isConstructedResponse = (
+            qType === 'essay' ||
+            (qType === 'fill_blank' && !isInlineMultiFillBlank)
+        );
+        const scratchLabelText = isConstructedResponse
+            ? 'พื้นที่แสดงวิธีทำ / เขียนคำตอบ'
+            : 'พื้นที่ทดเลข / บันทึกวิธีคิด';
+
+        const scratchHtml = showScratch
+            ? `<div class="scratch-box ${isHalfSlot ? 'scratch-half' : 'scratch-auto'}">
+                   <span class="scratch-label">${scratchLabelText}</span>
                </div>`
             : '';
 
         return `
-            <article class="q-card ${isHalfSlot ? 'q-card-half' : 'q-card-auto'}">
-                <div class="q-header">
-                    <div class="q-num-badge">ข้อที่ ${displayOrderNo}</div>
-                    <div class="q-score-badge">${qScore} คะแนน</div>
+            <article class="question-item ${isHalfSlot ? 'half-slot-item' : 'auto-slot-item'}">
+                <div class="q-header-row">
+                    <div class="q-number-title">ข้อที่ ${displayOrderNo}</div>
+                    <div class="q-score-tag">(${qScore} คะแนน)</div>
                 </div>
                 ${passageHtml}
                 ${mainImgHtml}
-                <div class="q-body md-content">${questionBodyHtml}</div>
-                ${answerAreaHtml}
-                ${scratchBoxHtml}
+                <div class="q-body q-markdown">${questionBodyHtml}</div>
+                ${interactionAreaHtml}
+                ${scratchHtml}
             </article>
         `;
     };
 
-    let pagesHtml = '';
+    let bodyContentHtml = '';
     if (layoutMode === 'two_per_page') {
+        const pages = [];
         for (let i = 0; i < items.length; i += 2) {
-            const q1 = items[i];
-            const q2 = items[i + 1] || null;
-            const pageIndex = Math.floor(i / 2) + 1;
-            const totalPages = Math.ceil(items.length / 2);
+            const firstItemHtml = renderQuestionCardForPdf(items[i], i + 1, true);
+            const secondItemHtml = items[i + 1]
+                ? renderQuestionCardForPdf(items[i + 1], i + 2, true)
+                : `<div class="half-slot-empty"></div>`;
 
-            pagesHtml += `
-                <section class="print-page two-per-page">
-                    <header class="page-top-header">
-                        <div class="page-top-title">${escapeHtml(headerText)}</div>
-                        <div class="page-top-meta">หน้า ${pageIndex} / ${totalPages}</div>
+            pages.push(`
+                <section class="a4-sheet two-up-sheet">
+                    <header class="sheet-running-header">
+                        <div class="header-main-title">${escapeHtml(headerText)}</div>
+                        <div class="header-page-meta">หน้า ${Math.floor(i / 2) + 1} / ${Math.ceil(items.length / 2)}</div>
                     </header>
-                    <div class="two-slot-stack">
-                        <div class="slot-box">${renderQuestionCardForPdf(q1, i + 1, true)}</div>
-                        <div class="slot-box">${q2 ? renderQuestionCardForPdf(q2, i + 2, true) : '<div class="empty-slot"></div>'}</div>
+                    <div class="two-up-stack">
+                        ${firstItemHtml}
+                        ${secondItemHtml}
                     </div>
                 </section>
-            `;
+            `);
         }
+        bodyContentHtml = pages.join('');
     } else {
-        const cardsHtml = items.map((q, idx) => renderQuestionCardForPdf(q, idx + 1, false)).join('');
-        pagesHtml = `
-            <section class="print-page auto-flow">
-                <header class="page-top-header">
-                    <div class="page-top-title">${escapeHtml(headerText)}</div>
-                    <div class="page-top-meta">จำนวน ${items.length} ข้อ</div>
+        const allCardsHtml = items
+            .map((q, idx) => renderQuestionCardForPdf(q, idx + 1, false))
+            .join('');
+        bodyContentHtml = `
+            <div class="auto-flow-wrapper">
+                <header class="auto-top-header">
+                    <div class="header-main-title">${escapeHtml(headerText)}</div>
+                    <div class="header-sub-meta">จำนวนข้อสอบทั้งหมด ${items.length} ข้อ</div>
                 </header>
-                <div class="auto-questions-flow">
-                    ${cardsHtml}
+                <div class="auto-questions-list">
+                    ${allCardsHtml}
                 </div>
-            </section>
+            </div>
         `;
     }
 
-    const printDocHtml = `<!DOCTYPE html>
+    const printHtml = `<!DOCTYPE html>
 <html lang="th">
 <head>
     <meta charset="UTF-8">
-    <title>${escapeHtml(headerText)}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <title>${escapeHtml(examTitle)} - เอกสารข้อสอบ</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,400;0,600;0,700;1,400&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
     <style>
+        @page {
+            size: A4 portrait;
+            margin: 12mm 13mm 12mm 13mm;
+        }
         * {
             box-sizing: border-box;
         }
         html, body {
             margin: 0;
             padding: 0;
-            font-family: 'Prompt', sans-serif;
+            background: #e2e8f0;
             color: #0f172a;
-            background: #f1f5f9;
+            font-family: 'Sarabun', sans-serif;
             font-size: 13.5px;
-            line-height: 1.55;
+            line-height: 1.5;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
+
         .print-toolbar {
             position: sticky;
             top: 0;
             z-index: 50;
             background: #0f172a;
-            color: #ffffff;
-            padding: 10px 18px;
+            color: #f8fafc;
+            padding: 10px 20px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 12px;
-            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+            font-family: 'Prompt', sans-serif;
         }
         .print-toolbar-title {
             font-size: 13px;
@@ -4260,413 +4293,450 @@ function exportExamPdfClean(opts = {}) {
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        .print-toolbar-btn {
+        .print-toolbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            shrink: 0;
+        }
+        .btn-print-now {
             background: #e11d48;
             color: #ffffff;
             border: none;
             border-radius: 8px;
-            padding: 7px 16px;
+            padding: 7px 14px;
             font-family: 'Prompt', sans-serif;
             font-size: 12px;
             font-weight: 700;
             cursor: pointer;
-            flex-shrink: 0;
         }
-        .print-toolbar-btn:hover {
+        .btn-print-now:hover {
             background: #be123c;
         }
+        .btn-close-win {
+            background: #334155;
+            color: #f8fafc;
+            border: none;
+            border-radius: 8px;
+            padding: 7px 12px;
+            font-family: 'Prompt', sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
 
-        .print-page.auto-flow {
+        .auto-flow-wrapper {
             width: 210mm;
             min-height: 297mm;
             margin: 14px auto;
-            padding: 12mm 14mm 14mm;
             background: #ffffff;
-            box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+            padding: 12mm 14mm;
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.12);
         }
-        .print-page.two-per-page {
+        .auto-top-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 12px;
+            padding-bottom: 7px;
+            margin-bottom: 12px;
+            border-bottom: 2px solid #0f172a;
+        }
+        .auto-questions-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .a4-sheet.two-up-sheet {
             width: 210mm;
             height: 297mm;
             margin: 14px auto;
-            padding: 9mm 13mm 9mm;
             background: #ffffff;
-            box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+            padding: 10mm 13mm;
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.12);
             display: flex;
             flex-direction: column;
-            overflow: hidden;
             page-break-after: always;
             break-after: page;
+            overflow: hidden;
         }
-        .print-page.two-per-page:last-child {
+        .a4-sheet.two-up-sheet:last-child {
             page-break-after: auto;
             break-after: auto;
         }
-
-        .page-top-header {
+        .sheet-running-header {
             display: flex;
-            align-items: baseline;
             justify-content: space-between;
+            align-items: baseline;
             gap: 12px;
-            padding-bottom: 6px;
-            margin-bottom: 10px;
-            border-bottom: 1.5px solid #cbd5e1;
+            padding-bottom: 5px;
+            margin-bottom: 8px;
+            border-bottom: 1.5px solid #0f172a;
+            flex-shrink: 0;
         }
-        .page-top-title {
-            font-size: 15px;
+        .header-main-title {
+            font-family: 'Prompt', sans-serif;
+            font-size: 14.5px;
             font-weight: 700;
             color: #0f172a;
         }
-        .page-top-meta {
+        .header-sub-meta,
+        .header-page-meta {
+            font-family: 'Prompt', sans-serif;
             font-size: 11px;
             font-weight: 600;
-            color: #64748b;
+            color: #475569;
             white-space: nowrap;
         }
 
-        .auto-questions-flow {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-        .two-slot-stack {
+        .two-up-stack {
             flex: 1;
             display: flex;
             flex-direction: column;
             gap: 8mm;
             min-height: 0;
         }
-        .slot-box {
-            flex: 1;
+        .half-slot-item {
+            flex: 1 1 50%;
             min-height: 0;
             display: flex;
             flex-direction: column;
+            border-bottom: 1px dashed #cbd5e1;
+            padding-bottom: 6px;
         }
-        .empty-slot {
-            flex: 1;
-            border: 1px dashed #e2e8f0;
-            border-radius: 10px;
+        .half-slot-item:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+        .half-slot-empty {
+            flex: 1 1 50%;
         }
 
-        .q-card {
-            border: 1px solid #cbd5e1;
-            border-radius: 10px;
-            padding: 10px 13px;
-            background: #ffffff;
-            display: flex;
-            flex-direction: column;
-            gap: 7px;
-        }
-        .q-card-auto {
+        .auto-slot-item {
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 10px;
             break-inside: avoid;
             page-break-inside: avoid;
         }
-        .q-card-half {
-            height: 100%;
-            justify-content: space-between;
-            overflow: hidden;
+        .auto-slot-item:last-child {
+            border-bottom: none;
         }
-        .q-header {
+
+        .q-header-row {
             display: flex;
-            align-items: center;
-            justify-content: space-between;
+            align-items: baseline;
             gap: 8px;
+            margin-bottom: 4px;
         }
-        .q-num-badge {
-            font-size: 13px;
+        .q-number-title {
+            font-family: 'Prompt', sans-serif;
+            font-size: 13.5px;
             font-weight: 700;
-            color: #0369a1;
-            background: #f0f9ff;
-            border: 1px solid #bae6fd;
-            padding: 2px 9px;
-            border-radius: 6px;
+            color: #0f172a;
         }
-        .q-score-badge {
+        .q-score-tag {
+            font-family: 'Prompt', sans-serif;
             font-size: 11.5px;
-            font-weight: 700;
+            font-weight: 600;
             color: #334155;
-            background: #f8fafc;
-            border: 1px solid #cbd5e1;
-            padding: 2px 8px;
-            border-radius: 6px;
-            white-space: nowrap;
         }
 
         .q-passage-box {
             background: #f8fafc;
-            border-left: 3px solid #0d9488;
+            border: 1px solid #cbd5e1;
+            border-left: 3px solid #334155;
             border-radius: 6px;
-            padding: 6px 10px;
+            padding: 6px 9px;
+            margin-bottom: 6px;
             font-size: 12.5px;
         }
         .q-passage-title {
+            font-family: 'Prompt', sans-serif;
             font-weight: 700;
-            color: #0f766e;
-            font-size: 12px;
-            margin-bottom: 3px;
-        }
-        .q-passage-body p:last-child {
-            margin-bottom: 0;
+            font-size: 11.5px;
+            margin-bottom: 2px;
+            color: #1e293b;
         }
 
         .q-main-image-wrap {
-            display: flex;
-            justify-content: center;
-            margin: 2px 0;
+            margin: 5px 0 7px 0;
+            text-align: center;
         }
         .q-main-image-wrap img {
             max-width: 100%;
-            max-height: 170px;
-            width: auto;
-            height: auto;
+            max-height: 210px;
             object-fit: contain;
             border-radius: 6px;
             border: 1px solid #e2e8f0;
         }
-        .q-card-half .q-main-image-wrap img {
-            max-height: 105px;
+        .half-slot-item .q-main-image-wrap img {
+            max-height: 135px;
         }
 
         .q-body {
-            font-size: 13.5px;
             color: #0f172a;
+            margin-bottom: 6px;
         }
-        .q-card-half .q-body {
-            font-size: 12.5px;
-            line-height: 1.45;
+        .q-markdown p {
+            margin: 0 0 4px 0;
         }
-
-        .md-content p {
-            margin: 0 0 5px;
-        }
-        .md-content p:last-child {
+        .q-markdown p:last-child {
             margin-bottom: 0;
         }
-        .md-content ul, .md-content ol {
-            margin: 4px 0;
-            padding-left: 20px;
-        }
-        .md-content img {
-            display: block;
+        .q-markdown img {
             max-width: 100%;
-            max-height: 165px;
-            width: auto;
-            height: auto;
+            max-height: 200px;
             object-fit: contain;
-            margin: 6px auto;
+            display: block;
+            margin: 5px auto;
             border-radius: 6px;
-            border: 1px solid #e2e8f0;
         }
-        .q-card-half .md-content img {
-            max-height: 95px;
-            margin: 4px auto;
+        .half-slot-item .q-markdown img {
+            max-height: 125px;
         }
-        .md-content table {
+        .q-markdown table {
             width: 100%;
             border-collapse: collapse;
-            margin: 6px 0;
+            margin: 5px 0;
             font-size: 12px;
         }
-        .md-content th, .md-content td {
-            border: 1px solid #94a3b8;
-            padding: 4px 8px;
+        .q-markdown th,
+        .q-markdown td {
+            border: 1px solid #64748b;
+            padding: 3px 6px;
             text-align: left;
+            vertical-align: middle;
         }
-        .md-content th {
+        .q-markdown thead th {
             background: #f1f5f9;
             font-weight: 700;
         }
-        .md-content .katex-display {
-            margin: 5px 0;
-            overflow-x: hidden;
+        .q-markdown ul,
+        .q-markdown ol {
+            margin: 3px 0 4px 18px;
+            padding: 0;
+        }
+        .q-markdown code {
+            font-family: monospace;
+            background: #f1f5f9;
+            padding: 1px 4px;
+            border-radius: 3px;
+            font-size: 0.9em;
         }
 
         .pdf-blank-slot {
             display: inline-block;
-            border: 1px solid #64748b;
-            border-radius: 5px;
             padding: 0 6px;
-            margin: 0 2px;
-            font-size: 12px;
-            font-weight: 600;
+            margin: 0 3px;
+            border: 1px solid #475569;
+            border-radius: 4px;
             background: #f8fafc;
-            color: #0f172a;
+            font-weight: 600;
+            font-size: 12px;
         }
         .pdf-blank-line {
             display: inline-block;
-            min-width: 85px;
-            border-bottom: 1.5px solid #334155;
-            margin: 0 3px;
+            min-width: 90px;
+            border-bottom: 1.5px solid #0f172a;
+            text-align: center;
             color: transparent;
+            margin: 0 4px;
         }
 
         .choices-grid {
             display: grid;
+            gap: 4px 16px;
+            margin-top: 4px;
+            padding-left: 4px;
+        }
+        .choices-grid.cols-2 {
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 5px 14px;
-            margin-top: 2px;
         }
-        .q-card-half .choices-grid {
-            gap: 3px 12px;
+        .choices-grid.cols-1 {
+            grid-template-columns: minmax(0, 1fr);
         }
-        .choice-item {
+        .choice-row {
             display: flex;
             align-items: flex-start;
-            gap: 6px;
-            font-size: 13px;
-            line-height: 1.4;
+            gap: 7px;
+            break-inside: avoid;
         }
-        .q-card-half .choice-item {
-            font-size: 12px;
-            line-height: 1.35;
-        }
-        .choice-bullet {
+        .choice-circle {
+            width: 19px;
+            height: 19px;
+            border-radius: 50%;
+            border: 1.3px solid #334155;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Prompt', sans-serif;
+            font-size: 10.5px;
             font-weight: 700;
-            color: #0f172a;
             flex-shrink: 0;
+            margin-top: 1px;
         }
         .choice-text {
             flex: 1;
             min-width: 0;
         }
 
-        .fill-single-line {
+        .answer-line-wrap {
             display: flex;
-            align-items: center;
+            align-items: flex-end;
             gap: 8px;
-            font-size: 13px;
-            margin-top: 2px;
+            margin-top: 8px;
+            padding-left: 4px;
         }
-        .fill-label {
+        .answer-prefix {
+            font-family: 'Prompt', sans-serif;
             font-weight: 600;
+            font-size: 12.5px;
         }
-        .fill-dots {
+        .answer-blank-line {
             flex: 1;
-            border-bottom: 1.5px dotted #475569;
+            max-width: 240px;
+            border-bottom: 1.4px solid #0f172a;
             height: 18px;
         }
         .unit-label {
             font-weight: 600;
-            color: #334155;
+            font-size: 12.5px;
         }
 
-        .essay-lines {
+        .word-bank-box {
+            margin-top: 6px;
+            padding: 5px 8px;
+            border: 1px dashed #64748b;
+            border-radius: 6px;
             display: flex;
-            flex-direction: column;
-            gap: 11px;
-            margin-top: 2px;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 5px;
+            font-size: 12px;
         }
-        .q-card-half .essay-lines {
-            gap: 8px;
+        .word-bank-title {
+            font-family: 'Prompt', sans-serif;
+            font-weight: 700;
+            font-size: 11px;
+            color: #334155;
         }
-        .essay-line {
-            border-bottom: 1px dashed #94a3b8;
-            height: 12px;
+        .word-bank-chip {
+            padding: 1px 8px;
+            border: 1px solid #475569;
+            border-radius: 4px;
+            background: #f8fafc;
+            font-weight: 600;
         }
 
         .scratch-box {
-            margin-top: auto;
+            margin-top: 7px;
             border: 1px dashed #94a3b8;
-            border-radius: 7px;
-            background: #f8fafc;
-            min-height: 46px;
+            border-radius: 6px;
             padding: 4px 8px;
-            display: flex;
-            align-items: flex-start;
+            position: relative;
+            background: #ffffff;
         }
-        .q-card-half .scratch-box {
-            min-height: 36px;
+        .scratch-label {
+            font-family: 'Prompt', sans-serif;
+            font-size: 9.5px;
+            color: #94a3b8;
+            font-weight: 500;
         }
-        .scratch-tag {
-            font-size: 10px;
-            font-weight: 600;
-            color: #64748b;
+        .scratch-auto {
+            min-height: 54px;
+        }
+        .scratch-half {
+            flex: 1 1 auto;
+            min-height: 44px;
         }
 
-        @page {
-            size: A4 portrait;
-            margin: 10mm;
-        }
         @media print {
             html, body {
-                background: #ffffff;
-                margin: 0;
-                padding: 0;
+                background: #ffffff !important;
             }
             .print-toolbar {
                 display: none !important;
             }
-            .print-page.auto-flow {
-                width: 100%;
-                min-height: auto;
-                margin: 0;
-                padding: 0;
-                box-shadow: none;
+            .auto-flow-wrapper {
+                width: 100% !important;
+                min-height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
             }
-            .print-page.two-per-page {
-                width: 100%;
-                height: 274mm;
-                margin: 0;
-                padding: 0;
-                box-shadow: none;
+            .a4-sheet.two-up-sheet {
+                width: 100% !important;
+                height: 271mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
             }
         }
     </style>
 </head>
 <body>
     <div class="print-toolbar">
-        <div class="print-toolbar-title">${escapeHtml(headerText)} — ตัวอย่างก่อนพิมพ์ PDF</div>
-        <button type="button" class="print-toolbar-btn" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button>
+        <div class="print-toolbar-title">📄 ตัวอย่างก่อนพิมพ์ PDF: ${escapeHtml(headerText)} (${items.length} ข้อ)</div>
+        <div class="print-toolbar-actions">
+            <button type="button" class="btn-print-now" onclick="window.print()">🖨️ สั่งพิมพ์ / บันทึกเป็น PDF</button>
+            <button type="button" class="btn-close-win" onclick="window.close()">ปิดหน้าต่าง</button>
+        </div>
     </div>
-    ${pagesHtml}
+    ${bodyContentHtml}
     <script>
-        window.addEventListener('load', function () {
-            const imgs = Array.from(document.querySelectorAll('img'));
+        window.addEventListener('load', function() {
+            const imgs = Array.from(document.images || []);
             if (imgs.length === 0) {
-                setTimeout(function () { window.print(); }, 250);
+                setTimeout(() => window.print(), 250);
                 return;
             }
-            let remaining = imgs.length;
-            let triggered = false;
-            const finishOnce = function () {
-                if (triggered) return;
-                triggered = true;
-                setTimeout(function () { window.print(); }, 250);
+            let doneCount = 0;
+            let printed = false;
+            const triggerPrint = () => {
+                if (printed) return;
+                printed = true;
+                setTimeout(() => window.print(), 250);
             };
-            imgs.forEach(function (img) {
+            imgs.forEach(img => {
                 if (img.complete) {
-                    remaining -= 1;
-                    if (remaining <= 0) finishOnce();
+                    doneCount++;
                 } else {
-                    img.addEventListener('load', function () {
-                        remaining -= 1;
-                        if (remaining <= 0) finishOnce();
-                    }, { once: true });
-                    img.addEventListener('error', function () {
-                        remaining -= 1;
-                        if (remaining <= 0) finishOnce();
-                    }, { once: true });
+                    img.addEventListener('load', () => {
+                        doneCount++;
+                        if (doneCount >= imgs.length) triggerPrint();
+                    });
+                    img.addEventListener('error', () => {
+                        doneCount++;
+                        if (doneCount >= imgs.length) triggerPrint();
+                    });
                 }
             });
-            setTimeout(finishOnce, 2200);
+            if (doneCount >= imgs.length) {
+                triggerPrint();
+            } else {
+                setTimeout(triggerPrint, 2500);
+            }
         });
     <\/script>
 </body>
 </html>`;
 
-    const printWin = window.open('', '_blank', 'width=960,height=780');
-    if (printWin && printWin.document) {
-        printWin.document.open();
-        printWin.document.write(printDocHtml);
-        printWin.document.close();
-        printWin.focus();
-    } else {
-        const blob = new Blob([printDocHtml], { type: 'text/html;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        window.open(url, '_blank');
+    const printWin = window.open('', '_blank');
+    if (!printWin) {
+        Swal.fire(
+            'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป',
+            'กรุณาอนุญาต Pop-up สำหรับเว็บไซต์นี้เพื่อเปิดหน้าต่างสร้างไฟล์ PDF',
+            'warning'
+        );
+        return;
     }
+    printWin.document.open();
+    printWin.document.write(printHtml);
+    printWin.document.close();
 }
 
-        window.addEventListener('DOMContentLoaded', initPage);
+        initPage();
     </script>
 </body>
 </html>
