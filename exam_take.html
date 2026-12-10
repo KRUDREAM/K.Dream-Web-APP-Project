@@ -1434,24 +1434,19 @@
             if (/^[+-]?\d+$/.test(tok)) {
                 const num = parseInt(tok, 10);
                 if (isAnswerKey) {
-                    if (currentExam?.choice_format === 'num' && choices.length > 0 && num >= 1 && num <= choices.length) {
-                        return String(num - 1);
+                    const fmt = String(currentExam?.choice_format || 'num').toLowerCase();
+                    if (fmt === 'num') {
+                        if (num >= 1 && num <= choices.length) return String(num - 1);
+                        if (num === 0 && choices.length > 0) return '0';
+                    } else {
+                        if (num >= 0 && num < choices.length) return String(num);
+                        if (num >= 1 && num <= choices.length) return String(num - 1);
                     }
-                    if (choices.length > 0 && num >= 0 && num < choices.length) {
-                        return String(num);
-                    }
-                    if (choices.length > 0 && num >= 1 && num <= choices.length) {
-                        return String(num - 1);
-                    }
+                    return String(num);
                 } else {
-                    if (choices.length > 0 && num >= 0 && num < choices.length) {
-                        return String(num);
-                    }
-                    if (currentExam?.choice_format === 'num' && choices.length > 0 && num >= 1 && num <= choices.length) {
-                        return String(num - 1);
-                    }
+                    if (num >= 0) return String(num);
+                    return String(num);
                 }
-                return String(num);
             }
 
             if (low in letterMap) {
@@ -1481,6 +1476,57 @@
             }
             const list = (Array.isArray(raw) && raw.length > 0) ? raw : standardLabels;
             return list.map(o => String(o).trim()).filter(o => o !== '');
+        }
+
+        function extractCorrectAnswerArray(hydrated, choicesForEval) {
+            let rawCorrect =
+                hydrated.correct_answer ??
+                hydrated.answer_key ??
+                hydrated.correct_option ??
+                hydrated.answer ??
+                hydrated.correct_answers ??
+                hydrated.answers ??
+                hydrated.key ??
+                null;
+
+            if (rawCorrect && typeof rawCorrect === 'object' && !Array.isArray(rawCorrect)) {
+                rawCorrect = rawCorrect.answer ?? rawCorrect.correct_answer ?? rawCorrect.key ?? rawCorrect.value ?? null;
+            }
+
+            if (typeof rawCorrect === 'string') {
+                const trimmed = rawCorrect.trim();
+                if (trimmed.toUpperCase() === 'BONUS_ALL') return ['__BONUS_ALL__'];
+                if (trimmed.startsWith('[') || trimmed.startsWith('"')) {
+                    try {
+                        const parsed = JSON.parse(trimmed);
+                        rawCorrect = Array.isArray(parsed) ? parsed.flat(Infinity) : [String(parsed)];
+                    } catch (_) {
+                        rawCorrect = trimmed.includes(',')
+                            ? trimmed.split(',').map(s => s.trim())
+                            : [trimmed];
+                    }
+                } else {
+                    rawCorrect = trimmed.includes(',')
+                        ? trimmed.split(',').map(s => s.trim())
+                        : [trimmed];
+                }
+            } else if (Array.isArray(rawCorrect)) {
+                rawCorrect = rawCorrect.flat(Infinity);
+            } else if (rawCorrect !== null && rawCorrect !== undefined && String(rawCorrect).trim() !== '') {
+                rawCorrect = [String(rawCorrect)];
+            } else {
+                rawCorrect = [];
+            }
+
+            if (rawCorrect.length === 0 && choicesForEval.length > 0) {
+                const starredIndices = [];
+                choicesForEval.forEach((opt, idx) => {
+                    if (/^\*+\s*/.test(String(opt))) starredIndices.push(String(idx));
+                });
+                if (starredIndices.length > 0) rawCorrect = starredIndices;
+            }
+
+            return rawCorrect;
         }
 
         function calculateQuestionScore(q, studentAns) {
@@ -1607,44 +1653,34 @@
             }
 
             const choicesForEval = getQuestionChoiceArrayForEval(hydrated);
-            let correctAnsArr = hydrated.correct_answer ?? hydrated.answer_key ?? hydrated.correct_option ?? hydrated.answer ?? null;
-            if (typeof correctAnsArr === 'string') {
-                if (correctAnsArr.trim().toUpperCase() === 'BONUS_ALL') return fullPoints;
-                try {
-                    const parsed = JSON.parse(correctAnsArr);
-                    correctAnsArr = Array.isArray(parsed) ? parsed : [String(correctAnsArr)];
-                } catch (e) {
-                    correctAnsArr = correctAnsArr.includes(',')
-                        ? correctAnsArr.split(',').map(s => s.trim())
-                        : [String(correctAnsArr)];
-                }
-            }
-            if (!Array.isArray(correctAnsArr)) {
-                correctAnsArr = (correctAnsArr !== null && correctAnsArr !== undefined && String(correctAnsArr).trim() !== '')
-                    ? [String(correctAnsArr)]
-                    : [];
-            }
-            if (correctAnsArr.length === 0 && choicesForEval.length > 0) {
-                const starredIndices = [];
-                choicesForEval.forEach((opt, idx) => {
-                    if (/^\*+\s*/.test(String(opt))) starredIndices.push(String(idx));
-                });
-                if (starredIndices.length > 0) correctAnsArr = starredIndices;
-            }
-            correctAnsArr = Array.from(new Set(
-                correctAnsArr
+            const rawCorrectArr = extractCorrectAnswerArray(hydrated, choicesForEval);
+            if (rawCorrectArr.includes('__BONUS_ALL__')) return fullPoints;
+
+            let correctAnsArr = Array.from(new Set(
+                rawCorrectArr
                     .map(v => normalizeOptionTokenToIndexStr(v, choicesForEval, { isAnswerKey: true }))
                     .filter(v => v !== '')
             )).sort();
 
             if (correctAnsArr.length === 0) return 0;
 
+            const isChoiceMatch = (userToken, targetKey) => {
+                const uNorm = normalizeOptionTokenToIndexStr(userToken, choicesForEval, { isAnswerKey: false });
+                if (uNorm === '') return false;
+                if (uNorm === targetKey) return true;
+                if (/^\d+$/.test(uNorm) && /^\d+$/.test(targetKey)) {
+                    const uIdx = parseInt(uNorm, 10);
+                    const tIdx = parseInt(targetKey, 10);
+                    if (uIdx - 1 === tIdx || uIdx + 1 === tIdx) return true;
+                }
+                return false;
+            };
+
             if (isSingleMultiKey) {
                 const rawStudentArr = Array.isArray(studentAns) ? studentAns : [studentAns];
-                const normStudentArr = rawStudentArr
-                    .map(ans => normalizeOptionTokenToIndexStr(ans, choicesForEval, { isAnswerKey: false }))
-                    .filter(v => v !== '');
-                const matchedAny = normStudentArr.some(ans => correctAnsArr.includes(ans));
+                const matchedAny = rawStudentArr.some(ans =>
+                    correctAnsArr.some(cKey => isChoiceMatch(ans, cKey))
+                );
                 return matchedAny ? fullPoints : 0;
             }
 
@@ -1660,24 +1696,36 @@
                 const gradingMode = hydrated.multiple_grading_mode || currentExam?.multiple_grading_mode || 'all';
 
                 if (gradingMode === 'at_least_one') {
-                    const hasAtLeastOne = studentAnsArr.some(ans => correctAnsArr.includes(ans));
+                    const hasAtLeastOne = studentAnsArr.some(ans =>
+                        correctAnsArr.some(cKey => isChoiceMatch(ans, cKey))
+                    );
                     return hasAtLeastOne ? fullPoints : 0;
                 }
 
                 if (gradingMode === 'partial') {
                     let matched = 0;
-                    studentAnsArr.forEach(ans => {if (correctAnsArr.includes(ans)) matched++;});
+                    studentAnsArr.forEach(ans => {
+                        if (correctAnsArr.some(cKey => isChoiceMatch(ans, cKey))) matched++;
+                    });
                     const rawRatio = matched / correctAnsArr.length;
                     const extraWrong = Math.max(0, studentAnsArr.length - matched);
                     const penaltyRatio = extraWrong * 0.2;
                     return Math.max(0, rawRatio - penaltyRatio) * fullPoints;
                 }
 
-                return JSON.stringify(correctAnsArr) === JSON.stringify(studentAnsArr) ? fullPoints : 0;
+                const directMatch = JSON.stringify(correctAnsArr) === JSON.stringify(studentAnsArr);
+                if (directMatch) return fullPoints;
+
+                const shiftedUp = studentAnsArr.map(v => /^\d+$/.test(v) ? String(Number(v) + 1) : v).sort();
+                const shiftedDown = studentAnsArr.map(v => /^\d+$/.test(v) ? String(Number(v) - 1) : v).sort();
+                if (JSON.stringify(correctAnsArr) === JSON.stringify(shiftedUp) || JSON.stringify(correctAnsArr) === JSON.stringify(shiftedDown)) {
+                    return fullPoints;
+                }
+                return 0;
             }
 
-            const userNorm = normalizeOptionTokenToIndexStr(studentAns, choicesForEval, { isAnswerKey: false });
-            return userNorm !== '' && userNorm === correctAnsArr[0] ? fullPoints : 0;
+            const matchedSingle = correctAnsArr.some(cKey => isChoiceMatch(studentAns, cKey));
+            return matchedSingle ? fullPoints : 0;
         }
 
         function isPassageHeader(q) {
