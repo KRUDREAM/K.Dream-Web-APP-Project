@@ -1175,6 +1175,10 @@
                         : extractClozeBlanksFromText(q.question_text || '', resolvedType)));
 
             const blanks = rawBlanks.map(b => {
+                if (typeof b === 'string') {
+                    const cleanStr = b.replace(/^\*+\s*/, '').trim();
+                    return { answer: cleanStr, acceptedAnswers: [cleanStr], correctAnswers: [cleanStr] };
+                }
                 if ((resolvedType === 'dropdown' || (resolvedType === 'mixed_cloze' && b.slot_type === 'dropdown')) && Array.isArray(b.choices) && b.choices.length > 0) {
                     const hasStarInChoices = b.choices.some(c => String(c || '').trim().startsWith('*'));
                     if (hasStarInChoices) {
@@ -1193,7 +1197,7 @@
                 return b;
             });
 
-            let maxScore = (q.score !== undefined && q.score !== null) ? Number(q.score) : (meta.score !== undefined ? Number(meta.score) : 1);
+            let maxScore = (q.score !== undefined && q.score !== null && q.score !== '') ? Number(q.score) : (meta.score !== undefined && meta.score !== '' ? Number(meta.score) : 1);
             if (blanks.length > 0 && blanks.some(b => b.score !== undefined && b.score !== null && b.score !== '')) {
                 const sum = blanks.reduce((acc, b) => acc + (Number(b.score) || 0), 0);
                 if (sum > 0) maxScore = Number(sum.toFixed(4));
@@ -1232,13 +1236,24 @@
             return mode === 'manual';
         }
 
+        function normalizeComparablePlainText(str) {
+            return String(str ?? '')
+                .replace(/^\*+\s*/, '')
+                .replace(/^\$\$?|\$\$?$/g, '')
+                .replace(/<[^>]+>/g, ' ')
+                .replace(/\u00A0/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLowerCase();
+        }
+
         function evaluateOrderSwapClozeScore(blanks, studentArr, qMaxScore, scoringMode, matchFn) {
             const n = blanks.length;
             if (n === 0) return 0;
 
             const defaultPerSlot = qMaxScore / n;
             const slotMaxScores = blanks.map(b =>
-                (b.score !== undefined && b.score !== null && b.score !== '') ? Number(b.score) : defaultPerSlot
+                (b && b.score !== undefined && b.score !== null && b.score !== '') ? Number(b.score) : defaultPerSlot
             );
 
             if (n <= 10) {
@@ -1280,6 +1295,9 @@
                 if (scoringMode === 'all') {
                     return bestCount === n ? qMaxScore : 0;
                 }
+                if (scoringMode === 'at_least_one') {
+                    return bestCount >= 1 ? qMaxScore : 0;
+                }
                 return Number(Math.min(bestScore, qMaxScore).toFixed(4));
             }
 
@@ -1308,16 +1326,16 @@
             if (scoringMode === 'all') {
                 return matchedCount === n ? qMaxScore : 0;
             }
+            if (scoringMode === 'at_least_one') {
+                return matchedCount >= 1 ? qMaxScore : 0;
+            }
             return Number(Math.min(earnedScore, qMaxScore).toFixed(4));
         }
 
-        /**
-         * แปลงตัวเลือกหรือเฉลยปรนัยให้เป็น 0-based index string (เช่น '0', '1', '2', '3')
-         * รองรับทั้งตัวอักษรไทย (ก-ฉ), ตัวอักษรอังกฤษ (A-F), ตัวเลข, และข้อความตัวเลือก
-         */
         function normalizeOptionTokenToIndexStr(token, choices = [], options = {}) {
-            const tok = String(token ?? '').trim();
-            if (!tok) return '';
+            const rawTok = String(token ?? '').trim();
+            if (!rawTok) return '';
+            const tok = rawTok.replace(/^\*+\s*/, '').replace(/^\$\$?|\$\$?$/g, '').trim();
             const low = tok.toLowerCase();
             const isAnswerKey = options?.isAnswerKey === true;
 
@@ -1330,9 +1348,9 @@
                 'ฉ': 5, 'f': 5, 'option_f': 5, 'choice_f': 5
             };
 
-            const cleanChoices = choices.map(o => String(o).replace(/^\*+\s*/, '').trim());
+            const cleanChoices = choices.map(o => normalizeComparablePlainText(o));
 
-            if (cleanChoices.length === 2 && cleanChoices[0].toLowerCase().includes('true') && cleanChoices[1].toLowerCase().includes('false')) {
+            if (cleanChoices.length === 2 && cleanChoices[0].includes('true') && cleanChoices[1].includes('false')) {
                 if (['true', 't', 'yes', 'y', '1', 'ถูก', 'จริง'].includes(low)) return '0';
                 if (['false', 'f', 'no', 'n', '0', 'ผิด', 'เท็จ'].includes(low)) return '1';
             }
@@ -1346,16 +1364,17 @@
                 if (isAnswerKey) {
                     const fmt = String(currentExam?.choice_format || 'num').toLowerCase();
                     if (fmt === 'num') {
-                        // รูปแบบตัวเลข 1, 2, 3, 4 -> index 0, 1, 2, 3
                         if (num >= 1 && num <= cleanChoices.length) return String(num - 1);
                         if (num === 0 && cleanChoices.length > 0) return '0';
                     } else {
-                        // กรณีเฉลยเก็บเป็น 0-based index หรือ 1-based index
-                        if (num >= 0 && num < cleanChoices.length) return String(num);
                         if (num >= 1 && num <= cleanChoices.length) return String(num - 1);
+                        if (num === 0 && cleanChoices.length > 0) return '0';
                     }
                     return String(num);
                 }
+                if (num >= 0 && num < cleanChoices.length) return String(num);
+                const exactChoiceIdx = cleanChoices.findIndex(c => c === low);
+                if (exactChoiceIdx !== -1) return String(exactChoiceIdx);
                 return String(num);
             }
 
@@ -1363,7 +1382,6 @@
                 return String(letterMap[low]);
             }
 
-            // รองรับกรณีขึ้นต้นด้วย "ก." / "1." / "A)" / "ตัวเลือกที่ 1"
             const prefixStripMatch = low.match(/^(?:ตัวเลือก(?:ที่)?\s*)?([ก-ฉa-f0-9]+)[\.\)\:\-\s]+(.*)$/);
             if (prefixStripMatch) {
                 const head = prefixStripMatch[1].trim();
@@ -1378,9 +1396,8 @@
             if (cleanChoices.length > 0) {
                 const cleanTok = low.replace(/^(?:ตัวเลือก(?:ที่)?\s*)?[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
                 const foundIdx = cleanChoices.findIndex(c => {
-                    const normC = c.toLowerCase();
-                    const cleanC = normC.replace(/^(?:ตัวเลือก(?:ที่)?\s*)?[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
-                    return normC === low || (cleanTok && (cleanC === cleanTok || normC === cleanTok));
+                    const cleanC = c.replace(/^(?:ตัวเลือก(?:ที่)?\s*)?[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
+                    return c === low || (cleanTok && (cleanC === cleanTok || c === cleanTok));
                 });
                 if (foundIdx !== -1) return String(foundIdx);
             }
@@ -1422,14 +1439,10 @@
                         const parsed = JSON.parse(trimmed);
                         rawCorrect = Array.isArray(parsed) ? parsed.flat(Infinity) : [String(parsed)];
                     } catch (_) {
-                        rawCorrect = trimmed.includes(',')
-                            ? trimmed.split(',').map(s => s.trim())
-                            : [trimmed];
+                        rawCorrect = trimmed.split(/[,;|]/).map(s => s.trim()).filter(Boolean);
                     }
                 } else {
-                    rawCorrect = trimmed.includes(',')
-                        ? trimmed.split(',').map(s => s.trim())
-                        : [trimmed];
+                    rawCorrect = trimmed.split(/[,;|]/).map(s => s.trim()).filter(Boolean);
                 }
             } else if (Array.isArray(rawCorrect)) {
                 rawCorrect = rawCorrect.flat(Infinity);
@@ -1448,6 +1461,52 @@
             }
 
             return rawCorrect;
+        }
+
+        function parseStudentArrayIfNeeded(studentAns) {
+            if (Array.isArray(studentAns)) return studentAns;
+            if (typeof studentAns === 'string') {
+                const trimmed = studentAns.trim();
+                if (trimmed.startsWith('[')) {
+                    try {
+                        const parsed = JSON.parse(trimmed);
+                        if (Array.isArray(parsed)) return parsed;
+                    } catch (_) { }
+                }
+                return [studentAns];
+            }
+            return [studentAns];
+        }
+
+        function getBlankAcceptedList(b, qType) {
+            if (!b) return [];
+            if (typeof b === 'string') return [b];
+            const rawList =
+                (Array.isArray(b.acceptedAnswers) && b.acceptedAnswers.length > 0) ? b.acceptedAnswers :
+                (Array.isArray(b.accepted_answers) && b.accepted_answers.length > 0) ? b.accepted_answers :
+                (Array.isArray(b.correctAnswers) && b.correctAnswers.length > 0) ? b.correctAnswers :
+                (Array.isArray(b.correct_answers) && b.correct_answers.length > 0) ? b.correct_answers :
+                (Array.isArray(b.choices) && b.choices.length > 0 && qType !== 'drag_drop') ? b.choices :
+                (b.answer !== undefined && b.answer !== null && String(b.answer).trim() !== '') ? [b.answer] :
+                [];
+
+            const flattened = [];
+            rawList.forEach(item => {
+                if (item === undefined || item === null) return;
+                const s = String(item).trim();
+                if (!s) return;
+                if (s.startsWith('[')) {
+                    try {
+                        const p = JSON.parse(s);
+                        if (Array.isArray(p)) {
+                            p.forEach(x => { if (String(x ?? '').trim()) flattened.push(String(x).trim()); });
+                            return;
+                        }
+                    } catch (_) { }
+                }
+                flattened.push(s);
+            });
+            return flattened;
         }
 
         function calculateQuestionScore(q, studentAns) {
@@ -1477,43 +1536,34 @@
                         : extractClozeBlanksFromText(hydrated.question_text || '', qType);
                     if (effectiveBlanks.length === 0) return 0;
 
-                    let studentArr = studentAns;
-                    if (typeof studentArr === 'string') {
-                        try {studentArr = JSON.parse(studentArr);} catch (e) {studentArr = [studentArr];}
-                    }
-                    if (!Array.isArray(studentArr)) return 0;
+                    const studentArr = parseStudentArrayIfNeeded(studentAns);
 
                     const checkSlotMatch = (b, rawStudentVal) => {
                         const sVal = String(rawStudentVal ?? '').trim();
                         if (!sVal) return false;
 
-                        const isDropdownSlot = qType === 'dropdown' || (qType === 'mixed_cloze' && b.slot_type === 'dropdown');
+                        const isDropdownSlot = qType === 'dropdown' || (qType === 'mixed_cloze' && b && b.slot_type === 'dropdown');
+                        const acceptedList = getBlankAcceptedList(b, qType);
+                        if (acceptedList.length === 0) return false;
+
                         if (isDropdownSlot) {
-                            const cleanActual = sVal.replace(/^\*+\s*/, '').trim().toLowerCase();
-                            const validAnswers = (Array.isArray(b.correctAnswers) && b.correctAnswers.length > 0)
-                                ? b.correctAnswers
-                                : (Array.isArray(b.acceptedAnswers) && b.acceptedAnswers.length > 0 ? b.acceptedAnswers : [b.answer]);
-                            return validAnswers.some(ans => String(ans || '').replace(/^\*+\s*/, '').trim().toLowerCase() === cleanActual);
+                            const cleanActual = normalizeComparablePlainText(sVal);
+                            return acceptedList.some(ans => normalizeComparablePlainText(ans) === cleanActual);
                         }
 
                         if (window.SmartExamGrader && typeof window.SmartExamGrader.isSingleBlankMatch === 'function') {
-                            const acceptedSpec = (Array.isArray(b.acceptedAnswers) && b.acceptedAnswers.length > 0)
-                                ? b.acceptedAnswers
-                                : ((Array.isArray(b.choices) && b.choices.length > 0 && qType !== 'drag_drop') ? b.choices : [b.answer]);
-                            return window.SmartExamGrader.isSingleBlankMatch(sVal, acceptedSpec, {
+                            const matchedSmart = window.SmartExamGrader.isSingleBlankMatch(sVal, acceptedList, {
                                 isMathMode: hydrated.is_math !== false,
                                 matchMode
                             });
+                            if (matchedSmart) return true;
                         }
 
-                        const actualLower = sVal.toLowerCase();
-                        const acceptableList = (Array.isArray(b.acceptedAnswers) && b.acceptedAnswers.length > 0)
-                            ? b.acceptedAnswers
-                            : ((Array.isArray(b.choices) && b.choices.length > 0 && qType !== 'drag_drop') ? b.choices : [b.answer]);
-                        return acceptableList.some(acc => {
-                            const cleanAcc = String(acc || '').trim().toLowerCase();
+                        const actualNorm = normalizeComparablePlainText(sVal);
+                        return acceptedList.some(acc => {
+                            const cleanAcc = normalizeComparablePlainText(acc);
                             if (!cleanAcc) return false;
-                            return matchMode === 'contains' ? actualLower.includes(cleanAcc) : actualLower === cleanAcc;
+                            return matchMode === 'contains' ? actualNorm.includes(cleanAcc) : actualNorm === cleanAcc;
                         });
                     };
 
@@ -1522,9 +1572,9 @@
                     }
 
                     const rawWeights = effectiveBlanks.map(b => {
-                        const v = (b.score !== undefined && b.score !== null && b.score !== '')
+                        const v = (b && b.score !== undefined && b.score !== null && b.score !== '')
                             ? Number(b.score)
-                            : (b.points !== undefined && b.points !== null && b.points !== '' ? Number(b.points) : null);
+                            : (b && b.points !== undefined && b.points !== null && b.points !== '' ? Number(b.points) : null);
                         return (v !== null && Number.isFinite(v) && v >= 0) ? v : null;
                     });
                     const hasExplicitWeights = rawWeights.some(w => w !== null);
@@ -1545,6 +1595,9 @@
                     if (scoringMode === 'all') {
                         return matchedCount === effectiveBlanks.length ? fullPoints : 0;
                     }
+                    if (scoringMode === 'at_least_one') {
+                        return matchedCount >= 1 ? fullPoints : 0;
+                    }
                     return Number(Math.min(weightedEarned, fullPoints).toFixed(4));
                 }
 
@@ -1552,28 +1605,33 @@
                     ? cfg.accepted_answers
                     : (hydrated.acceptable_answers || hydrated.correct_answer || '');
 
+                const singleAnsStr = Array.isArray(studentAns)
+                    ? (studentAns.find(x => x !== undefined && x !== null && String(x).trim() !== '') ?? '')
+                    : studentAns;
+
                 if (window.SmartExamGrader && typeof window.SmartExamGrader.isSingleBlankMatch === 'function') {
-                    const matched = window.SmartExamGrader.isSingleBlankMatch(studentAns, acceptedSpec, {
+                    const matched = window.SmartExamGrader.isSingleBlankMatch(singleAnsStr, acceptedSpec, {
                         isMathMode: hydrated.is_math !== false,
                         matchMode
                     });
-                    return matched ? fullPoints : 0;
+                    if (matched) return fullPoints;
                 }
 
-                const studentStr = String(studentAns).trim().toLowerCase();
+                const studentNorm = normalizeComparablePlainText(singleAnsStr);
+                if (!studentNorm) return 0;
+
                 let acceptedList = Array.isArray(acceptedSpec) ? acceptedSpec : [acceptedSpec];
                 if (typeof acceptedSpec === 'string' && acceptedSpec.trim().startsWith('[')) {
                     try {acceptedList = JSON.parse(acceptedSpec);} catch (_) {acceptedList = [acceptedSpec];}
                 }
                 const isMatched = acceptedList.some(acc => {
-                    const cleanAcc = String(acc || '').trim().toLowerCase();
+                    const cleanAcc = normalizeComparablePlainText(acc);
                     if (!cleanAcc) return false;
-                    return matchMode === 'contains' ? studentStr.includes(cleanAcc) : studentStr === cleanAcc;
+                    return matchMode === 'contains' ? studentNorm.includes(cleanAcc) : studentNorm === cleanAcc;
                 });
                 return isMatched ? fullPoints : 0;
             }
 
-            // === ส่วนตรวจปรนัย (Multiple Choice / Single & Multi Select) ===
             const choicesForEval = getQuestionChoiceArrayForEval(hydrated);
             const rawCorrectArr = extractCorrectAnswerArray(hydrated, choicesForEval);
             if (rawCorrectArr.includes('__BONUS_ALL__')) return fullPoints;
@@ -1592,18 +1650,16 @@
                 return uNorm === targetKey;
             };
 
-            // กรณีมีเฉลยถูกได้หลายตัวเลือก แต่ผู้สอบเลือกถูกเพียง 1 ตัวเลือกก็ได้เต็ม
             if (isSingleMultiKey) {
-                const rawStudentArr = Array.isArray(studentAns) ? studentAns : [studentAns];
+                const rawStudentArr = parseStudentArrayIfNeeded(studentAns);
                 const matchedAny = rawStudentArr.some(ans =>
                     correctAnsArr.some(cKey => isChoiceMatch(ans, cKey))
                 );
                 return matchedAny ? fullPoints : 0;
             }
 
-            // กรณีเลือกได้หลายคำตอบ
             if (isMultiple) {
-                const rawStudentArr = Array.isArray(studentAns) ? studentAns : [studentAns];
+                const rawStudentArr = parseStudentArrayIfNeeded(studentAns);
                 const studentAnsArr = Array.from(new Set(
                     rawStudentArr
                         .map(v => normalizeOptionTokenToIndexStr(v, choicesForEval, { isAnswerKey: false }))
@@ -1632,14 +1688,12 @@
                     return Number((Math.max(0, rawRatio - penaltyRatio) * fullPoints).toFixed(4));
                 }
 
-                // โหมด 'all': ต้องเลือกตรงกับเฉลยทุกตัวและไม่เกิน
                 const isExactSet =
                     studentAnsArr.length === correctAnsArr.length &&
                     correctAnsArr.every(cKey => studentAnsArr.some(uAns => isChoiceMatch(uAns, cKey)));
                 return isExactSet ? fullPoints : 0;
             }
 
-            // กรณีปรนัยเลือกคำตอบเดียว
             const chosenToken = Array.isArray(studentAns) ? studentAns[0] : studentAns;
             const matchedSingle = correctAnsArr.some(cKey => isChoiceMatch(chosenToken, cKey));
             return matchedSingle ? fullPoints : 0;
