@@ -233,7 +233,14 @@
                             <span
                                 class="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center text-xs shadow-md shadow-sky-500/25"><i
                                     class="fas fa-calendar-check"></i></span>
-                            ระบบจัดการเวลา Consult
+                            <span>ระบบจัดการเวลา Consult</span>
+                            <!-- Realtime Connection Badge -->
+                            <span id="realtimeConnectionBadge"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 transition-all"
+                                title="สถานะการเชื่อมต่อข้อมูลแบบเรียลไทม์">
+                                <span id="realtimeDot" class="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+                                <span id="realtimeLabel">Connecting...</span>
+                            </span>
                         </h1>
                     </div>
                 </div>
@@ -266,9 +273,12 @@
             <div
                 class="lg:col-span-12 hitech-card p-5 rounded-2xl border-l-4 border-l-sky-500 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                 <div class="space-y-0.5">
-                    <span
-                        class="px-2.5 py-0.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-bold text-[9px] rounded-md border border-sky-500/20 uppercase tracking-wide">System
-                        Status (Auto)</span>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span
+                            class="px-2.5 py-0.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-bold text-[9px] rounded-md border border-sky-500/20 uppercase tracking-wide">System
+                            Status (Auto & Realtime)</span>
+                        <span id="lastRealtimeSyncText" class="text-[10px] text-slate-400 font-medium">ซิงค์ล่าสุด: กำลังเชื่อมต่อ...</span>
+                    </div>
                     <h2
                         class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2 pt-0.5">
                         <span id="statusIndicator" class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span>
@@ -1036,6 +1046,54 @@
         let activeStudentTaskRecordsMap = {};
         let activeMonthlyConsultStatus = 'pending';
 
+        // Realtime Channels & Debounce Timers
+        let consultMainChannel = null;
+        let consultAcademicChannel = null;
+        const realtimeTimers = {};
+
+        function debounceRealtimeTask(key, fn, delay = 250) {
+            if (realtimeTimers[key]) clearTimeout(realtimeTimers[key]);
+            realtimeTimers[key] = setTimeout(() => {
+                delete realtimeTimers[key];
+                fn();
+            }, delay);
+        }
+
+        function updateRealtimeStatusUI(state, customMsg = '') {
+            const badge = document.getElementById('realtimeConnectionBadge');
+            const dot = document.getElementById('realtimeDot');
+            const label = document.getElementById('realtimeLabel');
+            const syncText = document.getElementById('lastRealtimeSyncText');
+
+            if (badge && dot && label) {
+                if (state === 'SUBSCRIBED') {
+                    badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 transition-all';
+                    dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+                    label.textContent = customMsg || 'LIVE REALTIME';
+                } else if (state === 'SYNCING') {
+                    badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30 transition-all';
+                    dot.className = 'w-2 h-2 rounded-full bg-sky-500 animate-ping';
+                    label.textContent = customMsg || 'SYNCING...';
+                } else {
+                    badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 transition-all';
+                    dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+                    label.textContent = customMsg || 'RECONNECTING...';
+                }
+            }
+
+            if (syncText && (state === 'SUBSCRIBED' || state === 'SYNCING')) {
+                const timeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                syncText.textContent = `ซิงค์เรียลไทม์ล่าสุด: ${timeStr} น.`;
+            }
+        }
+
+        function triggerRealtimePulse(msg = 'UPDATED') {
+            updateRealtimeStatusUI('SYNCING', msg);
+            setTimeout(() => {
+                updateRealtimeStatusUI('SUBSCRIBED', 'LIVE REALTIME');
+            }, 900);
+        }
+
         function escapeHtml(str = '') {
             return String(str)
                 .replace(/&/g, '&amp;')
@@ -1052,9 +1110,6 @@
             return `${names[(m || 1) - 1]} ${y + 543}`;
         }
 
-        /**
-         * ถอดรหัส Markdown + Math LaTeX (KaTeX) ให้แสดงผลครบทั้งสมการคณิตศาสตร์, ตัวหนา/เอียง, รายการ, ตาราง, โค้ด และรูปภาพในเนื้อหา
-         */
         function renderRichMarkdownAndMath(rawText) {
             const text = String(rawText ?? '');
             if (!text.trim()) return '';
@@ -1078,7 +1133,6 @@
                 return `@@MATHTOKEN_${idx}@@`;
             };
 
-            // ปกป้องสมการ LaTeX ก่อนแปลง Markdown เพื่อไม่ให้เครื่องหมาย _, *, \ ถูก Markdown กิน
             let protectedStr = text
                 .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => pushMath(expr, true))
                 .replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => pushMath(expr, true))
@@ -1355,12 +1409,24 @@
             await loadBookedStudents();
             setupConsultRealtime();
 
+            // รีเฟรชสถานะเวลา/ตัวนับถอยหลังและข้อมูลอัตโนมัติ
             setInterval(() => {
+                updateStatusDisplay();
                 updateStatOverview();
                 renderHistoricalBookingStats();
                 renderCalendar();
                 renderSlotsForSelectedDate();
             }, 30000);
+
+            // Auto-resync เมื่อสลับแท็บกลับมาใช้งานหน้าเว็บ
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) {
+                    loadSettings();
+                    loadAllSlots();
+                    loadBookedStudents();
+                    loadConsultTasksList();
+                }
+            });
         }
 
         async function loadConsultTasksList() {
@@ -1372,9 +1438,34 @@
                     .order('created_at', { ascending: false });
                 if (!error && data) {
                     allConsultTasksCache = data;
+                    // หาก Modal โปรไฟล์นักเรียนกำลังเปิดอยู่ ให้อัปเดต Dropdown และประวัติรอบ Consult ทันที
+                    const modal = document.getElementById('studentProfileModal');
+                    if (modal && !modal.classList.contains('hidden') && activeProfileStudentId) {
+                        refreshStudentProfileModalTaskDropdown();
+                        renderSpMonthlyHistoryList();
+                    }
                 }
             } catch (err) {
                 console.error('Load consult_tasks error:', err);
+            }
+        }
+
+        function refreshStudentProfileModalTaskDropdown() {
+            if (!activeProfileStudentId) return;
+            const taskSelect = document.getElementById('spConsultTaskSelect');
+            if (!taskSelect) return;
+            const prevVal = taskSelect.value;
+            const applicableTasks = getApplicableTasksForStudent(activeProfileStudentId);
+            if (applicableTasks.length === 0) {
+                taskSelect.innerHTML = `<option value="">-- ยังไม่มีรอบ Consult ในระบบ --</option>`;
+            } else {
+                taskSelect.innerHTML = applicableTasks.map(t => {
+                    const hasRec = Boolean(activeStudentTaskRecordsMap[String(t.id)]);
+                    return `<option value="${escapeHtml(String(t.id))}">${formatThaiMonth(t.month_year)} • ${escapeHtml(t.title || 'รอบ Consult')}${hasRec ? ' ✓' : ''}</option>`;
+                }).join('');
+                if (prevVal && applicableTasks.some(t => String(t.id) === String(prevVal))) {
+                    taskSelect.value = prevVal;
+                }
             }
         }
 
@@ -1394,7 +1485,7 @@
             } catch (_) { }
         }
 
-        async function loadGlobalProfilesAndAttempts() {
+        async function loadProfilesOnly() {
             try {
                 const { data: profiles } = await mySupabase.from('profiles').select('*');
                 allProfilesMap = {};
@@ -1414,14 +1505,20 @@
                     allStudentsList.sort((a, b) => getStudentName(a, a.id).localeCompare(getStudentName(b, b.id), 'th'));
                 }
                 renderBlockedStudentsCheckboxes();
+            } catch (err) {
+                console.error("Load profiles error:", err);
+            }
+        }
 
-                const { data: atts } = await mySupabase.from('exam_attempts').select('*');
+        async function loadAttemptsAndExamsOnly() {
+            try {
+                const [{ data: atts }, { data: exms }, { data: allQs }] = await Promise.all([
+                    mySupabase.from('exam_attempts').select('*'),
+                    mySupabase.from('exams').select('*'),
+                    mySupabase.from('questions').select('*').order('question_number', { ascending: true })
+                ]);
                 allAttemptsCache = atts || [];
-
-                const { data: exms } = await mySupabase.from('exams').select('*');
                 allExamsCache = exms || [];
-
-                const { data: allQs } = await mySupabase.from('questions').select('*').order('question_number', { ascending: true });
                 questionsByExamCache = {};
                 (allQs || []).forEach(q => {
                     const eid = String(q.exam_id);
@@ -1432,8 +1529,15 @@
                     questionsByExamCache[eid] = sortQuestionsInOrder(questionsByExamCache[eid]);
                 });
             } catch (err) {
-                console.error("Load global profiles/attempts error:", err);
+                console.error("Load attempts/exams error:", err);
             }
+        }
+
+        async function loadGlobalProfilesAndAttempts() {
+            await Promise.all([
+                loadProfilesOnly(),
+                loadAttemptsAndExamsOnly()
+            ]);
         }
 
         async function loadCoursesAndEnrollments() {
@@ -1670,26 +1774,102 @@
         }
 
         function setupConsultRealtime() {
-            mySupabase
-                .channel('consult_manager_realtime')
+            if (consultMainChannel) {
+                mySupabase.removeChannel(consultMainChannel);
+            }
+            if (consultAcademicChannel) {
+                mySupabase.removeChannel(consultAcademicChannel);
+            }
+
+            // Channel 1: ตารางระบบ Consult หลัก (Slots, Settings, Quotas, Tasks, Task Records)
+            consultMainChannel = mySupabase
+                .channel('consult_manager_core_rt')
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'consult_slots' }, () => {
-                    loadAllSlots();
-                    loadBookedStudents();
+                    triggerRealtimePulse('SLOT UPDATED');
+                    debounceRealtimeTask('slots', () => {
+                        loadAllSlots();
+                        loadBookedStudents();
+                    }, 180);
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'consult_settings' }, (payload) => {
+                    triggerRealtimePulse('SETTINGS SYNCED');
                     if (payload.new && document.activeElement.tagName !== 'INPUT') {
                         const prevBlocked = currentSetting?.blocked_students || getBlockedStudentsFromStorageFallback();
                         currentSetting = {
                             ...payload.new,
-                            blocked_students: Array.isArray(payload.new.blocked_students) ? payload.new.blocked_students : prevBlocked
+                            blocked_students: Array.isArray(payload.new.blocked_students)
+                                ? payload.new.blocked_students.map(String)
+                                : prevBlocked
                         };
                         updateStatusDisplay();
                         renderAllowedCoursesCheckboxes();
                         renderBlockedStudentsCheckboxes();
+                    } else {
+                        debounceRealtimeTask('settings', () => loadSettings(), 250);
                     }
                 })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'consult_quotas' }, () => {
+                    triggerRealtimePulse('QUOTA SYNCED');
+                    debounceRealtimeTask('quotas', () => {
+                        loadAllSlots();
+                        loadBookedStudents();
+                    }, 250);
+                })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'consult_tasks' }, () => {
-                    loadConsultTasksList();
+                    triggerRealtimePulse('TASKS SYNCED');
+                    debounceRealtimeTask('tasks', () => loadConsultTasksList(), 250);
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'consult_task_records' }, (payload) => {
+                    triggerRealtimePulse('RECORD SYNCED');
+                    const rec = payload.new || payload.old;
+                    const modal = document.getElementById('studentProfileModal');
+                    if (rec && modal && !modal.classList.contains('hidden') && String(rec.student_id) === String(activeProfileStudentId)) {
+                        if (payload.eventType === 'DELETE') {
+                            delete activeStudentTaskRecordsMap[String(rec.task_id)];
+                        } else if (payload.new) {
+                            activeStudentTaskRecordsMap[String(payload.new.task_id)] = payload.new;
+                        }
+                        refreshStudentProfileModalTaskDropdown();
+                        if (document.activeElement?.id !== 'spMonthlyConsultComment') {
+                            onSpConsultTaskChange();
+                        }
+                        renderSpMonthlyHistoryList();
+                    }
+                })
+                .subscribe((status) => {
+                    if (status === 'SUBSCRIBED') {
+                        updateRealtimeStatusUI('SUBSCRIBED', 'LIVE REALTIME');
+                    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                        updateRealtimeStatusUI('ERROR', 'RECONNECTING...');
+                    }
+                });
+
+            // Channel 2: ตารางข้อมูลนักเรียน คอร์ส และการสอบ (Profiles, Courses, Enrollments, Exam Attempts)
+            consultAcademicChannel = mySupabase
+                .channel('consult_manager_academic_rt')
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+                    triggerRealtimePulse('PROFILE SYNCED');
+                    debounceRealtimeTask('profiles', async () => {
+                        await loadProfilesOnly();
+                        loadAllSlots();
+                        loadBookedStudents();
+                    }, 400);
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'courses' }, () => {
+                    triggerRealtimePulse('COURSES SYNCED');
+                    debounceRealtimeTask('courses', () => loadCoursesAndEnrollments(), 400);
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'enrollments' }, () => {
+                    triggerRealtimePulse('ENROLL SYNCED');
+                    debounceRealtimeTask('enrollments', () => loadCoursesAndEnrollments(), 400);
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'course_enrollments' }, () => {
+                    triggerRealtimePulse('ENROLL SYNCED');
+                    debounceRealtimeTask('enrollments', () => loadCoursesAndEnrollments(), 400);
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_attempts' }, () => {
+                    triggerRealtimePulse('EXAM SYNCED');
+                    debounceRealtimeTask('attempts', () => loadAttemptsAndExamsOnly(), 450);
                 })
                 .subscribe();
         }
@@ -2433,7 +2613,7 @@
             const { data: bookedSlots } = await mySupabase.from('consult_slots').select('*, profiles(id, full_name, username, email, school, grade_level, phone, nickname, line_id)').eq('status', 'booked').order('start_time', { ascending: true });
 
             allBookedStudentsCache = bookedSlots || [];
-            renderBookedStudentsList(allBookedStudentsCache);
+            filterBookedStudentsList();
         }
 
         function filterBookedStudentsList() {
@@ -3014,7 +3194,6 @@
                 return 'ฟรีคะแนน (ทุกตัวเลือกถูกต้อง)';
             }
 
-            // 1) เติมคำตอบสั้น (fill_blank / short_answer)
             if (hydrated.is_single_blank_type) {
                 const cfg = getQuestionInteractiveConfig(hydrated);
                 const unitStr = cfg.unit ? ` ${cfg.unit}` : '';
@@ -3030,7 +3209,6 @@
                 return `${String(val).trim()}${unitStr}`;
             }
 
-            // 2) เติมคำหลายช่อง / Dropdown / Drag & Drop
             if (hydrated.is_multi_slot_type) {
                 const blanks = getQuestionBlanksMeta(hydrated);
                 if (isCorrectKey) {
@@ -3245,19 +3423,16 @@
             const hydrated = hydrateQuestionDetailMeta(q, examObj?.id || q.exam_id);
             const fullScore = getQuestionMaxPoints(hydrated);
 
-            // 1) ข้ออัตนัย (Essay / Subjective)
             if (hydrated.is_essay_type) {
                 const graded = extractManualOrGradedScore(att, hydrated, index, ansMap);
                 const earned = graded !== null ? Math.min(Math.max(graded, 0), fullScore) : 0;
                 return { earned: Number(earned.toFixed(2)), max: fullScore, slotResults: [] };
             }
 
-            // 2) แจกคะแนนฟรีทุกข้อ (Bonus All)
             if (hydrated.is_bonus_all) {
                 return { earned: fullScore, max: fullScore, slotResults: [] };
             }
 
-            // 3) เติมคำสั้นข้อเดียว (fill_blank / short_answer)
             if (hydrated.is_single_blank_type) {
                 const cfg = getQuestionInteractiveConfig(hydrated);
                 const accepted = Array.isArray(cfg.accepted_answers) && cfg.accepted_answers.length > 0
@@ -3269,7 +3444,6 @@
                 return { earned: Number(earned.toFixed(2)), max: fullScore, slotResults: [] };
             }
 
-            // 4) เติมคำหลายช่อง / Dropdown / Drag & Drop (คำนวณคะแนนถ่วงน้ำหนักรายช่อง)
             if (hydrated.is_multi_slot_type) {
                 const blanks = getQuestionBlanksMeta(hydrated);
                 const studentArr = parseSlotAnswerArray(rawUserAns, blanks.length);
@@ -3298,7 +3472,6 @@
                 return { earned: finalEarned, max: finalMax, slotResults };
             }
 
-            // 5) ข้อปรนัยทั่วไป / หลายคำตอบ / หลายเฉลยที่ถูก
             if (rawUserAns === undefined || rawUserAns === null || rawUserAns === '' || rawUserAns === '-') {
                 return { earned: 0, max: fullScore, slotResults: [] };
             }
@@ -3616,18 +3789,7 @@
                 }).join('');
             }
 
-            // เติม Dropdown รอบ Consult รายเดือน
-            const applicableTasks = getApplicableTasksForStudent(studentId);
-            const taskSelect = document.getElementById('spConsultTaskSelect');
-            if (applicableTasks.length === 0) {
-                taskSelect.innerHTML = `<option value="">-- ยังไม่มีรอบ Consult ในระบบ --</option>`;
-            } else {
-                taskSelect.innerHTML = applicableTasks.map(t => {
-                    const hasRec = Boolean(activeStudentTaskRecordsMap[String(t.id)]);
-                    return `<option value="${escapeHtml(String(t.id))}">${formatThaiMonth(t.month_year)} • ${escapeHtml(t.title || 'รอบ Consult')}${hasRec ? ' ✓' : ''}</option>`;
-                }).join('');
-            }
-
+            refreshStudentProfileModalTaskDropdown();
             onSpConsultTaskChange();
             renderSpMonthlyHistoryList();
 
@@ -3735,7 +3897,6 @@
                         ? 'border-amber-500/40'
                         : (isCorrect ? 'border-emerald-500/40' : (isPartial ? 'border-indigo-500/40' : 'border-rose-500/40'));
 
-                    // บทความ/โจทย์ร่วม (ถ้ามี)
                     let passageHtml = '';
                     const parentPassage = passageMap[String(q.id)];
                     if (parentPassage && String(parentPassage.id) !== String(lastRenderedPassageId)) {
@@ -3755,7 +3916,6 @@
                         }
                     }
 
-                    // เนื้อหาคำถาม + รูปภาพประกอบคำถาม
                     const promptText = getQuestionPromptText(q);
                     const questionImgs = extractImageUrlsFromRecord(q);
                     const questionPromptBlockHtml = (promptText || questionImgs.length > 0) ? `
@@ -3765,7 +3925,6 @@
                         </div>
                     ` : '';
 
-                    // รายการตัวเลือกทั้งหมด (พร้อมรูปภาพของตัวเลือกถ้ามี) สำหรับข้อปรนัย หรือรายละเอียดรายช่องสำหรับข้อหลายช่อง
                     let choicesOverviewHtml = '';
                     if (isMultiSlot && Array.isArray(evalDetail.slotResults) && evalDetail.slotResults.length > 0) {
                         choicesOverviewHtml = `
@@ -4199,177 +4358,166 @@
                             <div class="flex justify-between items-center px-1">
                                 <span class="font-bold text-xs text-slate-700 dark:text-slate-300" id="resMonthLabel">${monthNames[resMonth]} ${resYear + 543}</span>
                                 <div class="flex gap-1">
-                                    <button onclick="window.changeResMonth(-1)" class="w-7 h-7 bg-slate-100 dark:bg-darkinput border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-sky-500 hover:text-white text-slate-700 dark:text-slate-300"><i class="fas fa-chevron-left text-[10px]"></i></button>
-                                    <button onclick="window.changeResMonth(1)" class="w-7 h-7 bg-slate-100 dark:bg-darkinput border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-sky-500 hover:text-white text-slate-700 dark:text-slate-300"><i class="fas fa-chevron-right text-[10px]"></i></button>
+                                    <button onclick="window.changeResMonth(-1)" class="w-7 h-7 bg-slate-100 dark:bg-darkinput border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-sky-500 hover:text-white text-slate-700 dark:text-slate-200 transition-all"><i class="fas fa-chevron-left text-[10px]"></i></button>
+                                    <button onclick="window.changeResMonth(1)" class="w-7 h-7 bg-slate-100 dark:bg-darkinput border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-sky-500 hover:text-white text-slate-700 dark:text-slate-200 transition-all"><i class="fas fa-chevron-right text-[10px]"></i></button>
                                 </div>
                             </div>
-                            <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400">
+                            <div class="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold text-slate-400">
                                 <div>อา</div><div>จ</div><div>อ</div><div>พ</div><div>พฤ</div><div>ศ</div><div>ส</div>
                             </div>
-                            <div id="resCalendarGrid" class="grid grid-cols-7 gap-1">
-                                ${daysHtml}
-                            </div>
+                            <div id="resCalGrid" class="grid grid-cols-7 gap-1.5">${daysHtml}</div>
                         </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">เลือกช่วงเวลาว่างในวันที่เลือก:</label>
-                            <select id="resSlotSelect" class="w-full px-3 py-2.5 bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-700 rounded-xl text-xs outline-none focus:ring-2 focus:ring-sky-500 text-slate-900 dark:text-white">
-                            </select>
+                        <div class="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                            <span class="font-bold text-xs text-slate-700 dark:text-slate-300 block">เลือกเวลาใหม่ (คลิกเพื่อย้ายทันที):</span>
+                            <div id="resTimeSlots" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto pr-1"></div>
                         </div>
                     </div>
                 `;
             }
 
-            function updateResSlotsDropdown() {
-                const selectEl = document.getElementById('resSlotSelect');
-                if (!selectEl) return;
-                const filtered = availableSlots.filter(s => toLocalDateKey(s.start_time) === selectedResDate);
+            window.renderResSlotsForDate = (dateStr) => {
+                selectedResDate = dateStr;
+                const container = document.getElementById('resTimeSlots');
+                if (!container) return;
+                const filtered = availableSlots.filter(s => toLocalDateKey(s.start_time) === dateStr);
                 if (filtered.length === 0) {
-                    selectEl.innerHTML = `<option value="">ไม่มีช่วงเวลาว่างในวันนี้</option>`;
+                    container.innerHTML = `<div class="col-span-full text-center py-4 text-slate-400 text-xs">ไม่มีช่วงเวลาว่างในวันนี้</div>`;
                     return;
                 }
-                selectEl.innerHTML = filtered.map(s => {
-                    const sStr = new Date(s.start_time).toLocaleTimeString('th-TH', { timeStyle: 'short' });
-                    const eStr = new Date(s.end_time).toLocaleTimeString('th-TH', { timeStyle: 'short' });
-                    return `<option value="${s.id}">${sStr} - ${eStr} น.</option>`;
+                container.innerHTML = filtered.map(s => {
+                    const startStr = new Date(s.start_time).toLocaleTimeString('th-TH', { timeStyle: 'short' });
+                    const endStr = new Date(s.end_time).toLocaleTimeString('th-TH', { timeStyle: 'short' });
+                    return `<button onclick="window.confirmRescheduleSlot('${s.id}')" class="p-2.5 rounded-xl bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-700 hover:border-sky-500 hover:bg-sky-500 hover:text-white text-slate-700 dark:text-slate-200 text-xs font-bold transition-all text-center shadow-sm">
+                        ${startStr} - ${endStr} น.
+                    </button>`;
                 }).join('');
-            }
+            };
 
-            window.changeResMonth = function (dir) {
+            window.selectResDate = (dateStr) => {
+                selectedResDate = dateStr;
+                document.querySelectorAll('.res-day-cell').forEach(el => {
+                    const d = el.getAttribute('data-date');
+                    const slotsCount = availableSlots.filter(s => toLocalDateKey(s.start_time) === d).length;
+                    if (d === dateStr) {
+                        el.className = 'res-day-cell p-2 rounded-xl text-center text-xs transition-all select-none ring-2 ring-sky-500 font-extrabold bg-sky-500 text-white border-transparent cursor-pointer';
+                    } else if (slotsCount > 0) {
+                        el.className = 'res-day-cell p-2 rounded-xl text-center text-xs transition-all select-none bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 font-bold border border-sky-500/30 cursor-pointer hover:bg-sky-500 hover:text-white';
+                    } else {
+                        el.className = 'res-day-cell p-2 rounded-xl text-center text-xs transition-all select-none bg-slate-100 dark:bg-darkinput text-slate-400 border border-slate-200 dark:border-slate-700';
+                    }
+                });
+                window.renderResSlotsForDate(dateStr);
+            };
+
+            window.changeResMonth = (dir) => {
                 resMonth += dir;
                 if (resMonth > 11) { resMonth = 0; resYear++; }
                 else if (resMonth < 0) { resMonth = 11; resYear--; }
-                const container = document.getElementById('resCalendarGrid');
-                if (container) {
-                    Swal.getHtmlContainer().querySelector('.space-y-4').outerHTML = renderResCalendarHtml();
-                    updateResSlotsDropdown();
+                const htmlContainer = Swal.getHtmlContainer();
+                if (htmlContainer) {
+                    htmlContainer.innerHTML = renderResCalendarHtml();
+                    window.renderResSlotsForDate(selectedResDate);
                 }
             };
 
-            window.selectResDate = function (dKey) {
-                selectedResDate = dKey;
-                const cells = Swal.getHtmlContainer().querySelectorAll('.res-day-cell');
-                cells.forEach(c => {
-                    if (c.getAttribute('data-date') === dKey) {
-                        c.className = 'res-day-cell p-2 rounded-xl text-center text-xs ring-2 ring-sky-500 font-extrabold bg-sky-500 text-white border-transparent transition-all select-none';
-                    } else {
-                        const hasSlot = availableSlots.filter(s => toLocalDateKey(s.start_time) === c.getAttribute('data-date')).length > 0;
-                        c.className = `res-day-cell p-2 rounded-xl text-center text-xs transition-all select-none ${hasSlot ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 font-bold border border-sky-500/30 cursor-pointer hover:bg-sky-500 hover:text-white' : 'bg-slate-100 dark:bg-darkinput text-slate-400 border border-slate-200 dark:border-slate-700'}`;
-                    }
-                });
-                updateResSlotsDropdown();
-            };
-
-            const { value: newSlotId } = await Swal.fire({
-                title: '📅 เลือกวันและเวลาใหม่เพื่อย้ายคิว',
-                html: renderResCalendarHtml(),
-                width: '450px',
-                showCancelButton: true,
-                confirmButtonText: 'ยืนยันย้ายเวลา',
-                cancelButtonText: 'ยกเลิก',
-                confirmButtonColor: '#0284c7',
-                didOpen: () => {
-                    updateResSlotsDropdown();
-                },
-                preConfirm: () => {
-                    const sel = document.getElementById('resSlotSelect');
-                    return sel ? sel.value : null;
-                }
-            });
-
-            if (newSlotId) {
+            window.confirmRescheduleSlot = async (newSlotId) => {
                 Swal.fire({ title: 'กำลังย้ายเวลา...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-                await mySupabase.from('consult_slots').update({ status: 'available', student_id: null }).eq('id', oldSlotId);
-                await mySupabase.from('consult_slots').update({ status: 'booked', student_id: studentId }).eq('id', newSlotId);
+
+                await mySupabase.from('consult_slots').update({ status: 'available', student_id: null, booked_at: null }).eq('id', oldSlotId);
+                await mySupabase.from('consult_slots').update({ status: 'booked', student_id: studentId, booked_at: new Date().toISOString() }).eq('id', newSlotId);
                 await mySupabase.from('consult_quotas').update({ booked_slot_id: newSlotId }).eq('student_id', studentId);
 
-                await logHistory(`ย้ายเวลา Consult ของนักเรียน (${studentName}) ไป Slot ใหม่`);
+                await logHistory(`ย้ายคิว Consult ของ ${studentName}`);
+                Swal.fire({ icon: 'success', title: 'ย้ายเวลาสำเร็จเรียบร้อย', timer: 1300, showConfirmButton: false });
+                loadAllSlots();
+                loadBookedStudents();
+            };
 
-                if (typeof logSystemAction === 'function') {
-                    await logSystemAction('ADMIN_RESCHEDULE_CONSULT', `แอดมินย้ายเวลา Consult ของนักเรียน (${studentName})`, { student_id: studentId, old_slot_id: oldSlotId, new_slot_id: newSlotId });
+            Swal.fire({
+                title: '📅 เลือกวันและเวลาที่จะย้ายไป',
+                html: renderResCalendarHtml(),
+                width: '500px',
+                showConfirmButton: false,
+                showCancelButton: true,
+                cancelButtonText: 'ยกเลิก',
+                didOpen: () => {
+                    window.renderResSlotsForDate(selectedResDate);
                 }
-
-                Swal.fire({ icon: 'success', title: 'ย้ายเวลาสำเร็จ!', timer: 1200, showConfirmButton: false });
-            }
+            });
         }
 
         async function cancelStudentBooking(slotId, studentId, studentName) {
             const res = await Swal.fire({
-                title: 'ยืนยันยกเลิกการจอง?',
-                text: `คุณต้องการยกเลิกการจอง Consult ของ "${studentName || 'นักเรียน'}" ใช่หรือไม่?`,
+                title: 'ยกเลิกการจองคิวนี้?',
+                text: `คิวของ ${studentName} จะถูกยกเลิกและคืนสิทธิ์ให้นักเรียนจองใหม่`,
                 icon: 'warning',
                 showCancelButton: true,
-                confirmButtonColor: '#f59e0b',
-                confirmButtonText: 'ใช่, ยกเลิกการจอง',
+                confirmButtonColor: '#ef4444',
+                confirmButtonText: 'ยืนยันยกเลิก',
                 cancelButtonText: 'ปิด'
             });
 
             if (res.isConfirmed) {
-                await mySupabase.from('consult_slots').update({ status: 'available', student_id: null }).eq('id', slotId);
+                await mySupabase.from('consult_slots').update({ status: 'available', student_id: null, booked_at: null }).eq('id', slotId);
                 if (studentId) {
                     await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null }).eq('student_id', studentId);
-                    await mySupabase.from('notifications').insert([{
-                        user_id: studentId,
-                        type: 'system',
-                        message: 'อาจารย์ได้ทำการยกเลิกการจองเวลา Consult ของคุณแล้ว กรุณาตรวจสอบเวลาใหม่',
-                        is_read: false
-                    }]);
                 }
-                await logHistory(`ยกเลิกการจอง Consult ของนักเรียน: ${studentName || studentId}`);
-
+                await logHistory(`ยกเลิกคิวของ ${studentName}`);
                 if (typeof logSystemAction === 'function') {
-                    await logSystemAction('ADMIN_CANCEL_CONSULT_BOOKING', `แอดมินยกเลิกการจอง Consult ของนักเรียน: ${studentName || studentId}`, { student_id: studentId, slot_id: slotId });
+                    await logSystemAction('ADMIN_CANCEL_CONSULT_BOOKING', `แอดมินยกเลิกคิว Consult ของนักเรียน: ${studentName}`, { slot_id: slotId, student_id: studentId });
                 }
-
-                Swal.fire({ icon: 'success', title: 'ยกเลิกการจองสำเร็จ', timer: 1500, showConfirmButton: false });
+                Swal.fire({ icon: 'success', title: 'ยกเลิกการจองสำเร็จ', timer: 1200, showConfirmButton: false });
+                loadAllSlots();
+                loadBookedStudents();
             }
         }
 
-        async function deleteSlot(id) {
-            const res = await Swal.fire({ title: 'ยืนยันลบช่วงเวลานี้?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#ef4444' });
+        async function deleteSlot(slotId) {
+            const res = await Swal.fire({ title: 'ลบ Slot นี้?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#ef4444', confirmButtonText: 'ลบเลย', cancelButtonText: 'ยกเลิก' });
             if (res.isConfirmed) {
-                await mySupabase.from('consult_slots').delete().eq('id', id);
-                await logHistory(`ลบช่วงเวลา Slot ID: ${id}`);
-
-                if (typeof logSystemAction === 'function') {
-                    await logSystemAction('ADMIN_DELETE_CONSULT_SLOT', `แอดมินลบช่วงเวลา Slot ID: ${id}`, { slot_id: id });
-                }
-
-                Swal.fire({ icon: 'success', title: 'ลบสำเร็จ', timer: 1000, showConfirmButton: false });
+                await mySupabase.from('consult_slots').delete().eq('id', slotId);
+                await logHistory('ลบ Slot ออกจากระบบ 1 ช่วงเวลา');
+                loadAllSlots();
             }
         }
 
         async function resetAllQuotas() {
-            const res = await Swal.fire({ title: 'รีเซ็ตโควต้านักเรียนทั้งหมด?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#ef4444' });
+            const res = await Swal.fire({ title: 'รีเซ็ตโควต้าทุกคน?', text: 'นักเรียนทั้งหมดจะได้รับสิทธิ์จองใหม่ 1 ครั้ง', icon: 'warning', showCancelButton: true, confirmButtonColor: '#f59e0b', confirmButtonText: 'ยืนยันรีเซ็ต', cancelButtonText: 'ยกเลิก' });
             if (res.isConfirmed) {
-                await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null });
-                await mySupabase.from('consult_slots').update({ status: 'available', student_id: null });
-                await logHistory('รีเซ็ตโควต้านักเรียนทั้งหมดในระบบ');
+                await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null }).neq('student_id', '00000000-0000-0000-0000-000000000000');
+                await logHistory('รีเซ็ตโควต้านักเรียนทุกคนในระบบ');
 
                 if (typeof logSystemAction === 'function') {
-                    await logSystemAction('ADMIN_RESET_CONSULT_QUOTAS', `แอดมินรีเซ็ตโควต้านักเรียนทั้งหมดในระบบ Consult`, {});
+                    await logSystemAction('ADMIN_RESET_ALL_CONSULT_QUOTAS', `แอดมินรีเซ็ตสิทธิ์โควต้าจอง Consult ของนักเรียนทุกคนในระบบ`, {});
                 }
 
-                Swal.fire({ icon: 'success', title: 'รีเซ็ตสำเร็จ', timer: 1200, showConfirmButton: false });
+                Swal.fire({ icon: 'success', title: 'รีเซ็ตสำเร็จเรียบร้อย', timer: 1200, showConfirmButton: false });
             }
         }
 
-        async function logHistory(actionText) {
-            try {
-                const adminName = localStorage.getItem('admin_username') || 'ผู้ดูแลระบบ';
-                await mySupabase.from('consult_logs').insert([{ action: `${adminName}: ${actionText}` }]);
-            } catch (err) { console.error("Log Error:", err); }
+        async function logHistory(actionDescription) {
+            const adminName = localStorage.getItem('admin_username') || 'แอดมิน';
+            await mySupabase.from('consult_history').insert([{
+                action: actionDescription,
+                admin_name: adminName
+            }]);
         }
 
         async function openHistoryModal() {
-            const { data: logs } = await mySupabase.from('consult_logs').select('*').order('created_at', { ascending: false }).limit(20);
-            if (!logs || logs.length === 0) {
-                Swal.fire({ title: 'ประวัติการแก้ไข', text: 'ยังไม่มีบันทึกประวัติการดำเนินการ', icon: 'info' });
-                return;
+            const { data } = await mySupabase.from('consult_history').select('*').order('created_at', { ascending: false }).limit(25);
+            let html = '<div class="text-left space-y-2 max-h-80 overflow-y-auto pr-1">';
+            if (!data || data.length === 0) html += '<p class="text-center text-slate-400 text-xs py-4">ยังไม่มีประวัติ</p>';
+            else {
+                data.forEach(h => {
+                    html += `<div class="p-2.5 rounded-xl bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-700 text-xs">
+                        <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(h.action)}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5">โดย: ${escapeHtml(h.admin_name)} • ${new Date(h.created_at).toLocaleString('th-TH')}</div>
+                    </div>`;
+                });
             }
-            let logsHtml = logs.map(l => `<div class="py-2 border-b dark:border-slate-800 text-left text-xs"><div class="font-bold text-slate-900 dark:text-white">${escapeHtml(l.action)}</div><div class="text-[10px] text-slate-400 mt-0.5">${new Date(l.created_at).toLocaleString('th-TH')}</div></div>`).join('');
-            Swal.fire({ title: 'ประวัติการจัดการ Consult', html: `<div class="max-h-72 overflow-y-auto pr-1">${logsHtml}</div>`, width: '550px' });
+            html += '</div>';
+            Swal.fire({ title: '📜 ประวัติการเปลี่ยนแปลงระบบ', html: html, confirmButtonText: 'ปิด' });
         }
-
 
         initPage();
     </script>
