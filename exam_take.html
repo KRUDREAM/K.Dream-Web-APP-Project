@@ -1010,6 +1010,26 @@
         let activeAttemptRecordId = null;
         let selectedDragWordState = {};
 
+        window.toggleOverviewSidebar = function () {
+            isOverviewHidden = !isOverviewHidden;
+            const body = document.getElementById('overviewCardBody');
+            const icon = document.getElementById('toggleSidebarIcon');
+            if (!body) return;
+            if (isOverviewHidden) {
+                body.style.opacity = '0';
+                body.style.width = '0px';
+                body.style.padding = '0px';
+                body.style.pointerEvents = 'none';
+                if (icon) icon.className = 'fas fa-chevron-right';
+            } else {
+                body.style.opacity = '1';
+                body.style.width = '220px';
+                body.style.padding = '12px';
+                body.style.pointerEvents = 'auto';
+                if (icon) icon.className = 'fas fa-chevron-left';
+            }
+        };
+
         function toggleMobileOverviewModal(show) {
             const modal = document.getElementById('mobileOverviewModal');
             if (!modal) return;
@@ -1444,7 +1464,6 @@
                     }
                     return String(num);
                 } else {
-                    if (num >= 0) return String(num);
                     return String(num);
                 }
             }
@@ -2875,12 +2894,53 @@
                     ...(existing[String(attemptId)] || {}),
                     grading_status: payload.grading_status,
                     question_scores: payload.question_scores,
+                    objective_score: payload.objective_score,
                     total_score: payload.total_score,
                     submitted_at: payload.submitted_at,
                     updated_at: payload.updated_at
                 };
                 localStorage.setItem(LOCAL_GRADING_META_KEY, JSON.stringify(existing));
             } catch (_) { }
+        }
+
+        function gradeAllAutoQuestions(answerableQuestions, answersMap) {
+            let objectiveScore = 0;
+            let objectiveMaxScore = 0;
+            let manualMaxScore = 0;
+            let maxTotalScore = 0;
+            const questionScoresMap = {};
+
+            answerableQuestions.forEach(q => {
+                const hydrated = hydrateQuestionMeta(q);
+                const maxQScore = Number(hydrated.score);
+                const safeMax = (!Number.isNaN(maxQScore) && maxQScore >= 0) ? maxQScore : 1;
+                maxTotalScore += safeMax;
+
+                if (isManualOnlyQuestion(hydrated)) {
+                    manualMaxScore += safeMax;
+                    questionScoresMap[String(q.id)] = 0;
+                } else {
+                    objectiveMaxScore += safeMax;
+                    const rawEarned = calculateQuestionScore(hydrated, answersMap[q.id]);
+                    const qEarned = Math.round(Number(rawEarned || 0) * 100) / 100;
+                    questionScoresMap[String(q.id)] = qEarned;
+                    objectiveScore += qEarned;
+                }
+            });
+
+            const roundedObjective = Math.round(objectiveScore * 100) / 100;
+            const roundedMaxTotal = Math.round(maxTotalScore * 100) / 100;
+            const roundedObjectiveMax = Math.round(objectiveMaxScore * 100) / 100;
+            const roundedManualMax = Math.round(manualMaxScore * 100) / 100;
+
+            return {
+                objectiveScore: roundedObjective,
+                totalScore: roundedObjective,
+                objectiveMaxScore: roundedObjectiveMax,
+                manualMaxScore: roundedManualMax,
+                maxTotalScore: roundedMaxTotal,
+                questionScoresMap
+            };
         }
 
         async function submitExam(isTimeout = false) {
@@ -2914,33 +2974,22 @@
             }
 
             Swal.fire({
-                title: 'กำลังตรวจคำตอบและอัปเดตคะแนนอัตโนมัติ...',
+                title: 'กำลังตรวจคำตอบปรนัยและอัปเดตคะแนนอัตโนมัติ...',
                 allowOutsideClick: false,
                 didOpen: () => Swal.showLoading()
             });
 
             const answerableQuestions = getAnswerableQuestions();
-            let totalScore = 0;
-            let maxTotalScore = 0;
-            const questionScoresMap = {};
+            const gradedSummary = gradeAllAutoQuestions(answerableQuestions, studentAnswers);
+            const {
+                objectiveScore,
+                totalScore,
+                objectiveMaxScore,
+                manualMaxScore,
+                maxTotalScore,
+                questionScoresMap
+            } = gradedSummary;
 
-            answerableQuestions.forEach(q => {
-                const hydrated = hydrateQuestionMeta(q);
-                const maxQScore = Number(hydrated.score);
-                const safeMax = (!Number.isNaN(maxQScore) && maxQScore >= 0) ? maxQScore : 1;
-                maxTotalScore += safeMax;
-
-                if (!isManualOnlyQuestion(hydrated)) {
-                    const rawEarned = calculateQuestionScore(hydrated, studentAnswers[q.id]);
-                    const qEarned = Math.round(Number(rawEarned || 0) * 100) / 100;
-                    questionScoresMap[String(q.id)] = qEarned;
-                    totalScore += qEarned;
-                } else {
-                    questionScoresMap[String(q.id)] = 0;
-                }
-            });
-
-            const roundedTotalScore = Math.round(totalScore * 100) / 100;
             const studentId = getValidatedStudentId();
 
             if (!studentId || studentId === '00000000-0000-0000-0000-000000000000') {
@@ -2961,18 +3010,20 @@
             const nowIso = new Date().toISOString();
             const hasManualQuestions = answerableQuestions.some(q => isManualOnlyQuestion(hydrateQuestionMeta(q)));
             const gradingStatus = hasManualQuestions ? 'pending' : 'graded';
+
             const attemptPayload = {
                 exam_id: examId,
                 status: 'submitted',
                 grading_status: gradingStatus,
-                is_released: !hasManualQuestions,
+                is_released: true,
                 student_id: studentId,
                 user_id: studentId,
                 answer_saved: JSON.stringify(studentAnswers),
                 question_scores: questionScoresMap,
+                objective_score: objectiveScore,
                 remaining_time: currentRemainingSeconds,
-                total_score: roundedTotalScore,
-                score: roundedTotalScore,
+                total_score: totalScore,
+                score: totalScore,
                 submission_time: nowIso,
                 submitted_at: nowIso,
                 updated_at: nowIso
@@ -2981,42 +3032,40 @@
             let updateError = null;
             let finalAttemptId = activeAttemptRecordId;
 
-            if (activeAttemptRecordId) {
-                let {error: updErr} = await mySupabase
-                    .from('exam_attempts')
-                    .update(attemptPayload)
-                    .eq('id', activeAttemptRecordId);
-                if (updErr) {
-                    const {question_scores, grading_status, is_released, ...fallbackPayload} = attemptPayload;
-                    const retry = await mySupabase.from('exam_attempts').update({...fallbackPayload, grading_status, question_scores: questionScoresMap}).eq('id', activeAttemptRecordId);
-                    if (retry.error) {
-                        const retry2 = await mySupabase.from('exam_attempts').update(fallbackPayload).eq('id', activeAttemptRecordId);
-                        updErr = retry2.error;
-                    } else {
-                        updErr = null;
-                    }
+            const writeAttemptToDb = async (payload) => {
+                if (activeAttemptRecordId) {
+                    return await mySupabase
+                        .from('exam_attempts')
+                        .update(payload)
+                        .eq('id', activeAttemptRecordId);
                 }
-                updateError = updErr;
-            } else {
-                let {data: newIns, error: insErr} = await mySupabase
+                return await mySupabase
                     .from('exam_attempts')
-                    .insert([attemptPayload])
+                    .insert([payload])
                     .select()
                     .single();
-                if (insErr) {
-                    const {question_scores, grading_status, is_released, ...fallbackPayload} = attemptPayload;
-                    const retry = await mySupabase.from('exam_attempts').insert([{...fallbackPayload, grading_status, question_scores: questionScoresMap}]).select().single();
-                    if (retry.error) {
-                        const retry2 = await mySupabase.from('exam_attempts').insert([fallbackPayload]).select().single();
-                        insErr = retry2.error;
-                        newIns = retry2.data;
-                    } else {
-                        insErr = null;
-                        newIns = retry.data;
-                    }
-                }
-                updateError = insErr;
-                if (newIns) finalAttemptId = newIns.id;
+            };
+
+            let resAttempt = await writeAttemptToDb(attemptPayload);
+            if (resAttempt.error) {
+                const { objective_score, is_released, ...withoutExtraCols } = attemptPayload;
+                resAttempt = await writeAttemptToDb(withoutExtraCols);
+            }
+            if (resAttempt.error) {
+                const { question_scores, grading_status, ...minimalPayload } = attemptPayload;
+                resAttempt = await writeAttemptToDb({
+                    ...minimalPayload,
+                    grading_status
+                });
+            }
+            if (resAttempt.error) {
+                const { question_scores, grading_status, objective_score, is_released, ...barePayload } = attemptPayload;
+                resAttempt = await writeAttemptToDb(barePayload);
+            }
+
+            updateError = resAttempt.error;
+            if (!activeAttemptRecordId && resAttempt.data?.id) {
+                finalAttemptId = resAttempt.data.id;
             }
 
             if (updateError) {
@@ -3084,22 +3133,28 @@
                 }
             }
 
-            if (typeof window.gradeAndReleaseObjectiveOnSubmit === 'function' && hasManualQuestions) {
+            if (typeof window.gradeAndReleaseObjectiveOnSubmit === 'function') {
                 try {
                     await window.gradeAndReleaseObjectiveOnSubmit({
                         attemptId: finalAttemptId,
                         examId: examId,
-                        answersMap: studentAnswers
+                        answersMap: studentAnswers,
+                        questionScoresMap: questionScoresMap,
+                        objectiveScore: objectiveScore
                     });
                 } catch (graderErr) {
                     console.warn('gradeAndReleaseObjectiveOnSubmit warning:', graderErr);
                 }
             }
 
+            const resultText = hasManualQuestions
+                ? `คะแนนปรนัย/อัตโนมัติ: ${objectiveScore} / ${objectiveMaxScore} คะแนน (รวมทั้งหมด ${totalScore} / ${maxTotalScore} คะแนน — ส่วนอัตนัย ${manualMaxScore} คะแนนรอตรวจเพิ่ม)`
+                : `คะแนนของคุณ: ${totalScore} / ${maxTotalScore} คะแนน`;
+
             Swal.fire({
                 icon: 'success',
-                title: isTimeout ? 'หมดเวลาและส่งข้อสอบอัตโนมัติแล้ว!' : 'ตรวจข้อสอบและอัปเดตคะแนนสำเร็จ!',
-                text: `คะแนนของคุณ: ${roundedTotalScore} / ${Math.round(maxTotalScore * 100) / 100}`,
+                title: isTimeout ? 'หมดเวลาและส่งข้อสอบอัตโนมัติแล้ว!' : 'ตรวจปรนัยและบันทึกคะแนนสำเร็จ!',
+                text: resultText,
                 confirmButtonText: 'ดูผลการสอบและเฉลย',
                 allowOutsideClick: false
             }).then(() => {
