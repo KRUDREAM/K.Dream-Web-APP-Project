@@ -289,6 +289,7 @@
         let attemptAnswersCache = {};
         let commentHistoriesCache = {};
         let realtimeChannel = null;
+        let globalSubmissionsChannel = null;
 
         const htmlElement = document.documentElement;
         const themeIcon = document.getElementById('themeIcon');
@@ -699,11 +700,6 @@
             return Number(q.score ?? localMeta.score ?? q.points ?? q.max_score ?? 1);
         }
 
-        // -------------------------------------------------------------------------
-        // ตรวจสอบว่าข้อใดเป็นข้ออัตนัยที่ต้องให้คุณครูตรวจด้วยมือ (Manual Grading)
-        // ข้อปรนัยทุกชนิด (multiple_choice, multiple_select, true_false, dropdown, drag_drop, matching, ordering)
-        // จะคืนค่า false เสมอ เพื่อให้ระบบตรวจอัตโนมัติทันที
-        // -------------------------------------------------------------------------
         function isManualOnlyQuestion(q) {
             const qType = getResolvedQuestionType(q);
             const objectiveOrChoiceTypes = [
@@ -731,7 +727,6 @@
                 return true;
             }
 
-            // เติมคำ/ตอบสั้น/ตัวเลข: ถ้าไม่มีเฉลยในระบบเลย จึงจัดเป็นรอครูตรวจ
             if ((qType === 'short_answer' || qType === 'fill_blank' || qType === 'multi_fill_blank' || qType === 'numeric' || qType === 'code_output') && !/\[\[([^\]]+)\]\]/.test(String(q.question_text || q.question || ''))) {
                 const hasAns = Boolean(String(q.correct_answer ?? '').trim())
                     || (Array.isArray(cfg.accepted_answers) && cfg.accepted_answers.length > 0)
@@ -759,7 +754,6 @@
             return [];
         }
 
-        // รองรับตัวเลือกหลายรูปแบบ: Array, JSON String, Object {A: "...", B: "..."}, หรือคอลัมน์ choice_a..choice_e / option_1..option_5
         function getChoices(q) {
             const qType = getResolvedQuestionType(q);
             if (qType === 'true_false') {
@@ -800,7 +794,6 @@
                 if (vals.length > 0) return vals;
             }
 
-            // Fallback กรณีเก็บแยกคอลัมน์ choice_a..choice_e หรือ option_1..option_5
             const colCandidates = [
                 [q.choice_a, q.choice_b, q.choice_c, q.choice_d, q.choice_e, q.choice_f],
                 [q.choice_1, q.choice_2, q.choice_3, q.choice_4, q.choice_5, q.choice_6],
@@ -905,13 +898,11 @@
                     if (!isNaN(tok) && tok !== '') {
                         const idx = Number(tok);
                         if (idx >= 0 && idx < choices.length) return String(idx);
-                        // รองรับกรณีฐานข้อมูลเก็บแบบ 1-based (เช่น choices มี 4 ตัว แต่เก็บ index = 4 หมายถึงข้อที่ 4 -> index 3)
                         if (idx === choices.length && choices.length > 0) return String(idx - 1);
                     }
                     if (low in letterMap && letterMap[low] < choices.length) {
                         return String(letterMap[low]);
                     }
-                    // ตัดคำนำหน้าเช่น "ก. " หรือ "A) " ก่อนเทียบข้อความตัวเลือก
                     const cleanTok = low.replace(/^[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
                     const textMatchIdx = choices.findIndex(c => {
                         const normC = String(c).trim().toLowerCase();
@@ -1724,12 +1715,10 @@
                     }
                 } else {
                     if (isManual) {
-                        // ข้ออัตนัย: ใช้คะแนนเฉพาะที่ครูบันทึกไว้จริงๆ เท่านั้น
                         if (stored[qId] !== undefined && stored[qId] !== null && !Number.isNaN(Number(stored[qId]))) {
                             scoresMap[qId] = Number(stored[qId]);
                         }
                     } else {
-                        // ข้อปรนัย: ถ้ามีคะแนนที่ครูแก้ไว้ใช้ค่านั้น ถ้าไม่มีหรือเป็น 0 จากระบบตอนส่งให้ใช้คะแนนที่ตรวจได้จริง
                         if (stored[qId] !== undefined && stored[qId] !== null && !Number.isNaN(Number(stored[qId]))) {
                             scoresMap[qId] = Number(stored[qId]);
                         } else {
@@ -2109,6 +2098,227 @@
             return map;
         }
 
+        // -------------------------------------------------------------------------
+        // ฟังก์ชันตรวจข้อสอบอัตโนมัติระดับสากล (ใช้ได้ทั้งชุดปัจจุบัน และชุดข้อสอบอื่นที่นักเรียนเพิ่งส่งเข้ามา)
+        // ทำให้คะแนนส่วนปรนัยถูกคำนวณและบันทึกทันทีตั้งแต่จังหวะที่นักเรียนกดส่ง โดยไม่ต้องรอแอดมินกดเข้าหน้านั้น
+        // -------------------------------------------------------------------------
+        async function autoGradeObjectiveForAnyAttempt(attemptRow, cachedQuestions = null) {
+            if (!attemptRow || !attemptRow.id || !attemptRow.exam_id) return null;
+
+            let questionsList = cachedQuestions;
+            if (!Array.isArray(questionsList) || questionsList.length === 0) {
+                let { data: qs } = await mySupabase.from('questions').select('*').eq('exam_id', attemptRow.exam_id);
+                if (!qs || qs.length === 0) {
+                    const { data: qsAlt } = await mySupabase.from('exam_questions').select('*').eq('exam_id', attemptRow.exam_id);
+                    qs = qsAlt || [];
+                }
+                questionsList = (qs || []).filter(q => !['passage', 'group', 'shared', 'context'].includes(String(q.question_type || '').toLowerCase())).sort(naturalSortQuestions);
+            }
+
+            if (questionsList.length === 0) return null;
+
+            let ansRows = attemptAnswersCache[String(attemptRow.id)];
+            if (!ansRows) {
+                const { data } = await mySupabase
+                    .from('exam_answers')
+                    .select('*')
+                    .eq('attempt_id', attemptRow.id);
+                ansRows = data || [];
+                attemptAnswersCache[String(attemptRow.id)] = ansRows;
+            }
+
+            const manualQs = questionsList.filter(isManualOnlyQuestion);
+            const hasManual = manualQs.length > 0;
+            const localMeta = readLocalGradingMeta(attemptRow.id);
+            const manualGradedMap = localMeta.manual_graded_questions || {};
+            const manualOverrideMap = localMeta.teacher_overridden_questions || {};
+
+            let dbScores = attemptRow.question_scores || {};
+            if (typeof dbScores === 'string') {
+                try { dbScores = JSON.parse(dbScores); } catch (_) { dbScores = {}; }
+            }
+
+            const mergedScores = { ...(dbScores || {}), ...(localMeta.question_scores || {}) };
+            const slotScoresMap = {};
+            let changedScore = false;
+
+            questionsList.forEach(q => {
+                const qId = String(q.id);
+                const isManual = isManualOnlyQuestion(q);
+
+                if (!isManual) {
+                    const rawUserVal = extractStudentAnswerForQuestion(attemptRow, q, ansRows);
+                    const evalRes = evaluateQuestionForGrading(q, rawUserVal);
+
+                    if (evalRes.hasSlots && evalRes.slotDetails.length > 0) {
+                        slotScoresMap[qId] = evalRes.slotDetails.map(sd => sd.earnedPoints);
+                    }
+
+                    const curStored = mergedScores[qId];
+                    const isOverriddenByTeacher = manualOverrideMap[qId] === true;
+
+                    if (
+                        curStored === undefined ||
+                        curStored === null ||
+                        Number.isNaN(Number(curStored)) ||
+                        (!isOverriddenByTeacher && Number(curStored) === 0 && evalRes.earnedPoints > 0)
+                    ) {
+                        mergedScores[qId] = evalRes.earnedPoints;
+                        changedScore = true;
+                    }
+                } else {
+                    const isGradedExplicitly = manualGradedMap[qId] === true || Boolean(attemptRow.graded_at);
+                    if (!isGradedExplicitly && Number(mergedScores[qId]) === 0) {
+                        delete mergedScores[qId];
+                    }
+                }
+            });
+
+            const computedTotal = Number(
+                Object.values(mergedScores).reduce((acc, v) => acc + (Number(v) || 0), 0).toFixed(2)
+            );
+
+            const allManualScored = hasManual && manualQs.every(mq => {
+                const qKey = String(mq.id);
+                if (manualGradedMap[qKey] === true) return true;
+                if (Boolean(attemptRow.graded_at) && mergedScores[qKey] !== undefined && mergedScores[qKey] !== null && !Number.isNaN(Number(mergedScores[qKey]))) {
+                    return true;
+                }
+                return false;
+            });
+
+            const resolvedStatus = (localMeta.grading_status === 'pending')
+                ? 'pending'
+                : (hasManual && !allManualScored ? 'pending' : 'graded');
+
+            const shouldRelease = (resolvedStatus === 'graded');
+            const existingTotal = attemptRow.total_score ?? attemptRow.score;
+            const needsTotalSync = existingTotal === null || existingTotal === undefined || Number.isNaN(Number(existingTotal)) || (changedScore && Math.abs(Number(existingTotal) - computedTotal) > 0.001);
+            const needsStatusSync = attemptRow.grading_status !== resolvedStatus || (attemptRow.is_released !== undefined && Boolean(attemptRow.is_released) !== shouldRelease);
+
+            attemptRow.question_scores = mergedScores;
+            if (!attemptRow.slot_scores || Object.keys(attemptRow.slot_scores || {}).length === 0) {
+                attemptRow.slot_scores = slotScoresMap;
+            }
+            if (needsTotalSync) {
+                attemptRow.total_score = computedTotal;
+                attemptRow.score = computedTotal;
+            }
+            attemptRow.grading_status = resolvedStatus;
+            attemptRow.is_released = shouldRelease;
+
+            if (changedScore || needsTotalSync || needsStatusSync) {
+                const payload = {
+                    total_score: attemptRow.total_score ?? computedTotal,
+                    score: attemptRow.score ?? computedTotal,
+                    grading_status: resolvedStatus,
+                    is_released: shouldRelease,
+                    question_scores: mergedScores
+                };
+                if (shouldRelease && !attemptRow.graded_at && !hasManual) {
+                    payload.graded_at = new Date().toISOString();
+                    attemptRow.graded_at = payload.graded_at;
+                }
+
+                const { error } = await mySupabase.from('exam_attempts').update(payload).eq('id', attemptRow.id);
+                if (error) {
+                    const safePayload = {
+                        total_score: payload.total_score,
+                        score: payload.score,
+                        grading_status: payload.grading_status,
+                        question_scores: payload.question_scores
+                    };
+                    const retry = await mySupabase.from('exam_attempts').update(safePayload).eq('id', attemptRow.id);
+                    if (retry.error) {
+                        await mySupabase.from('exam_attempts').update({
+                            total_score: payload.total_score,
+                            score: payload.score
+                        }).eq('id', attemptRow.id);
+                    }
+                }
+            }
+
+            return {
+                totalScore: computedTotal,
+                questionScores: mergedScores,
+                gradingStatus: resolvedStatus,
+                isReleased: shouldRelease
+            };
+        }
+
+        // ซิงค์คะแนนปรนัยย้อนหลังให้ทุกชุดข้อสอบที่ยังค้างคะแนน 0 หรือยังไม่คำนวณ
+        async function syncObjectiveScoresAcrossAllExamsInBackground() {
+            try {
+                const { data: recentAttempts } = await mySupabase
+                    .from('exam_attempts')
+                    .select('*')
+                    .order('submitted_at', { ascending: false })
+                    .limit(200);
+
+                if (!Array.isArray(recentAttempts) || recentAttempts.length === 0) return;
+
+                const needSyncList = recentAttempts.filter(att => {
+                    if (!isAttemptSubmitted(att)) return false;
+                    if (String(att.exam_id) === String(currentExamId)) return false;
+                    const tot = att.total_score ?? att.score;
+                    const hasQScores = att.question_scores && Object.keys(att.question_scores).length > 0;
+                    return tot === null || tot === undefined || Number(tot) === 0 || !hasQScores;
+                });
+
+                if (needSyncList.length === 0) return;
+
+                const questionsByExam = {};
+                for (const att of needSyncList) {
+                    const exId = String(att.exam_id);
+                    if (!questionsByExam[exId]) {
+                        let { data: qs } = await mySupabase.from('questions').select('*').eq('exam_id', exId);
+                        if (!qs || qs.length === 0) {
+                            const { data: qsAlt } = await mySupabase.from('exam_questions').select('*').eq('exam_id', exId);
+                            qs = qsAlt || [];
+                        }
+                        questionsByExam[exId] = (qs || []).filter(q => !['passage', 'group', 'shared', 'context'].includes(String(q.question_type || '').toLowerCase())).sort(naturalSortQuestions);
+                    }
+                    await autoGradeObjectiveForAnyAttempt(att, questionsByExam[exId]);
+                }
+            } catch (e) {
+                console.warn('Background cross-exam objective sync warning:', e);
+            }
+        }
+
+        // ดักฟังการส่งข้อสอบแบบ Realtime ทุกชุดข้อสอบ เพื่อตรวจส่วนปรนัยให้ทันทีที่นักเรียนกดส่ง
+        function subscribeGlobalSubmissionsRealtime() {
+            if (globalSubmissionsChannel) {
+                try { mySupabase.removeChannel(globalSubmissionsChannel); } catch (_) {}
+                globalSubmissionsChannel = null;
+            }
+
+            globalSubmissionsChannel = mySupabase
+                .channel('admin_grading_global_submissions')
+                .on(
+                    'postgres_changes',
+                    { event: '*', schema: 'public', table: 'exam_attempts' },
+                    async (payload) => {
+                        const row = payload.new;
+                        if (!row || !isAttemptSubmitted(row)) return;
+
+                        if (String(row.exam_id) === String(currentExamId)) {
+                            const idx = currentAttempts.findIndex(a => String(a.id) === String(row.id));
+                            if (idx >= 0) {
+                                currentAttempts[idx] = { ...currentAttempts[idx], ...row };
+                            } else {
+                                currentAttempts.unshift(row);
+                            }
+                            await syncObjectiveScoresForSubmittedAttempts();
+                            updateExamSummaryStats();
+                            renderStudentAttemptsSidebar();
+                        } else {
+                            await autoGradeObjectiveForAnyAttempt(row);
+                        }
+                    }
+                )
+                .subscribe();
+        }
+
         async function initGradingPage() {
             const { data: exams } = await mySupabase
                 .from('exams')
@@ -2133,9 +2343,13 @@
                 sel.value = currentExamId;
             }
 
+            subscribeGlobalSubmissionsRealtime();
+
             if (currentExamId) {
                 await handleExamChange(currentExamId);
             }
+
+            syncObjectiveScoresAcrossAllExamsInBackground();
         }
 
         function setFloatingDockVisibility(visible, studentDisplayName = '', initialScore = 0, maxScore = 0, isPending = false) {
@@ -2158,17 +2372,7 @@
             dock.classList.remove('hidden');
         }
 
-        // -------------------------------------------------------------------------
-        // ตรวจและซิงค์คะแนนข้อปรนัยให้อัตโนมัติทันทีสำหรับทุกคนที่ส่งมาแล้ว
-        // - โหลดคำตอบจาก exam_answers ก่อนคำนวณเสมอ
-        // - ข้อปรนัยที่ถูกบันทึกเป็น 0 ไว้ตอนส่งทั้งที่นักเรียนตอบถูก จะถูกคำนวณคะแนนที่ถูกต้องให้อัตโนมัติ
-        // - ข้ออัตนัยจะไม่ถูกนับว่า "ตรวจแล้ว" จนกว่าผู้สอนจะบันทึกคะแนนหรือกด Mark ตรวจแล้ว
-        // -------------------------------------------------------------------------
         async function syncObjectiveScoresForSubmittedAttempts() {
-            const manualQs = currentQuestions.filter(isManualOnlyQuestion);
-            const hasManual = manualQs.length > 0;
-            const dbUpdates = [];
-
             const attemptIds = currentAttempts.map(a => a.id).filter(Boolean);
             if (attemptIds.length > 0) {
                 try {
@@ -2192,123 +2396,9 @@
                 }
             }
 
-            for (const att of currentAttempts) {
-                const ansRows = attemptAnswersCache[String(att.id)] || [];
-                const localMeta = readLocalGradingMeta(att.id);
-                const manualGradedMap = localMeta.manual_graded_questions || {};
-                const manualOverrideMap = localMeta.teacher_overridden_questions || {};
-                const breakdown = computeAttemptAutoBreakdown(att, ansRows);
-                const existingTotal = att.total_score ?? att.score;
-
-                let dbScores = att.question_scores || {};
-                if (typeof dbScores === 'string') {
-                    try { dbScores = JSON.parse(dbScores); } catch (_) { dbScores = {}; }
-                }
-
-                const mergedScores = { ...(dbScores || {}), ...(localMeta.question_scores || {}) };
-                let changedScore = false;
-
-                currentQuestions.forEach(q => {
-                    const qId = String(q.id);
-                    const isManual = isManualOnlyQuestion(q);
-
-                    if (!isManual) {
-                        const rawUserVal = extractStudentAnswerForQuestion(att, q, ansRows);
-                        const evalRes = evaluateQuestionForGrading(q, rawUserVal);
-                        const curStored = mergedScores[qId];
-                        const isOverriddenByTeacher = manualOverrideMap[qId] === true;
-
-                        // ถ้ายังไม่มีคะแนน หรือคะแนนเดิมเป็น 0 ทั้งที่ระบบตรวจได้คะแนน > 0 (และครูไม่ได้ตั้งใจแก้เป็น 0 เอง) ให้ซ่อมคะแนนให้อัตโนมัติ
-                        if (
-                            curStored === undefined ||
-                            curStored === null ||
-                            Number.isNaN(Number(curStored)) ||
-                            (!isOverriddenByTeacher && Number(curStored) === 0 && evalRes.earnedPoints > 0)
-                        ) {
-                            mergedScores[qId] = evalRes.earnedPoints;
-                            changedScore = true;
-                        }
-                    } else {
-                        // ข้ออัตนัย: ถ้ายังไม่ได้ตรวจจริง (ไม่ได้อยู่ใน manualGradedMap และค่าใน DB เป็น 0 จากตอนส่ง) ให้ลบออกจาก mergedScores เพื่อไม่ให้เข้าใจผิดว่าตรวจแล้ว
-                        const isGradedExplicitly = manualGradedMap[qId] === true || Boolean(att.graded_at);
-                        if (!isGradedExplicitly && Number(mergedScores[qId]) === 0) {
-                            delete mergedScores[qId];
-                        }
-                    }
-                });
-
-                const computedTotal = Number(
-                    Object.values(mergedScores).reduce((acc, v) => acc + (Number(v) || 0), 0).toFixed(2)
-                );
-
-                const allManualScored = hasManual && manualQs.every(mq => {
-                    const qKey = String(mq.id);
-                    if (manualGradedMap[qKey] === true) return true;
-                    if (Boolean(att.graded_at) && mergedScores[qKey] !== undefined && mergedScores[qKey] !== null && !Number.isNaN(Number(mergedScores[qKey]))) {
-                        return true;
-                    }
-                    return false;
-                });
-
-                // กำหนดสถานะรวมของชุดข้อสอบ:
-                // - ถ้าผู้สอนกด "ตั้งเป็นรอตรวจ" ไว้ -> pending
-                // - ถ้ามีข้ออัตนัยและยังตรวจไม่ครบ -> pending
-                // - ถ้าเป็นปรนัยล้วน หรือตรวจอัตนัยครบแล้ว -> graded
-                const resolvedStatus = (localMeta.grading_status === 'pending')
-                    ? 'pending'
-                    : (hasManual && !allManualScored ? 'pending' : 'graded');
-
-                const shouldRelease = (resolvedStatus === 'graded');
-                const needsTotalSync = existingTotal === null || existingTotal === undefined || Number.isNaN(Number(existingTotal)) || (changedScore && Math.abs(Number(existingTotal) - computedTotal) > 0.001);
-                const needsStatusSync = att.grading_status !== resolvedStatus || (att.is_released !== undefined && Boolean(att.is_released) !== shouldRelease);
-
-                att.question_scores = mergedScores;
-                if (!att.slot_scores || Object.keys(att.slot_scores || {}).length === 0) {
-                    att.slot_scores = breakdown.slotScoresMap;
-                }
-                if (needsTotalSync) {
-                    att.total_score = computedTotal;
-                    att.score = computedTotal;
-                }
-                att.grading_status = resolvedStatus;
-                att.is_released = shouldRelease;
-
-                if (changedScore || needsTotalSync || needsStatusSync) {
-                    const payload = {
-                        total_score: att.total_score ?? computedTotal,
-                        score: att.score ?? computedTotal,
-                        grading_status: resolvedStatus,
-                        is_released: shouldRelease,
-                        question_scores: mergedScores
-                    };
-                    if (shouldRelease && !att.graded_at && !hasManual) {
-                        payload.graded_at = new Date().toISOString();
-                    }
-
-                    dbUpdates.push(
-                        mySupabase.from('exam_attempts').update(payload).eq('id', att.id).then(async ({ error }) => {
-                            if (error) {
-                                const safePayload = {
-                                    total_score: payload.total_score,
-                                    score: payload.score,
-                                    grading_status: payload.grading_status,
-                                    question_scores: payload.question_scores
-                                };
-                                const retry = await mySupabase.from('exam_attempts').update(safePayload).eq('id', att.id);
-                                if (retry.error) {
-                                    await mySupabase.from('exam_attempts').update({
-                                        total_score: payload.total_score,
-                                        score: payload.score
-                                    }).eq('id', att.id);
-                                }
-                            }
-                        })
-                    );
-                }
-            }
-
-            if (dbUpdates.length > 0) {
-                await Promise.allSettled(dbUpdates);
+            const tasks = currentAttempts.map(att => autoGradeObjectiveForAnyAttempt(att, currentQuestions));
+            if (tasks.length > 0) {
+                await Promise.allSettled(tasks);
             }
         }
 
@@ -3006,7 +3096,6 @@
                     currentScore = hasSavedScore ? Number(storedScores[qId]) : 0;
                 } else if (hasSavedScore) {
                     const savedVal = Number(storedScores[qId]);
-                    // ป้องกันกรณีฐานข้อมูลบันทึก 0 ค้างไว้ตอนนักเรียนส่ง ทั้งที่ข้อปรนัยข้อนี้ตรวจอัตโนมัติได้คะแนน > 0
                     if (savedVal === 0 && autoBaselineScore > 0 && manualOverrideMap[qId] !== true) {
                         currentScore = autoBaselineScore;
                     } else {
@@ -3134,7 +3223,7 @@
                             <span class="text-[11px] font-bold text-slate-400">คะแนนเต็ม ${evalRes.maxPoints} คะแนน</span>
                         </div>
 
-                        <!-- Row 2: กล่องปรับคะแนน (แยกแถวชัดเจน ไม่เบียดกับชื่อข้อ) -->
+                        <!-- Row 2: กล่องปรับคะแนน -->
                         <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/90 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800">
                             <div class="flex items-center gap-1.5">
                                 <span class="text-xs font-extrabold text-slate-600 dark:text-slate-300 mr-0.5">คะแนนที่ได้:</span>
@@ -3761,6 +3850,36 @@
                 confirmButtonText: 'ปิดหน้าต่าง'
             });
         }
+
+        // -------------------------------------------------------------------------
+        // ฟังก์ชัน Helper แบบ Global สำหรับเรียกใช้ตอนนักเรียนกดส่งข้อสอบได้ทันที
+        // รองรับการส่ง attemptRow หรือ { attemptId, examId, answersMap } เพื่อตรวจปรนัยและบันทึกคะแนนลง Supabase ทันที
+        // -------------------------------------------------------------------------
+        window.gradeAndReleaseObjectiveOnSubmit = async function(payloadOrAttempt) {
+            if (!payloadOrAttempt) return null;
+            if (payloadOrAttempt.id && payloadOrAttempt.exam_id) {
+                return await autoGradeObjectiveForAnyAttempt(payloadOrAttempt);
+            }
+            const { attemptId, examId, answersMap } = payloadOrAttempt;
+            if (!attemptId) return null;
+
+            const { data: att } = await mySupabase
+                .from('exam_attempts')
+                .select('*')
+                .eq('id', attemptId)
+                .maybeSingle();
+
+            const targetAttempt = att || {
+                id: attemptId,
+                exam_id: examId,
+                status: 'submitted',
+                answer_saved: answersMap || {}
+            };
+            if (answersMap && !targetAttempt.answer_saved) {
+                targetAttempt.answer_saved = answersMap;
+            }
+            return await autoGradeObjectiveForAnyAttempt(targetAttempt);
+        };
 
         window.addEventListener('DOMContentLoaded', initGradingPage);
     </script>
