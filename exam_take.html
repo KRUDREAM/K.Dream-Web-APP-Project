@@ -646,6 +646,291 @@
     </main>
 
     <script>
+        // --- Fallback & Helper Functions (ป้องกัน ReferenceError เมื่อไฟล์ helper ภายนอกไม่โหลด) ---
+        if (typeof window.escapeHtmlText !== 'function') {
+            window.escapeHtmlText = function (str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            };
+        }
+
+        if (typeof window.escapeJsAttrString !== 'function') {
+            window.escapeJsAttrString = function (str) {
+                return String(str ?? '')
+                    .replace(/\\/g, '\\\\')
+                    .replace(/'/g, "\\'")
+                    .replace(/"/g, '&quot;')
+                    .replace(/\n/g, '\\n')
+                    .replace(/\r/g, '');
+            };
+        }
+
+        if (typeof window.checkStudentAuth !== 'function') {
+            window.checkStudentAuth = function () {
+                const sid = window.getValidatedStudentId();
+                if (!sid && !isPreview) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'กรุณาเข้าสู่ระบบก่อนทำข้อสอบ',
+                        confirmButtonText: 'ไปหน้าเข้าสู่ระบบ',
+                        allowOutsideClick: false
+                    }).then(() => {
+                        window.location.replace('index.html');
+                    });
+                    return false;
+                }
+                return true;
+            };
+        }
+
+        if (typeof window.getValidatedStudentId !== 'function') {
+            window.getValidatedStudentId = function () {
+                const fromUrl = urlParams.get('student_id');
+                if (fromUrl) return String(fromUrl).trim();
+                try {
+                    const keys = ['lms_student_id', 'student_id', 'current_student_id', 'user_id'];
+                    for (const k of keys) {
+                        const v = localStorage.getItem(k) || sessionStorage.getItem(k);
+                        if (v && String(v).trim() !== '') return String(v).trim();
+                    }
+                    const rawUser = localStorage.getItem('lms_user') || localStorage.getItem('currentUser');
+                    if (rawUser) {
+                        const parsed = JSON.parse(rawUser);
+                        if (parsed?.id) return String(parsed.id);
+                    }
+                } catch (_) { }
+                return isPreview ? 'preview-user' : '';
+            };
+        }
+
+        if (typeof window.getChoiceLabels !== 'function') {
+            window.getChoiceLabels = function (formatType, count = 5) {
+                const fmt = String(formatType || 'num').toLowerCase();
+                if (fmt === 'thai') {
+                    return ['ก', 'ข', 'ค', 'ง', 'จ', 'ฉ'].slice(0, count);
+                }
+                if (fmt === 'alpha' || fmt === 'en' || fmt === 'abc') {
+                    return ['A', 'B', 'C', 'D', 'E', 'F'].slice(0, count);
+                }
+                return Array.from({ length: count }, (_, i) => String(i + 1));
+            };
+        }
+
+        if (typeof window.getChoiceFormatLabelText !== 'function') {
+            window.getChoiceFormatLabelText = function (formatType) {
+                const fmt = String(formatType || 'num').toLowerCase();
+                if (fmt === 'thai') return 'ก - ง / จ';
+                if (fmt === 'alpha' || fmt === 'en' || fmt === 'abc') return 'A - D / E';
+                return '1 - 4 / 5';
+            };
+        }
+
+        if (typeof window.isQuestionAnsweredValue !== 'function') {
+            window.isQuestionAnsweredValue = function (val) {
+                if (val === undefined || val === null) return false;
+                if (Array.isArray(val)) {
+                    return val.some(item => item !== undefined && item !== null && String(item).trim() !== '');
+                }
+                if (typeof val === 'object') {
+                    return Object.values(val).some(v => v !== undefined && v !== null && String(v).trim() !== '');
+                }
+                return String(val).trim() !== '';
+            };
+        }
+
+        if (typeof window.hasAnyAnswered !== 'function') {
+            window.hasAnyAnswered = function () {
+                return Object.values(studentAnswers || {}).some(v => window.isQuestionAnsweredValue(v));
+            };
+        }
+
+        if (typeof window.persistStudentAnswersToLocal !== 'function') {
+            window.persistStudentAnswersToLocal = function () {
+                if (isPreview || !examId || !currentStudentId) return;
+                try {
+                    localStorage.setItem(`exam_answers_${examId}_${currentStudentId}`, JSON.stringify(studentAnswers));
+                    if (typeof updateAutoSaveStatus === 'function') updateAutoSaveStatus();
+                    if (typeof updateExamProgress === 'function') updateExamProgress();
+                } catch (_) { }
+            };
+        }
+
+        if (typeof window.renderStudentMathText !== 'function') {
+            window.renderStudentMathText = function (rawText) {
+                let text = String(rawText ?? '');
+                if (!text) return '';
+                if (window.katex) {
+                    text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
+                        try {
+                            return window.katex.renderToString(expr.trim(), { displayMode: true, throwOnError: false });
+                        } catch (_) {
+                            return `$$${expr}$$`;
+                        }
+                    });
+                    text = text.replace(/\$([^\$\n]+?)\$/g, (_, expr) => {
+                        try {
+                            return window.katex.renderToString(expr.trim(), { displayMode: false, throwOnError: false });
+                        } catch (_) {
+                            return `$${expr}$`;
+                        }
+                    });
+                }
+                if (window.marked && typeof window.marked.parse === 'function') {
+                    try {
+                        return window.marked.parse(text, { breaks: true });
+                    } catch (_) { }
+                }
+                return window.escapeHtmlText(text).replace(/\n/g, '<br>');
+            };
+        }
+
+        if (typeof window.renderInteractiveClozeHtml !== 'function') {
+            window.renderInteractiveClozeHtml = function (q, cleanQText) {
+                const qType = String(q.question_type || '').toLowerCase();
+                const blanks = Array.isArray(q.blanks) ? q.blanks : [];
+                let savedArr = studentAnswers[q.id];
+                if (!Array.isArray(savedArr)) {
+                    if (typeof savedArr === 'string' && savedArr.trim().startsWith('[')) {
+                        try { savedArr = JSON.parse(savedArr); } catch (_) { savedArr = [savedArr]; }
+                    } else {
+                        savedArr = savedArr ? [savedArr] : [];
+                    }
+                }
+
+                let slotIdx = 0;
+                const safeQId = window.escapeHtmlText(window.escapeJsAttrString(q.id));
+                const replaced = String(cleanQText || '').replace(/\[\[(.*?)\]\]/g, () => {
+                    const idx = slotIdx++;
+                    const blankCfg = blanks[idx] || {};
+                    const currentVal = String(savedArr[idx] ?? '');
+                    const isDropdown = qType === 'dropdown' || (qType === 'mixed_cloze' && blankCfg.slot_type === 'dropdown');
+
+                    if (isDropdown && Array.isArray(blankCfg.choices) && blankCfg.choices.length > 0) {
+                        const optsHtml = blankCfg.choices.map(ch => {
+                            const label = String(ch || '').replace(/^\*+\s*/, '').trim();
+                            const selectedAttr = currentVal === label ? 'selected' : '';
+                            return `<option value="${window.escapeHtmlText(label)}" ${selectedAttr}>${window.escapeHtmlText(label)}</option>`;
+                        }).join('');
+                        return `<select onchange="saveClozeSlotAnswer('${safeQId}', ${idx}, this.value)" class="inline-dropdown-select"><option value="">-- เลือกคำตอบ --</option>${optsHtml}</select>`;
+                    }
+
+                    if (qType === 'drag_drop') {
+                        const filledCls = currentVal ? 'filled' : '';
+                        return `<button type="button" onclick="clearDragSlotAnswer('${safeQId}', ${idx})" ondragover="event.preventDefault(); this.classList.add('drag-over');" ondragleave="this.classList.remove('drag-over');" ondrop="event.preventDefault(); this.classList.remove('drag-over'); handleDragDropToSlot('${safeQId}', ${idx}, event.dataTransfer.getData('text/plain'));" class="drag-drop-zone ${filledCls}" title="ลากคำมาวาง หรือคลิกเพื่อล้างคำตอบ">${currentVal ? window.escapeHtmlText(currentVal) : 'วางคำตอบ'}</button>`;
+                    }
+
+                    return `<input type="text" value="${window.escapeHtmlText(currentVal)}" oninput="saveClozeSlotAnswer('${safeQId}', ${idx}, this.value)" class="math-editable inline-blank-input" placeholder="พิมพ์คำตอบ..." />`;
+                });
+
+                return window.renderStudentMathText(replaced);
+            };
+        }
+
+        window.saveClozeSlotAnswer = function (qId, slotIndex, val) {
+            setCurrentQuestionFocus(qId);
+            let arr = studentAnswers[qId];
+            if (!Array.isArray(arr)) {
+                arr = arr !== undefined && arr !== null && String(arr) !== '' ? [String(arr)] : [];
+            } else {
+                arr = [...arr];
+            }
+            arr[slotIndex] = val;
+            if (!arr.some(x => x !== undefined && x !== null && String(x).trim() !== '')) {
+                delete studentAnswers[qId];
+            } else {
+                studentAnswers[qId] = arr;
+            }
+            window.persistStudentAnswersToLocal(qId);
+        };
+
+        window.saveSingleBlankAnswer = function (qId, val) {
+            setCurrentQuestionFocus(qId);
+            if (!val || String(val).trim() === '') {
+                delete studentAnswers[qId];
+            } else {
+                studentAnswers[qId] = val;
+            }
+            window.persistStudentAnswersToLocal(qId);
+        };
+
+        if (typeof window.buildDragWordBankHtml !== 'function') {
+            window.buildDragWordBankHtml = function (q, cleanQText) {
+                const blanks = Array.isArray(q.blanks) ? q.blanks : [];
+                const words = [];
+                blanks.forEach(b => {
+                    if (Array.isArray(b.choices)) {
+                        b.choices.forEach(c => {
+                            const clean = String(c || '').replace(/^\*+\s*/, '').trim();
+                            if (clean && !words.includes(clean)) words.push(clean);
+                        });
+                    } else if (b.answer) {
+                        const clean = String(b.answer).trim();
+                        if (clean && !words.includes(clean)) words.push(clean);
+                    }
+                });
+                if (words.length === 0) return '';
+                const safeQId = window.escapeHtmlText(window.escapeJsAttrString(q.id));
+                const chips = words.map(w => {
+                    const safeW = window.escapeHtmlText(w);
+                    const safeWJs = window.escapeHtmlText(window.escapeJsAttrString(w));
+                    return `<span draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${safeWJs}')" onclick="assignWordToNextEmptySlot('${safeQId}', '${safeWJs}')" class="drag-word-chip">${safeW}</span>`;
+                }).join('');
+                return `<div class="pt-2 flex flex-wrap gap-2 items-center"><span class="text-[11px] text-slate-500 font-bold">คลังคำ:</span>${chips}</div>`;
+            };
+        }
+
+        window.handleDragDropToSlot = function (qId, slotIdx, word) {
+            if (!word) return;
+            window.saveClozeSlotAnswer(qId, slotIdx, word);
+            renderQuestionsContainer();
+        };
+
+        window.clearDragSlotAnswer = function (qId, slotIdx) {
+            window.saveClozeSlotAnswer(qId, slotIdx, '');
+            renderQuestionsContainer();
+        };
+
+        window.assignWordToNextEmptySlot = function (qId, word) {
+            const q = currentQuestions.find(item => String(item.id) === String(qId));
+            const totalSlots = q?.blanks?.length || 1;
+            let arr = Array.isArray(studentAnswers[qId]) ? [...studentAnswers[qId]] : [];
+            let targetIdx = -1;
+            for (let i = 0; i < totalSlots; i++) {
+                if (!arr[i] || String(arr[i]).trim() === '') {
+                    targetIdx = i;
+                    break;
+                }
+            }
+            if (targetIdx === -1) targetIdx = 0;
+            window.saveClozeSlotAnswer(qId, targetIdx, word);
+            renderQuestionsContainer();
+        };
+
+        if (typeof window.buildEssayMathToolbar !== 'function') {
+            window.buildEssayMathToolbar = function () { return ''; };
+        }
+        if (typeof window.refreshEssayMathPreview !== 'function') {
+            window.refreshEssayMathPreview = function () { };
+        }
+        if (typeof window.syncExamDownloadUI !== 'function') {
+            window.syncExamDownloadUI = function () { };
+        }
+        if (typeof window.toggleZoomLock !== 'function') {
+            window.toggleZoomLock = function () {
+                isZoomLocked = !isZoomLocked;
+                const btn = document.getElementById('lockZoomBtn');
+                if (btn) {
+                    btn.innerHTML = isZoomLocked
+                        ? '<i class="fas fa-lock text-amber-500"></i> ล็อกแล้ว'
+                        : '<i class="fas fa-lock-open"></i> ล็อกซูม';
+                }
+            };
+        }
+
         const THEME_STORAGE_KEY = 'lms_theme_mode';
 
         function applyThemeMode(mode, persist = true) {
@@ -695,6 +980,7 @@
         const mySupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         const LOCAL_EXAM_FILES_KEY = 'lms_exam_files_fallback_v1';
         const LOCAL_Q_CONFIG_KEY = 'lms_question_multiblank_meta_v1';
+        const LOCAL_GRADING_META_KEY = 'lms_manual_grading_meta_v1';
 
         const urlParams = new URLSearchParams(window.location.search);
         const examId = urlParams.get('id') || urlParams.get('exam_id');
@@ -1122,619 +1408,64 @@
             return Number(Math.min(earnedScore, qMaxScore).toFixed(4));
         }
 
-        function readLocalExamFilesMetaForExam(targetExamId) {
-            if (!targetExamId) return {};
-            try {
-                const all = JSON.parse(localStorage.getItem(LOCAL_EXAM_FILES_KEY) || '{}');
-                return all[String(targetExamId)] || {};
-            } catch {
-                return {};
-            }
-        }
+        function normalizeOptionTokenToIndexStr(token, choices = []) {
+            const tok = String(token ?? '').trim();
+            if (!tok) return '';
+            const low = tok.toLowerCase();
 
-        function normalizeFileUrl(rawUrl) {
-            if (!rawUrl) return '';
-            let clean = String(rawUrl).trim();
-            try {
-                if (clean.startsWith('https%3A') || clean.startsWith('http%3A') || clean.startsWith('data%3A')) {
-                    clean = decodeURIComponent(clean);
-                }
-            } catch (_) { }
-            return clean;
-        }
-
-        function getDownloadableExamFileInfo(examObj) {
-            if (!examObj) return {canDownload: false, url: '', fileName: ''};
-            const localMeta = readLocalExamFilesMetaForExam(examObj.id || examId);
-
-            const canDownload = Boolean(
-                examObj.allow_file_download === true ||
-                examObj.allow_download === true ||
-                examObj.can_download === true ||
-                examObj.downloadable === true ||
-                localMeta.allow_file_download === true
-            );
-
-            const rawUrl =
-                examObj.exam_file_url ||
-                examObj.question_file_url ||
-                examObj.file_url ||
-                examObj.pdf_url ||
-                localMeta.exam_file_url ||
-                '';
-
-            const url = normalizeFileUrl(rawUrl);
-            const fallbackCode = (examObj.exam_code || examObj.title || 'exam-sheet').toString().trim().replace(/[^\w\u0E00-\u0E7F-]+/g, '-');
-            const defaultName = url.toLowerCase().includes('.pdf') || examObj.pdf_url ? `${fallbackCode}.pdf` : `${fallbackCode}`;
-            const fileName =
-                examObj.exam_file_name ||
-                examObj.question_file_name ||
-                examObj.file_name ||
-                localMeta.exam_file_name ||
-                defaultName;
-
-            return {
-                canDownload: canDownload && Boolean(url),
-                url,
-                fileName
-            };
-        }
-
-        function dataUrlToBlobUrl(dataUrl) {
-            const parts = String(dataUrl).split(',');
-            if (parts.length < 2) return dataUrl;
-            const mimeMatch = parts[0].match(/:(.*?);/);
-            const mimeType = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
-            const binaryStr = atob(parts[1]);
-            const len = binaryStr.length;
-            const bytes = new Uint8Array(len);
-            for (let i = 0; i < len; i++) {
-                bytes[i] = binaryStr.charCodeAt(i);
-            }
-            const blob = new Blob([bytes], {type: mimeType});
-            return URL.createObjectURL(blob);
-        }
-
-        function syncExamDownloadUI() {
-            const info = getDownloadableExamFileInfo(currentExam);
-            const hasPdf = Boolean(currentExam?.pdf_url && String(currentExam.pdf_url).trim() !== '');
-
-            const pdfBtn = document.getElementById('pdfDownloadBtn');
-            const pdfLabel = document.getElementById('pdfDownloadLabel');
-            const pdfNoBadge = document.getElementById('pdfNoDownloadBadge');
-            const onlineBanner = document.getElementById('onlineExamDownloadBanner');
-            const onlineFileName = document.getElementById('onlineDownloadFileName');
-
-            if (pdfBtn) {
-                if (info.canDownload) {
-                    pdfBtn.classList.remove('hidden');
-                    if (pdfLabel) pdfLabel.textContent = info.fileName;
-                } else {
-                    pdfBtn.classList.add('hidden');
-                }
-            }
-
-            if (pdfNoBadge) {
-                if (info.canDownload) pdfNoBadge.classList.add('hidden');
-                else pdfNoBadge.classList.remove('hidden');
-            }
-
-            if (onlineBanner) {
-                if (!hasPdf && info.canDownload) {
-                    onlineBanner.classList.remove('hidden');
-                    onlineBanner.classList.add('flex');
-                    if (onlineFileName) onlineFileName.textContent = info.fileName;
-                } else {
-                    onlineBanner.classList.add('hidden');
-                    onlineBanner.classList.remove('flex');
-                }
-            }
-        }
-
-        window.triggerExamFileDownload = async function () {
-            const info = getDownloadableExamFileInfo(currentExam);
-            if (!info.canDownload || !info.url) {
-                Swal.fire('ไม่สามารถดาวน์โหลดได้', 'ชุดข้อสอบนี้ไม่ได้เปิดให้ดาวน์โหลด หรือยังไม่มีไฟล์แนบ', 'info');
-                return;
-            }
-
-            try {
-                let downloadHref = info.url;
-                let revokeAfter = false;
-
-                if (info.url.startsWith('data:')) {
-                    downloadHref = dataUrlToBlobUrl(info.url);
-                    revokeAfter = true;
-                } else if (/^https?:\/\//i.test(info.url)) {
-                    try {
-                        const resp = await fetch(info.url);
-                        if (resp.ok) {
-                            const blob = await resp.blob();
-                            downloadHref = URL.createObjectURL(blob);
-                            revokeAfter = true;
-                        }
-                    } catch (_) {
-                        downloadHref = info.url;
-                    }
-                }
-
-                const link = document.createElement('a');
-                link.href = downloadHref;
-                link.download = info.fileName || 'exam-file';
-                link.target = '_blank';
-                link.rel = 'noopener';
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-
-                if (revokeAfter) {
-                    setTimeout(() => URL.revokeObjectURL(downloadHref), 60000);
-                }
-            } catch (err) {
-                window.open(info.url, '_blank', 'noopener');
-            }
-        };
-
-        function escapeHtmlText(str) {
-            if (str === null || str === undefined) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        }
-
-        function escapeJsAttrString(str) {
-            return String(str ?? '')
-                .replace(/\\/g, '\\\\')
-                .replace(/'/g, "\\'")
-                .replace(/\r/g, '\\r')
-                .replace(/\n/g, '\\n');
-        }
-
-        function renderKatexExpression(tex, displayMode) {
-            if (typeof katex === 'undefined' || typeof katex.renderToString !== 'function') {
-                return displayMode
-                    ? `<div>$$${escapeHtmlText(tex)}$$</div>`
-                    : `<span>$${escapeHtmlText(tex)}$</span>`;
-            }
-            try {
-                return katex.renderToString(String(tex).trim(), {
-                    displayMode: !!displayMode,
-                    throwOnError: false,
-                    strict: false
-                });
-            } catch (e) {
-                return displayMode
-                    ? `<div>$$${escapeHtmlText(tex)}$$</div>`
-                    : `<span>$${escapeHtmlText(tex)}$</span>`;
-            }
-        }
-
-        function renderStudentMathText(rawText) {
-            const text = String(rawText || '');
-            if (!text.trim()) return '';
-
-            const tokens = [];
-            const pushToken = (tex, displayMode) => {
-                const idx = tokens.length;
-                tokens.push(renderKatexExpression(tex, displayMode));
-                return `MATHTOKENBLOCK${idx}ENDMATHTOKEN`;
+            const letterMap = {
+                'ก': 0, 'a': 0, 'option_a': 0, 'choice_a': 0,
+                'ข': 1, 'b': 1, 'option_b': 1, 'choice_b': 1,
+                'ค': 2, 'c': 2, 'option_c': 2, 'choice_c': 2,
+                'ง': 3, 'd': 3, 'option_d': 3, 'choice_d': 3,
+                'จ': 4, 'e': 4, 'option_e': 4, 'choice_e': 4,
+                'ฉ': 5, 'f': 5, 'option_f': 5, 'choice_f': 5
             };
 
-            let protectedText = text
-                .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => pushToken(expr, true))
-                .replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => pushToken(expr, true))
-                .replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => pushToken(expr, false))
-                .replace(/(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)/g, (_, expr) => pushToken(expr, false));
+            if (choices.length === 2 && choices[0].toLowerCase().includes('true') && choices[1].toLowerCase().includes('false')) {
+                if (['true', 't', 'yes', 'y', '1', 'ถูก', 'จริง'].includes(low)) return '0';
+                if (['false', 'f', 'no', 'n', '0', 'ผิด', 'เท็จ'].includes(low)) return '1';
+            }
+            if (choices.length === 2 && choices[0].includes('ถูก') && choices[1].includes('ผิด')) {
+                if (['true', 't', 'yes', 'y', '1', 'ถูก', 'จริง'].includes(low)) return '0';
+                if (['false', 'f', 'no', 'n', '0', 'ผิด', 'เท็จ'].includes(low)) return '1';
+            }
 
-            let html = '';
-            try {
-                if (typeof marked !== 'undefined') {
-                    if (typeof marked.parse === 'function') {
-                        marked.setOptions({breaks: true, gfm: true});
-                        html = marked.parse(protectedText);
-                    } else if (typeof marked === 'function') {
-                        html = marked(protectedText);
-                    }
+            if (!isNaN(tok) && tok !== '') {
+                const idx = Number(tok);
+                if (choices.length > 0 && idx >= 0 && idx < choices.length) return String(idx);
+                if (choices.length > 0 && idx >= 1 && idx <= choices.length && currentExam?.choice_format === 'num') {
+                    return String(idx - 1);
                 }
-            } catch (e) { }
-
-            if (!html) {
-                html = escapeHtmlText(protectedText).replace(/\r?\n/g, '<br>');
+                return String(idx);
             }
 
-            return html.replace(/MATHTOKENBLOCK(\d+)ENDMATHTOKEN/g, (_, idxStr) => {
-                const i = parseInt(idxStr, 10);
-                return tokens[i] !== undefined ? tokens[i] : '';
-            });
-        }
-
-        function getStudentBlankArray(qId, slotCount) {
-            const raw = studentAnswers[qId];
-            let arr = [];
-            if (Array.isArray(raw)) {
-                arr = [...raw];
-            } else if (typeof raw === 'string' && raw.trim() !== '') {
-                if (raw.trim().startsWith('[')) {
-                    try {
-                        const parsed = JSON.parse(raw);
-                        if (Array.isArray(parsed)) arr = parsed;
-                    } catch (_) {
-                        arr = [raw];
-                    }
-                } else {
-                    arr = [raw];
-                }
+            if (low in letterMap) {
+                return String(letterMap[low]);
             }
-            while (arr.length < slotCount) arr.push('');
-            return arr;
-        }
 
-        function persistStudentAnswersToLocal(qId) {
-            try {
-                localStorage.setItem(`exam_answers_${examId}_${currentStudentId}`, JSON.stringify(studentAnswers));
-            } catch (e) { }
-            const box = document.getElementById(`q-box-${qId}`);
-            if (box) box.classList.remove('question-unanswered-highlight');
-            updateAutoSaveStatus();
-            updateExamProgress();
-        }
-
-        window.saveSingleBlankAnswer = function (qId, val) {
-            setCurrentQuestionFocus(qId);
-            if (!val || String(val).trim() === '') {
-                delete studentAnswers[qId];
-            } else {
-                studentAnswers[qId] = String(val);
-            }
-            persistStudentAnswersToLocal(qId);
-        };
-
-        window.saveSlotBlankAnswer = function (qId, slotIdx, val, totalSlots, rerenderAfter = false) {
-            setCurrentQuestionFocus(qId);
-            const arr = getStudentBlankArray(qId, totalSlots);
-            arr[slotIdx] = String(val ?? '');
-            const hasAnyVal = arr.some(v => String(v).trim() !== '');
-            if (hasAnyVal) {
-                studentAnswers[qId] = arr;
-            } else {
-                delete studentAnswers[qId];
-            }
-            persistStudentAnswersToLocal(qId);
-            if (rerenderAfter) {
-                renderQuestionsContainer();
-            }
-        };
-
-        window.handleWordChipDragStart = function (event, qId, wordText) {
-            event.dataTransfer.setData('text/plain', JSON.stringify({qId: String(qId), word: String(wordText)}));
-        };
-
-        window.selectDragWordChip = function (qId, wordText) {
-            const key = String(qId);
-            if (selectedDragWordState[key] === wordText) {
-                delete selectedDragWordState[key];
-            } else {
-                selectedDragWordState[key] = wordText;
-            }
-            renderQuestionsContainer();
-        };
-
-        window.handleDropZoneDrop = function (event, qId, slotIdx, totalSlots) {
-            event.preventDefault();
-            event.currentTarget.classList.remove('drag-over');
-            try {
-                const payload = JSON.parse(event.dataTransfer.getData('text/plain') || '{}');
-                if (String(payload.qId) === String(qId) && payload.word) {
-                    delete selectedDragWordState[String(qId)];
-                    saveSlotBlankAnswer(qId, slotIdx, payload.word, totalSlots, true);
-                }
-            } catch (_) { }
-        };
-
-        window.handleDropZoneClick = function (qId, slotIdx, totalSlots) {
-            const key = String(qId);
-            const pickedWord = selectedDragWordState[key];
-            const arr = getStudentBlankArray(qId, totalSlots);
-            if (pickedWord) {
-                delete selectedDragWordState[key];
-                saveSlotBlankAnswer(qId, slotIdx, pickedWord, totalSlots, true);
-            } else if (arr[slotIdx]) {
-                saveSlotBlankAnswer(qId, slotIdx, '', totalSlots, true);
-            }
-        };
-
-        function getDeterministicChoiceOrder(qId, slotIdx, items) {
-            const list = [...items];
-            if (list.length <= 1) return list;
-            const seedBase = String(qId).split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0) + (slotIdx * 31);
-            return list
-                .map((item, idx) => ({item, sortKey: ((seedBase + (idx + 1) * 97) % 101)}))
-                .sort((a, b) => a.sortKey - b.sortKey)
-                .map(x => x.item);
-        }
-
-        function renderInteractiveClozeHtml(q, rawText) {
-            const qId = String(q.id);
-            const qType = String(q.question_type || '').toLowerCase();
-            const extracted = extractClozeBlanksFromText(rawText, qType);
-            const totalSlots = Math.max(extracted.length, Array.isArray(q.blanks) ? q.blanks.length : 0);
-            const currentArr = getStudentBlankArray(qId, totalSlots);
-
-            let slotCounter = 0;
-            const withTokens = String(rawText || '').replace(/\[\[(.*?)\]\]/g, (_, inner) => {
-                const idx = slotCounter++;
-                const val = currentArr[idx] || '';
-
-                if (qType === 'mixed_cloze') {
-                    const parsed = parseMixedClozeToken(inner);
-                    if (parsed.slot_type === 'dropdown') {
-                        const cleanLabels = parsed.choices || [];
-                        const optionsHtml = [`<option value="">-- เลือกคำตอบ --</option>`]
-                            .concat(cleanLabels.map(opt => `<option value="${escapeHtmlText(opt)}" ${val === opt ? 'selected' : ''}>${escapeHtmlText(opt)}</option>`))
-                            .join('');
-                        return `CLZSLOT_${idx}_START<select onchange="saveSlotBlankAnswer('${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, this.value, ${totalSlots}, false)" class="inline-dropdown-select text-cyan-800 dark:text-cyan-200">${optionsHtml}</select>CLZSLOT_${idx}_END`;
-                    }
-                    return `CLZSLOT_${idx}_START<input type="text" value="${escapeHtmlText(val)}" oninput="saveSlotBlankAnswer('${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, this.value, ${totalSlots}, false)" placeholder="ช่องที่ ${idx + 1}" class="math-editable inline-blank-input" />CLZSLOT_${idx}_END`;
-                }
-
-                const parts = inner.split('|').map(s => s.trim()).filter(Boolean);
-
-                if (qType === 'dropdown') {
-                    const cleanLabels = parseDropdownTokenChoices(parts).map(c => c.label);
-                    const optionsHtml = [`<option value="">-- เลือกคำตอบ --</option>`]
-                        .concat(cleanLabels.map(opt => `<option value="${escapeHtmlText(opt)}" ${val === opt ? 'selected' : ''}>${escapeHtmlText(opt)}</option>`))
-                        .join('');
-                    return `CLZSLOT_${idx}_START<select onchange="saveSlotBlankAnswer('${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, this.value, ${totalSlots}, false)" class="inline-dropdown-select text-cyan-800 dark:text-cyan-200">${optionsHtml}</select>CLZSLOT_${idx}_END`;
-                }
-
-                if (qType === 'drag_drop') {
-                    const filledCls = val ? 'filled' : '';
-                    const labelHtml = val
-                        ? `<span>${escapeHtmlText(val)}</span><i class="fas fa-times-circle text-[10px] opacity-70" title="คลิกเพื่อลบคำออก"></i>`
-                        : `<span class="opacity-70 text-[11px]">วางคำที่ ${idx + 1}</span>`;
-                    return `CLZSLOT_${idx}_START<span ondragover="event.preventDefault(); this.classList.add('drag-over');" ondragleave="this.classList.remove('drag-over');" ondrop="handleDropZoneDrop(event, '${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, ${totalSlots})" onclick="handleDropZoneClick('${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, ${totalSlots})" class="drag-drop-zone ${filledCls}">${labelHtml}</span>CLZSLOT_${idx}_END`;
-                }
-
-                return `CLZSLOT_${idx}_START<input type="text" value="${escapeHtmlText(val)}" oninput="saveSlotBlankAnswer('${escapeHtmlText(escapeJsAttrString(qId))}', ${idx}, this.value, ${totalSlots}, false)" placeholder="ช่องที่ ${idx + 1}" class="math-editable inline-blank-input" />CLZSLOT_${idx}_END`;
-            });
-
-            const slotHtmlMap = [];
-            const protectedSlotText = withTokens.replace(/CLZSLOT_(\d+)_START([\s\S]*?)CLZSLOT_\1_END/g, (_, idxStr, innerHtml) => {
-                const tokenIdx = slotHtmlMap.length;
-                slotHtmlMap.push(innerHtml);
-                return `SLOTPLACEHOLDER${tokenIdx}ENDSLOT`;
-            });
-
-            let rendered = renderStudentMathText(protectedSlotText);
-            rendered = rendered.replace(/SLOTPLACEHOLDER(\d+)ENDSLOT/g, (_, idxStr) => {
-                const i = parseInt(idxStr, 10);
-                return slotHtmlMap[i] !== undefined ? slotHtmlMap[i] : '';
-            });
-            return rendered;
-        }
-
-        function buildDragWordBankHtml(q, rawText) {
-            const qId = String(q.id);
-            const extracted = extractClozeBlanksFromText(rawText, 'drag_drop');
-            const cfg = q.interactive_config || {};
-            const extraDistractors = Array.isArray(cfg.distractors) ? cfg.distractors : [];
-            const allWords = [];
-
-            extracted.forEach(item => {
-                (item.choices || []).forEach(w => {
-                    if (w && !allWords.includes(w)) allWords.push(w);
+            if (choices.length > 0) {
+                const cleanTok = low.replace(/^[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
+                const foundIdx = choices.findIndex(c => {
+                    const normC = String(c).trim().toLowerCase();
+                    const cleanC = normC.replace(/^[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
+                    return normC === low || (cleanTok && cleanC === cleanTok);
                 });
-            });
-
-            extraDistractors.forEach(w => {
-                const clean = String(w || '').trim();
-                if (clean && !allWords.includes(clean)) allWords.push(clean);
-            });
-
-            const orderedWords = getDeterministicChoiceOrder(qId, 99, allWords);
-            const currentArr = getStudentBlankArray(qId, extracted.length);
-            const selectedWord = selectedDragWordState[qId] || '';
-            const safeQIdJs = escapeJsAttrString(qId);
-
-            const chipsHtml = orderedWords.map(w => {
-                const isUsed = currentArr.includes(w);
-                const isPicked = selectedWord === w;
-                const safeWordJs = escapeHtmlText(escapeJsAttrString(w));
-                const safeWordLabel = escapeHtmlText(w);
-
-                return `
-                    <button type="button" draggable="true" ondragstart="handleWordChipDragStart(event, '${escapeHtmlText(safeQIdJs)}', '${safeWordJs}')" onclick="selectDragWordChip('${escapeHtmlText(safeQIdJs)}', '${safeWordJs}')" class="drag-word-chip ${isUsed ? 'used-chip' : ''} ${isPicked ? 'selected-chip' : ''}">
-                        <i class="fas fa-grip-vertical text-[10px] opacity-60 mr-1"></i>${safeWordLabel}
-                    </button>
-                `;
-            }).join('');
-
-            return `
-                <div class="p-3 rounded-xl bg-fuchsia-500/10 border border-fuchsia-500/30 space-y-2">
-                    <div class="text-[11px] font-bold text-fuchsia-700 dark:text-fuchsia-300 flex items-center justify-between flex-wrap gap-1">
-                        <span><i class="fas fa-hand-pointer mr-1"></i> คลังคำศัพท์ (ลากคำไปวางในช่องว่าง หรือแตะเลือกคำแล้วแตะช่องวาง)</span>
-                        ${selectedWord ? `<span class="text-[10px] bg-fuchsia-600 text-white px-2 py-0.5 rounded-full">กำลังเลือก: "${escapeHtmlText(selectedWord)}"</span>` : ''}
-                    </div>
-                    <div class="flex flex-wrap gap-1.5">${chipsHtml}</div>
-                </div>
-            `;
-        }
-
-        window.refreshEssayMathPreview = function (qId) {
-            const ta = document.getElementById(`ans-${qId}`);
-            const prev = document.getElementById(`essay-math-preview-${qId}`);
-            if (!ta || !prev) return;
-            const val = ta.value || '';
-            if (/(\$|\\\(|\\\[)/.test(val)) {
-                prev.classList.remove('hidden');
+                if (foundIdx !== -1) return String(foundIdx);
             }
-            prev.innerHTML = renderStudentMathText(val);
-        };
 
-        window.toggleEssayMathPreview = function (qId) {
-            const prev = document.getElementById(`essay-math-preview-${qId}`);
-            if (!prev) return;
-            prev.classList.toggle('hidden');
-            refreshEssayMathPreview(qId);
-        };
-
-        window.insertEssayMathSymbol = function (qId, snippet) {
-            const ta = document.getElementById(`ans-${qId}`);
-            if (!ta) return;
-            const start = ta.selectionStart !== undefined ? ta.selectionStart : ta.value.length;
-            const end = ta.selectionEnd !== undefined ? ta.selectionEnd : ta.value.length;
-            ta.value = ta.value.substring(0, start) + snippet + ta.value.substring(end);
-            const newPos = start + snippet.length;
-            ta.focus();
-            ta.setSelectionRange(newPos, newPos);
-            saveEssayAnswer(qId, ta.value);
-            const prev = document.getElementById(`essay-math-preview-${qId}`);
-            if (prev) prev.classList.remove('hidden');
-            refreshEssayMathPreview(qId);
-        };
-
-        function buildEssayMathToolbar(qId, currentVal) {
-            const hasMath = /(\$|\\\(|\\\[)/.test(currentVal || '');
-            const mathButtons = [
-                {label: '$x^2$', snippet: '$x^2$'},
-                {label: '$x_n$', snippet: '$x_n$'},
-                {label: '$\\frac{a}{b}$', snippet: '$\\frac{a}{b}$'},
-                {label: '$\\sqrt{x}$', snippet: '$\\sqrt{x}$'},
-                {label: '$\\sum$', snippet: '$\\sum_{i=1}^{n} x_i$'},
-                {label: '$\\int$', snippet: '$\\int_{a}^{b} f(x)\\,dx$'},
-                {label: '$\\pi$', snippet: '$\\pi$'},
-                {label: '$\\theta$', snippet: '$\\theta$'},
-                {label: '$\\le$', snippet: '$\\le$'},
-                {label: '$\\ge$', snippet: '$\\ge$'},
-                {label: '$$...$$', snippet: '\n$$\n\\frac{a}{b}\n$$\n'}
-            ];
-
-            const safeQIdJs = escapeJsAttrString(qId);
-            const btnsHtml = mathButtons.map(b => {
-                const safeSnippetJs = escapeHtmlText(escapeJsAttrString(b.snippet));
-                return `
-                    <button type="button" onclick="insertEssayMathSymbol('${escapeHtmlText(safeQIdJs)}', '${safeSnippetJs}')" class="px-2 py-0.5 bg-purple-600/15 hover:bg-purple-600/25 text-purple-700 dark:text-purple-300 border border-purple-500/30 rounded-md text-[10px] font-bold transition-all cursor-pointer">
-                        ${escapeHtmlText(b.label)}
-                    </button>
-                `;
-            }).join('');
-
-            return `
-                <div class="math-editable space-y-1.5">
-                    <div class="flex items-center justify-between flex-wrap gap-1.5">
-                        <span class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                            <i class="fas fa-square-root-variable text-purple-500 mr-1"></i> รองรับสมการ <code>$...$</code> หรือ <code>$$...$$</code>
-                        </span>
-                        <button type="button" onclick="toggleEssayMathPreview('${escapeHtmlText(safeQIdJs)}')" class="px-2 py-0.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-md text-[10px] font-bold cursor-pointer">
-                            <i class="fas fa-eye mr-1"></i> ดูผลสมการ
-                        </button>
-                    </div>
-                    <div class="flex items-center gap-1 flex-wrap">
-                        ${btnsHtml}
-                    </div>
-                    <div id="essay-math-preview-${escapeHtmlText(String(qId))}" class="${hasMath ? '' : 'hidden'} p-2.5 rounded-xl bg-white dark:bg-slate-950/70 border border-purple-500/30 math-prose text-xs text-slate-900 dark:text-slate-100">${renderStudentMathText(currentVal || '')}</div>
-                </div>
-            `;
+            return low;
         }
 
-        function toggleOverviewSidebar() {
-            isOverviewHidden = !isOverviewHidden;
-            const cardBody = document.getElementById('overviewCardBody');
-            const toggleIcon = document.getElementById('toggleSidebarIcon');
-            const container = document.getElementById('leftFloatOverview');
-
-            if (isOverviewHidden) {
-                cardBody.style.opacity = '0';
-                cardBody.style.transform = 'translateX(-20px)';
-                cardBody.style.pointerEvents = 'none';
-                cardBody.style.width = '0px';
-                cardBody.style.padding = '0px';
-                cardBody.style.overflow = 'hidden';
-                toggleIcon.className = 'fas fa-chevron-right';
-                container.style.left = '0px';
-            } else {
-                cardBody.style.opacity = '1';
-                cardBody.style.transform = 'translateX(0)';
-                cardBody.style.pointerEvents = 'auto';
-                cardBody.style.width = '13rem';
-                cardBody.style.padding = '0.75rem';
-                toggleIcon.className = 'fas fa-chevron-left';
-                container.style.left = '0.5rem';
+        function getQuestionChoiceArrayForEval(q) {
+            const formatType = currentExam?.choice_format || 'num';
+            const standardLabels = getChoiceLabels(formatType, 5);
+            let raw = q.options;
+            if (typeof raw === 'string') {
+                try {raw = JSON.parse(raw);} catch (e) {raw = raw.split(',').map(s => s.trim());}
             }
-        }
-
-        function toggleZoomLock() {
-            isZoomLocked = !isZoomLocked;
-            const btn = document.getElementById('lockZoomBtn');
-            if (isZoomLocked) {
-                btn.className = 'px-2 py-1 bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[10px] font-bold rounded-lg border border-amber-500/30 flex items-center gap-1 transition-all';
-                btn.innerHTML = `<i class="fas fa-lock"></i> ล็อกซูมแล้ว`;
-            } else {
-                btn.className = 'px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold rounded-lg border border-slate-200 dark:border-slate-700 flex items-center gap-1 transition-all';
-                btn.innerHTML = `<i class="fas fa-lock-open"></i> ล็อกซูม`;
-            }
-        }
-
-        function getChoiceLabels(formatType, count = 5) {
-            let fullList = ['1', '2', '3', '4', '5'];
-            if (formatType === 'th_num') fullList = ['ก', 'ข', 'ค', 'ง', 'จ'];
-            else if (formatType === 'upper') fullList = ['A', 'B', 'C', 'D', 'E'];
-            else if (formatType === 'lower') fullList = ['a', 'b', 'c', 'd', 'e'];
-            return fullList.slice(0, count);
-        }
-
-        function getChoiceFormatLabelText(formatType) {
-            if (formatType === 'th_num') return 'ก, ข, ค, ง';
-            if (formatType === 'upper') return 'A, B, C, D';
-            if (formatType === 'lower') return 'a, b, c, d';
-            return '1, 2, 3, 4';
-        }
-
-        function getValidatedStudentId() {
-            let studentId = urlParams.get('student_id') ||
-                localStorage.getItem('id') ||
-                localStorage.getItem('student_id') ||
-                localStorage.getItem('user_id') ||
-                localStorage.getItem('userId') || null;
-
-            if (!studentId || studentId === '00000000-0000-0000-0000-000000000000') {
-                try {
-                    const userObj = JSON.parse(localStorage.getItem('user') || localStorage.getItem('profile') || localStorage.getItem('current_user') || '{}');
-                    studentId = userObj.id || userObj.student_id || userObj.uid || null;
-                } catch (e) { }
-            }
-            return studentId;
-        }
-
-        function checkStudentAuth() {
-            if (isPreview) return true;
-            const studentId = getValidatedStudentId();
-            if (!studentId || studentId === '00000000-0000-0000-0000-000000000000') {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'ยังไม่ได้เข้าสู่ระบบ!',
-                    text: 'กรุณาเข้าสู่ระบบก่อนทำข้อสอบ',
-                    confirmButtonText: 'ไปหน้าเข้าสู่ระบบ',
-                    allowOutsideClick: false
-                }).then(() => {
-                    window.location.replace('index.html');
-                });
-                return false;
-            }
-            return true;
-        }
-
-        function isQuestionAnsweredValue(ans) {
-            if (ans === undefined || ans === null) return false;
-            if (Array.isArray(ans)) return ans.some(v => v !== undefined && v !== null && String(v).trim() !== '');
-            return String(ans).trim() !== '';
-        }
-
-        function hasAnyAnswered() {
-            return Object.values(studentAnswers).some(isQuestionAnsweredValue);
+            const list = (Array.isArray(raw) && raw.length > 0) ? raw : standardLabels;
+            return list.map(o => String(o).trim()).filter(o => o !== '');
         }
 
         function calculateQuestionScore(q, studentAns) {
@@ -1860,25 +1591,44 @@
                 return isMatched ? fullPoints : 0;
             }
 
+            const choicesForEval = getQuestionChoiceArrayForEval(hydrated);
             let correctAnsArr = hydrated.correct_answer;
             if (typeof correctAnsArr === 'string') {
                 if (correctAnsArr.trim().toUpperCase() === 'BONUS_ALL') return fullPoints;
-                try {correctAnsArr = JSON.parse(correctAnsArr);} catch (e) {correctAnsArr = [String(correctAnsArr)];}
+                try {
+                    const parsed = JSON.parse(correctAnsArr);
+                    correctAnsArr = Array.isArray(parsed) ? parsed : [String(correctAnsArr)];
+                } catch (e) {
+                    correctAnsArr = correctAnsArr.includes(',')
+                        ? correctAnsArr.split(',').map(s => s.trim())
+                        : [String(correctAnsArr)];
+                }
             }
             if (!Array.isArray(correctAnsArr)) correctAnsArr = [String(correctAnsArr)];
-            correctAnsArr = correctAnsArr.map(v => String(v).trim().toLowerCase()).filter(v => v !== '').sort();
+            correctAnsArr = Array.from(new Set(
+                correctAnsArr
+                    .map(v => normalizeOptionTokenToIndexStr(v, choicesForEval))
+                    .filter(v => v !== '')
+            )).sort();
 
             if (correctAnsArr.length === 0) return 0;
 
             if (isSingleMultiKey) {
                 const rawStudentArr = Array.isArray(studentAns) ? studentAns : [studentAns];
-                const matchedAny = rawStudentArr.some(ans => correctAnsArr.includes(String(ans).trim().toLowerCase()));
+                const normStudentArr = rawStudentArr
+                    .map(ans => normalizeOptionTokenToIndexStr(ans, choicesForEval))
+                    .filter(v => v !== '');
+                const matchedAny = normStudentArr.some(ans => correctAnsArr.includes(ans));
                 return matchedAny ? fullPoints : 0;
             }
 
             if (isMultiple) {
                 const rawStudentArr = Array.isArray(studentAns) ? studentAns : [studentAns];
-                const studentAnsArr = Array.from(new Set(rawStudentArr.map(v => String(v).trim().toLowerCase()).filter(v => v !== ''))).sort();
+                const studentAnsArr = Array.from(new Set(
+                    rawStudentArr
+                        .map(v => normalizeOptionTokenToIndexStr(v, choicesForEval))
+                        .filter(v => v !== '')
+                )).sort();
                 if (studentAnsArr.length === 0) return 0;
 
                 const gradingMode = hydrated.multiple_grading_mode || currentExam?.multiple_grading_mode || 'all';
@@ -1900,8 +1650,8 @@
                 return JSON.stringify(correctAnsArr) === JSON.stringify(studentAnsArr) ? fullPoints : 0;
             }
 
-            const userStr = String(studentAns).trim().toLowerCase();
-            return userStr !== '' && userStr === correctAnsArr[0] ? fullPoints : 0;
+            const userNorm = normalizeOptionTokenToIndexStr(studentAns, choicesForEval);
+            return userNorm !== '' && userNorm === correctAnsArr[0] ? fullPoints : 0;
         }
 
         function isPassageHeader(q) {
@@ -3043,6 +2793,22 @@
             if (topBtn) topBtn.disabled = disabled;
         }
 
+        function syncGradingMetaForAdmin(attemptId, payload) {
+            if (!attemptId) return;
+            try {
+                const existing = JSON.parse(localStorage.getItem(LOCAL_GRADING_META_KEY) || '{}');
+                existing[String(attemptId)] = {
+                    ...(existing[String(attemptId)] || {}),
+                    grading_status: payload.grading_status,
+                    question_scores: payload.question_scores,
+                    total_score: payload.total_score,
+                    submitted_at: payload.submitted_at,
+                    updated_at: payload.updated_at
+                };
+                localStorage.setItem(LOCAL_GRADING_META_KEY, JSON.stringify(existing));
+            } catch (_) { }
+        }
+
         async function submitExam(isTimeout = false) {
             if (isSubmitting) return;
             isSubmitting = true;
@@ -3074,7 +2840,7 @@
             }
 
             Swal.fire({
-                title: 'กำลังบันทึกและประมวลผลคำตอบ...',
+                title: 'กำลังคำนวณคะแนนและส่งผลไปยังระบบตรวจข้อสอบ...',
                 allowOutsideClick: false,
                 didOpen: () => Swal.showLoading()
             });
@@ -3087,12 +2853,12 @@
             answerableQuestions.forEach(q => {
                 const maxQScore = Number(q.score);
                 maxTotalScore += (!Number.isNaN(maxQScore) && maxQScore >= 0) ? maxQScore : 1;
-                const qEarned = Math.round(calculateQuestionScore(q, studentAnswers[q.id]) * 1000) / 1000;
+                const qEarned = Math.round(calculateQuestionScore(q, studentAnswers[q.id]) * 100) / 100;
                 questionScoresMap[String(q.id)] = qEarned;
                 totalScore += qEarned;
             });
 
-            const roundedTotalScore = Math.round(totalScore * 1000) / 1000;
+            const roundedTotalScore = Math.round(totalScore * 100) / 100;
             const studentId = getValidatedStudentId();
 
             if (!studentId || studentId === '00000000-0000-0000-0000-000000000000') {
@@ -3112,10 +2878,12 @@
 
             const nowIso = new Date().toISOString();
             const hasManualQuestions = answerableQuestions.some(isManualOnlyQuestion);
+            const gradingStatus = hasManualQuestions ? 'pending' : 'graded';
             const attemptPayload = {
                 exam_id: examId,
                 status: 'submitted',
-                grading_status: hasManualQuestions ? 'pending' : 'graded',
+                grading_status: gradingStatus,
+                is_released: !hasManualQuestions,
                 student_id: studentId,
                 user_id: studentId,
                 answer_saved: JSON.stringify(studentAnswers),
@@ -3137,9 +2905,14 @@
                     .update(attemptPayload)
                     .eq('id', activeAttemptRecordId);
                 if (updErr) {
-                    const {question_scores, grading_status, ...fallbackPayload} = attemptPayload;
-                    const retry = await mySupabase.from('exam_attempts').update(fallbackPayload).eq('id', activeAttemptRecordId);
-                    updErr = retry.error;
+                    const {question_scores, grading_status, is_released, ...fallbackPayload} = attemptPayload;
+                    const retry = await mySupabase.from('exam_attempts').update({...fallbackPayload, grading_status, question_scores: questionScoresMap}).eq('id', activeAttemptRecordId);
+                    if (retry.error) {
+                        const retry2 = await mySupabase.from('exam_attempts').update(fallbackPayload).eq('id', activeAttemptRecordId);
+                        updErr = retry2.error;
+                    } else {
+                        updErr = null;
+                    }
                 }
                 updateError = updErr;
             } else {
@@ -3149,10 +2922,16 @@
                     .select()
                     .single();
                 if (insErr) {
-                    const {question_scores, grading_status, ...fallbackPayload} = attemptPayload;
-                    const retry = await mySupabase.from('exam_attempts').insert([fallbackPayload]).select().single();
-                    insErr = retry.error;
-                    newIns = retry.data;
+                    const {question_scores, grading_status, is_released, ...fallbackPayload} = attemptPayload;
+                    const retry = await mySupabase.from('exam_attempts').insert([{...fallbackPayload, grading_status, question_scores: questionScoresMap}]).select().single();
+                    if (retry.error) {
+                        const retry2 = await mySupabase.from('exam_attempts').insert([fallbackPayload]).select().single();
+                        insErr = retry2.error;
+                        newIns = retry2.data;
+                    } else {
+                        insErr = null;
+                        newIns = retry.data;
+                    }
                 }
                 updateError = insErr;
                 if (newIns) finalAttemptId = newIns.id;
@@ -3169,6 +2948,8 @@
                 });
                 return;
             }
+
+            syncGradingMetaForAdmin(finalAttemptId, attemptPayload);
 
             localStorage.removeItem(`exam_start_time_${examId}_${currentStudentId}`);
             localStorage.removeItem(`exam_answers_${examId}_${currentStudentId}`);
@@ -3211,13 +2992,26 @@
             });
 
             if (answersPayloads.length > 0) {
+                try {
+                    await mySupabase.from('exam_answers').delete().eq('attempt_id', finalAttemptId);
+                } catch (_) { }
                 await mySupabase.from('exam_answers').insert(answersPayloads);
+            }
+
+            if (typeof window.gradeAndReleaseObjectiveOnSubmit === 'function') {
+                try {
+                    await window.gradeAndReleaseObjectiveOnSubmit({
+                        attemptId: finalAttemptId,
+                        examId: examId,
+                        answersMap: studentAnswers
+                    });
+                } catch (_) { }
             }
 
             Swal.fire({
                 icon: 'success',
-                title: isTimeout ? 'หมดเวลาและส่งข้อสอบอัตโนมัติแล้ว!' : 'ส่งข้อสอบสำเร็จ!',
-                text: `คะแนนเบื้องต้นของคุณ: ${roundedTotalScore} / ${Math.round(maxTotalScore * 1000) / 1000}`,
+                title: isTimeout ? 'หมดเวลาและส่งข้อสอบอัตโนมัติแล้ว!' : 'ส่งข้อสอบและคำนวณคะแนนสำเร็จ!',
+                text: `คะแนนเบื้องต้นของคุณ: ${roundedTotalScore} / ${Math.round(maxTotalScore * 100) / 100}`,
                 confirmButtonText: 'ดูผลการสอบและเฉลย',
                 allowOutsideClick: false
             }).then(() => {
