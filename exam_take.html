@@ -1408,10 +1408,11 @@
             return Number(Math.min(earnedScore, qMaxScore).toFixed(4));
         }
 
-        function normalizeOptionTokenToIndexStr(token, choices = []) {
+        function normalizeOptionTokenToIndexStr(token, choices = [], options = {}) {
             const tok = String(token ?? '').trim();
             if (!tok) return '';
             const low = tok.toLowerCase();
+            const isAnswerKey = options?.isAnswerKey === true;
 
             const letterMap = {
                 'ก': 0, 'a': 0, 'option_a': 0, 'choice_a': 0,
@@ -1431,13 +1432,27 @@
                 if (['false', 'f', 'no', 'n', '0', 'ผิด', 'เท็จ'].includes(low)) return '1';
             }
 
-            if (!isNaN(tok) && tok !== '') {
-                const idx = Number(tok);
-                if (choices.length > 0 && idx >= 0 && idx < choices.length) return String(idx);
-                if (choices.length > 0 && idx >= 1 && idx <= choices.length && currentExam?.choice_format === 'num') {
-                    return String(idx - 1);
+            if (/^[+-]?\d+$/.test(tok)) {
+                const num = parseInt(tok, 10);
+                if (isAnswerKey) {
+                    if (currentExam?.choice_format === 'num' && choices.length > 0 && num >= 1 && num <= choices.length) {
+                        return String(num - 1);
+                    }
+                    if (choices.length > 0 && num >= 0 && num < choices.length) {
+                        return String(num);
+                    }
+                    if (choices.length > 0 && num >= 1 && num <= choices.length) {
+                        return String(num - 1);
+                    }
+                } else {
+                    if (choices.length > 0 && num >= 0 && num < choices.length) {
+                        return String(num);
+                    }
+                    if (currentExam?.choice_format === 'num' && choices.length > 0 && num >= 1 && num <= choices.length) {
+                        return String(num - 1);
+                    }
                 }
-                return String(idx);
+                return String(num);
             }
 
             if (low in letterMap) {
@@ -1445,11 +1460,12 @@
             }
 
             if (choices.length > 0) {
-                const cleanTok = low.replace(/^[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
+                const cleanTok = low.replace(/^(?:ตัวเลือก(?:ที่)?\s*)?[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
                 const foundIdx = choices.findIndex(c => {
-                    const normC = String(c).trim().toLowerCase();
-                    const cleanC = normC.replace(/^[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
-                    return normC === low || (cleanTok && cleanC === cleanTok);
+                    const rawC = String(c).replace(/^\*+\s*/, '').trim();
+                    const normC = rawC.toLowerCase();
+                    const cleanC = normC.replace(/^(?:ตัวเลือก(?:ที่)?\s*)?[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
+                    return normC === low || (cleanTok && (cleanC === cleanTok || normC === cleanTok));
                 });
                 if (foundIdx !== -1) return String(foundIdx);
             }
@@ -1592,7 +1608,7 @@
             }
 
             const choicesForEval = getQuestionChoiceArrayForEval(hydrated);
-            let correctAnsArr = hydrated.correct_answer;
+            let correctAnsArr = hydrated.correct_answer ?? hydrated.answer_key ?? hydrated.correct_option ?? hydrated.answer ?? null;
             if (typeof correctAnsArr === 'string') {
                 if (correctAnsArr.trim().toUpperCase() === 'BONUS_ALL') return fullPoints;
                 try {
@@ -1604,10 +1620,21 @@
                         : [String(correctAnsArr)];
                 }
             }
-            if (!Array.isArray(correctAnsArr)) correctAnsArr = [String(correctAnsArr)];
+            if (!Array.isArray(correctAnsArr)) {
+                correctAnsArr = (correctAnsArr !== null && correctAnsArr !== undefined && String(correctAnsArr).trim() !== '')
+                    ? [String(correctAnsArr)]
+                    : [];
+            }
+            if (correctAnsArr.length === 0 && choicesForEval.length > 0) {
+                const starredIndices = [];
+                choicesForEval.forEach((opt, idx) => {
+                    if (/^\*+\s*/.test(String(opt))) starredIndices.push(String(idx));
+                });
+                if (starredIndices.length > 0) correctAnsArr = starredIndices;
+            }
             correctAnsArr = Array.from(new Set(
                 correctAnsArr
-                    .map(v => normalizeOptionTokenToIndexStr(v, choicesForEval))
+                    .map(v => normalizeOptionTokenToIndexStr(v, choicesForEval, { isAnswerKey: true }))
                     .filter(v => v !== '')
             )).sort();
 
@@ -1616,7 +1643,7 @@
             if (isSingleMultiKey) {
                 const rawStudentArr = Array.isArray(studentAns) ? studentAns : [studentAns];
                 const normStudentArr = rawStudentArr
-                    .map(ans => normalizeOptionTokenToIndexStr(ans, choicesForEval))
+                    .map(ans => normalizeOptionTokenToIndexStr(ans, choicesForEval, { isAnswerKey: false }))
                     .filter(v => v !== '');
                 const matchedAny = normStudentArr.some(ans => correctAnsArr.includes(ans));
                 return matchedAny ? fullPoints : 0;
@@ -1626,7 +1653,7 @@
                 const rawStudentArr = Array.isArray(studentAns) ? studentAns : [studentAns];
                 const studentAnsArr = Array.from(new Set(
                     rawStudentArr
-                        .map(v => normalizeOptionTokenToIndexStr(v, choicesForEval))
+                        .map(v => normalizeOptionTokenToIndexStr(v, choicesForEval, { isAnswerKey: false }))
                         .filter(v => v !== '')
                 )).sort();
                 if (studentAnsArr.length === 0) return 0;
@@ -1650,7 +1677,7 @@
                 return JSON.stringify(correctAnsArr) === JSON.stringify(studentAnsArr) ? fullPoints : 0;
             }
 
-            const userNorm = normalizeOptionTokenToIndexStr(studentAns, choicesForEval);
+            const userNorm = normalizeOptionTokenToIndexStr(studentAns, choicesForEval, { isAnswerKey: false });
             return userNorm !== '' && userNorm === correctAnsArr[0] ? fullPoints : 0;
         }
 
@@ -2995,17 +3022,22 @@
                 try {
                     await mySupabase.from('exam_answers').delete().eq('attempt_id', finalAttemptId);
                 } catch (_) { }
-                await mySupabase.from('exam_answers').insert(answersPayloads);
+                const { error: ansInsErr } = await mySupabase.from('exam_answers').insert(answersPayloads);
+                if (ansInsErr) {
+                    console.warn('exam_answers insert warning:', ansInsErr);
+                }
             }
 
-            if (typeof window.gradeAndReleaseObjectiveOnSubmit === 'function') {
+            if (typeof window.gradeAndReleaseObjectiveOnSubmit === 'function' && hasManualQuestions) {
                 try {
                     await window.gradeAndReleaseObjectiveOnSubmit({
                         attemptId: finalAttemptId,
                         examId: examId,
                         answersMap: studentAnswers
                     });
-                } catch (_) { }
+                } catch (graderErr) {
+                    console.warn('gradeAndReleaseObjectiveOnSubmit warning:', graderErr);
+                }
             }
 
             Swal.fire({
