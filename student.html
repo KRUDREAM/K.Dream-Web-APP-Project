@@ -34,8 +34,8 @@
     <script>
         window.MathJax = {
             tex: {
-                inlineMath: [['$', '$'], ['\\(', '\\)']],
-                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                inlineMath: [['$', '$'], ['\(', '\)']],
+                displayMath: [['$$', '$$'], ['\[', '\]']],
                 processEscapes: true
             },
             svg: { fontCache: 'global' },
@@ -1529,24 +1529,47 @@
             }
         }
 
-        async function initStudentPortal() {
-            const isAuthValid = await authenticateStudent();
-            if (!isAuthValid) return;
+        async function refreshQuestionStats() {
+            const counts = {};
+            const scores = {};
 
-            await checkFirstTimeTerms();
+            const { data: qMain, error: errMain } = await mySupabase.from('exam_questions').select('exam_id');
+            if (!errMain && qMain && qMain.length > 0) {
+                qMain.forEach(q => {
+                    if (q.exam_id) {
+                        counts[q.exam_id] = (counts[q.exam_id] || 0) + 1;
+                        scores[q.exam_id] = counts[q.exam_id];
+                    }
+                });
+            } else {
+                const { data: qAlt } = await mySupabase.from('questions').select('exam_id');
+                (qAlt || []).forEach(q => {
+                    if (q.exam_id) {
+                        counts[q.exam_id] = (counts[q.exam_id] || 0) + 1;
+                        scores[q.exam_id] = counts[q.exam_id];
+                    }
+                });
+            }
 
+            examQuestionCounts = counts;
+            examTotalScores = scores;
+        }
+
+        async function refreshStudentEnrollmentsAndCourses() {
             const { data: coursesData } = await mySupabase.from('courses').select('*');
             allCourses = coursesData || [];
 
             let enrollments = [];
-            const { data: en1 } = await mySupabase.from('course_enrollments').select('*').eq('student_id', currentStudentId);
-            if (en1) enrollments = enrollments.concat(en1);
-            const { data: en2 } = await mySupabase.from('course_enrollments').select('*').eq('user_id', currentStudentId);
-            if (en2) enrollments = enrollments.concat(en2);
-            const { data: en3 } = await mySupabase.from('enrollments').select('*').eq('student_id', currentStudentId);
-            if (en3) enrollments = enrollments.concat(en3);
+            const [r1, r2, r3] = await Promise.all([
+                mySupabase.from('course_enrollments').select('*').eq('student_id', currentStudentId),
+                mySupabase.from('course_enrollments').select('*').eq('user_id', currentStudentId),
+                mySupabase.from('enrollments').select('*').eq('student_id', currentStudentId)
+            ]);
+            if (r1.data) enrollments = enrollments.concat(r1.data);
+            if (r2.data) enrollments = enrollments.concat(r2.data);
+            if (r3.data) enrollments = enrollments.concat(r3.data);
 
-            const enrolledCourseIds = [...new Set(enrollments.map(e => String(e.course_id || e.courseid || '')))].filter(id => id !== '');
+            const enrolledCourseIds = [...new Set(enrollments.map(e => String(e.course_id || e.courseid || '')))].filter(Boolean);
             enrolledCoursesList = allCourses.filter(c => enrolledCourseIds.includes(String(c.id)));
             studentEnrolledCourses = enrolledCoursesList.map(c => c.title || c.course_code);
 
@@ -1554,23 +1577,147 @@
             activeEnrolledCoursesList = enrolledCoursesList.filter(c => !c.expires_at || new Date(c.expires_at).getTime() >= now);
             activeEnrolledCourseIds = activeEnrolledCoursesList.map(c => String(c.id));
 
-            loadStudentNotificationsCount();
-
             const courseSelect = document.getElementById('globalCourseSelect');
-            courseSelect.innerHTML = '';
-            if (activeEnrolledCoursesList.length === 0) {
-                courseSelect.innerHTML += `<option value="free_only">🆓 โจทย์แจกฟรี (ไม่สังกัดคอร์ส)</option>`;
-                courseSelect.innerHTML += `<option value="none">⚠️ ไม่มีคอร์สที่ยังใช้งานได้</option>`;
-            } else {
-                courseSelect.innerHTML += `<option value="all">📚 ทุกคอร์สที่ใช้งานได้ (${activeEnrolledCoursesList.length} คอร์ส) & โจทย์แจกฟรี</option>`;
-                courseSelect.innerHTML += `<option value="free_only">🆓 เฉพาะโจทย์แจกฟรี (ไม่สังกัดคอร์ส)</option>`;
-                activeEnrolledCoursesList.forEach(c => {
-                    const opt = document.createElement('option');
-                    opt.value = c.id;
-                    opt.textContent = `📖 ${c.title || c.name || 'คอร์สเรียน'}`;
-                    courseSelect.appendChild(opt);
-                });
+            if (courseSelect) {
+                const prevVal = selectedGlobalCourseId;
+                courseSelect.innerHTML = '';
+                if (activeEnrolledCoursesList.length === 0) {
+                    courseSelect.innerHTML += `<option value="free_only">🆓 โจทย์แจกฟรี (ไม่สังกัดคอร์ส)</option>`;
+                    courseSelect.innerHTML += `<option value="none">⚠️ ไม่มีคอร์สที่ยังใช้งานได้</option>`;
+                } else {
+                    courseSelect.innerHTML += `<option value="all">📚 ทุกคอร์สที่ใช้งานได้ (${activeEnrolledCoursesList.length} คอร์ส) & โจทย์แจกฟรี</option>`;
+                    courseSelect.innerHTML += `<option value="free_only">🆓 เฉพาะโจทย์แจกฟรี (ไม่สังกัดคอร์ส)</option>`;
+                    activeEnrolledCoursesList.forEach(c => {
+                        const opt = document.createElement('option');
+                        opt.value = c.id;
+                        opt.textContent = `📖 ${c.title || c.name || 'คอร์สเรียน'}`;
+                        courseSelect.appendChild(opt);
+                    });
+                }
+
+                const validValues = Array.from(courseSelect.options).map(o => o.value);
+                if (validValues.includes(prevVal)) {
+                    courseSelect.value = prevVal;
+                } else {
+                    selectedGlobalCourseId = courseSelect.value;
+                }
+                updateCourseCountdownBanner();
             }
+        }
+
+        async function refreshStudentProfileLive() {
+            if (!currentStudentId) return;
+            const { data: profileData } = await mySupabase.from('profiles').select('*').eq('id', currentStudentId).maybeSingle();
+            if (profileData) {
+                currentStudentData = profileData;
+                currentStudentName = profileData.full_name || profileData.username || 'นักเรียน';
+                studentTokenBalance = profileData.tokens ?? profileData.point ?? profileData.coin ?? 0;
+            }
+            const nameEl = document.getElementById('studentNavName');
+            const bannerEl = document.getElementById('studentWelcomeBanner');
+            const tokenEl = document.getElementById('navTokenBalance');
+            if (nameEl) nameEl.textContent = currentStudentName;
+            if (bannerEl) bannerEl.textContent = `ยินดีต้อนรับ, ${currentStudentName}`;
+            if (tokenEl) tokenEl.textContent = `${Number(studentTokenBalance || 0).toLocaleString()}`;
+            applyStudentAvatarToUI(getResolvedStudentAvatarUrl());
+            loadStudentNotificationsCount();
+        }
+
+        function showLiveToast(message) {
+            Swal.mixin({
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 2500,
+                timerProgressBar: true
+            }).fire({
+                icon: 'info',
+                title: message
+            });
+        }
+
+        let liveRefreshTimer = null;
+        let pendingLiveTables = new Set();
+
+        function scheduleLiveSync(tableName, toastMsg = null) {
+            pendingLiveTables.add(tableName);
+            if (toastMsg) showLiveToast(toastMsg);
+
+            clearTimeout(liveRefreshTimer);
+            liveRefreshTimer = setTimeout(async () => {
+                const tables = Array.from(pendingLiveTables);
+                pendingLiveTables.clear();
+
+                let needTagRender = false;
+                let needCatalogRender = false;
+
+                if (tables.includes('exam_categories')) {
+                    await loadSortedCategories();
+                    needCatalogRender = true;
+                }
+
+                if (tables.includes('exams')) {
+                    const { data: exams } = await mySupabase.from('exams').select('*');
+                    if (exams) {
+                        allExams = sortByAdminOrder(exams, 'created_desc');
+                        countdownExpiredExams.clear();
+                    }
+                    needTagRender = true;
+                    needCatalogRender = true;
+                }
+
+                if (tables.includes('exam_tags') || tables.includes('exam_tag_assignments')) {
+                    await loadStudentExamTags();
+                    needTagRender = true;
+                    needCatalogRender = true;
+                }
+
+                if (tables.includes('exam_questions') || tables.includes('questions')) {
+                    await refreshQuestionStats();
+                    needCatalogRender = true;
+                }
+
+                if (tables.includes('exam_attempts') && currentStudentId) {
+                    const { data: attempts } = await mySupabase
+                        .from('exam_attempts')
+                        .select('*')
+                        .eq('student_id', currentStudentId)
+                        .order('submission_time', { ascending: false });
+                    userAttempts = attempts || [];
+                    needCatalogRender = true;
+                }
+
+                if (tables.includes('courses') || tables.includes('course_enrollments') || tables.includes('enrollments')) {
+                    await refreshStudentEnrollmentsAndCourses();
+                    needTagRender = true;
+                    needCatalogRender = true;
+                }
+
+                if (tables.includes('profiles')) {
+                    await refreshStudentProfileLive();
+                }
+
+                if (tables.includes('announcements')) {
+                    await loadStudentNotificationsCount();
+                    const notifMenu = document.getElementById('notifDropdownMenu');
+                    if (notifMenu && !notifMenu.classList.contains('hidden')) {
+                        fetchAndRenderNotificationDropdown();
+                    }
+                }
+
+                if (needTagRender) renderStudentTagFilterChips();
+                if (needCatalogRender) renderExamCatalog();
+            }, 120);
+        }
+
+        async function initStudentPortal() {
+            const isAuthValid = await authenticateStudent();
+            if (!isAuthValid) return;
+
+            await checkFirstTimeTerms();
+
+            await refreshStudentEnrollmentsAndCourses();
+            loadStudentNotificationsCount();
 
             await loadSortedCategories();
             await loadStudentExamTags();
@@ -1579,25 +1726,7 @@
             allExams = sortByAdminOrder(exams || [], 'created_desc');
             countdownExpiredExams.clear();
 
-            const { data: questionsData } = await mySupabase.from('exam_questions').select('exam_id');
-            if (questionsData && questionsData.length > 0) {
-                questionsData.forEach(q => {
-                    if (q.exam_id) {
-                        examQuestionCounts[q.exam_id] = (examQuestionCounts[q.exam_id] || 0) + 1;
-                        examTotalScores[q.exam_id] = examQuestionCounts[q.exam_id];
-                    }
-                });
-            } else {
-                const { data: qDataAlt } = await mySupabase.from('questions').select('exam_id');
-                if (qDataAlt) {
-                    qDataAlt.forEach(q => {
-                        if (q.exam_id) {
-                            examQuestionCounts[q.exam_id] = (examQuestionCounts[q.exam_id] || 0) + 1;
-                            examTotalScores[q.exam_id] = examQuestionCounts[q.exam_id];
-                        }
-                    });
-                }
-            }
+            await refreshQuestionStats();
 
             const { data: attempts } = await mySupabase.from('exam_attempts').select('*').eq('student_id', currentStudentId).order('submission_time', { ascending: false });
             userAttempts = attempts || [];
@@ -1612,34 +1741,47 @@
         }
 
         function initStudentRealtime() {
-            mySupabase
-                .channel('student-live-exams')
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'exams' }, async () => {
-                    await loadSortedCategories();
-                    const { data: exams } = await mySupabase.from('exams').select('*');
-                    if (exams) {
-                        allExams = sortByAdminOrder(exams, 'created_desc');
-                        countdownExpiredExams.clear();
-                    }
-                    await loadStudentExamTags();
+            if (window._studentPortalChannel) {
+                mySupabase.removeChannel(window._studentPortalChannel);
+            }
 
-                    renderStudentTagFilterChips();
-                    renderExamCatalog();
-                    
-                    Swal.mixin({
-                        toast: true,
-                        position: 'top-end',
-                        showConfirmButton: false,
-                        timer: 3500,
-                        timerProgressBar: true
-                    }).fire({
-                        icon: 'success',
-                        title: '📚 รายการข้อสอบมีการอัปเดตจากผู้ดูแลระบบ'
-                    });
+            window._studentPortalChannel = mySupabase
+                .channel(`student-portal-live-${currentStudentId || 'guest'}`)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'exams' }, () => {
+                    scheduleLiveSync('exams', '📚 รายการข้อสอบอัปเดตแล้ว');
                 })
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_categories' }, async () => {
-                    await loadSortedCategories();
-                    renderExamCatalog();
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_categories' }, () => {
+                    scheduleLiveSync('exam_categories');
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_tags' }, () => {
+                    scheduleLiveSync('exam_tags');
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_tag_assignments' }, () => {
+                    scheduleLiveSync('exam_tag_assignments');
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_questions' }, () => {
+                    scheduleLiveSync('exam_questions');
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_attempts' }, (payload) => {
+                    const row = payload.new || payload.old;
+                    if (!row || !row.student_id || String(row.student_id) === String(currentStudentId)) {
+                        scheduleLiveSync('exam_attempts', '📝 อัปเดตสถานะการทำข้อสอบแล้ว');
+                    }
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'courses' }, () => {
+                    scheduleLiveSync('courses');
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'course_enrollments' }, (payload) => {
+                    const row = payload.new || payload.old;
+                    if (!row || String(row.student_id || row.user_id || '') === String(currentStudentId)) {
+                        scheduleLiveSync('course_enrollments', '📖 สิทธิ์คอร์สเรียนอัปเดตแล้ว');
+                    }
+                })
+                .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${currentStudentId}` }, () => {
+                    scheduleLiveSync('profiles');
+                })
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, () => {
+                    scheduleLiveSync('announcements', '📢 มีประกาศใหม่เข้ามา');
                 })
                 .subscribe();
         }
