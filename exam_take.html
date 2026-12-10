@@ -646,7 +646,6 @@
     </main>
 
     <script>
-        // --- Fallback & Helper Functions (ป้องกัน ReferenceError เมื่อไฟล์ helper ภายนอกไม่โหลด) ---
         if (typeof window.escapeHtmlText !== 'function') {
             window.escapeHtmlText = function (str) {
                 return String(str ?? '')
@@ -2650,7 +2649,7 @@
                         gain.gain.setValueAtTime(0.15, now + delay);
                         gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.15);
                         osc.connect(gain);
-                        osc.connect(audioCtx.destination);
+                        gain.connect(audioCtx.destination);
                         osc.start(now + delay);
                         osc.stop(now + delay + 0.15);
                     });
@@ -2867,7 +2866,7 @@
             }
 
             Swal.fire({
-                title: 'กำลังคำนวณคะแนนและส่งผลไปยังระบบตรวจข้อสอบ...',
+                title: 'กำลังตรวจคำตอบและอัปเดตคะแนนอัตโนมัติ...',
                 allowOutsideClick: false,
                 didOpen: () => Swal.showLoading()
             });
@@ -2878,11 +2877,19 @@
             const questionScoresMap = {};
 
             answerableQuestions.forEach(q => {
-                const maxQScore = Number(q.score);
-                maxTotalScore += (!Number.isNaN(maxQScore) && maxQScore >= 0) ? maxQScore : 1;
-                const qEarned = Math.round(calculateQuestionScore(q, studentAnswers[q.id]) * 100) / 100;
-                questionScoresMap[String(q.id)] = qEarned;
-                totalScore += qEarned;
+                const hydrated = hydrateQuestionMeta(q);
+                const maxQScore = Number(hydrated.score);
+                const safeMax = (!Number.isNaN(maxQScore) && maxQScore >= 0) ? maxQScore : 1;
+                maxTotalScore += safeMax;
+
+                if (!isManualOnlyQuestion(hydrated)) {
+                    const rawEarned = calculateQuestionScore(hydrated, studentAnswers[q.id]);
+                    const qEarned = Math.round(Number(rawEarned || 0) * 100) / 100;
+                    questionScoresMap[String(q.id)] = qEarned;
+                    totalScore += qEarned;
+                } else {
+                    questionScoresMap[String(q.id)] = 0;
+                }
             });
 
             const roundedTotalScore = Math.round(totalScore * 100) / 100;
@@ -2904,7 +2911,7 @@
             }
 
             const nowIso = new Date().toISOString();
-            const hasManualQuestions = answerableQuestions.some(isManualOnlyQuestion);
+            const hasManualQuestions = answerableQuestions.some(q => isManualOnlyQuestion(hydrateQuestionMeta(q)));
             const gradingStatus = hasManualQuestions ? 'pending' : 'graded';
             const attemptPayload = {
                 exam_id: examId,
@@ -2989,9 +2996,10 @@
             } catch (e) { }
 
             const answersPayloads = answerableQuestions.map(q => {
+                const hydrated = hydrateQuestionMeta(q);
                 const studentAns = studentAnswers[q.id];
-                const qType = String(q.question_type || '').toLowerCase();
-                const isSubjectiveOrBlank = qType === 'essay' || isNewInteractiveBlankType(q);
+                const qType = String(hydrated.question_type || '').toLowerCase();
+                const isSubjectiveOrBlank = qType === 'essay' || isNewInteractiveBlankType(hydrated);
                 const qScore = questionScoresMap[String(q.id)] ?? 0;
 
                 let selectedOptionValue = null;
@@ -3042,8 +3050,8 @@
 
             Swal.fire({
                 icon: 'success',
-                title: isTimeout ? 'หมดเวลาและส่งข้อสอบอัตโนมัติแล้ว!' : 'ส่งข้อสอบและคำนวณคะแนนสำเร็จ!',
-                text: `คะแนนเบื้องต้นของคุณ: ${roundedTotalScore} / ${Math.round(maxTotalScore * 100) / 100}`,
+                title: isTimeout ? 'หมดเวลาและส่งข้อสอบอัตโนมัติแล้ว!' : 'ตรวจข้อสอบและอัปเดตคะแนนสำเร็จ!',
+                text: `คะแนนของคุณ: ${roundedTotalScore} / ${Math.round(maxTotalScore * 100) / 100}`,
                 confirmButtonText: 'ดูผลการสอบและเฉลย',
                 allowOutsideClick: false
             }).then(() => {
