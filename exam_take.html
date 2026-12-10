@@ -1332,12 +1332,14 @@
             return Number(Math.min(earnedScore, qMaxScore).toFixed(4));
         }
 
+        // Fixed index normalization for multiple-choice questions
         function normalizeOptionTokenToIndexStr(token, choices = [], options = {}) {
             const rawTok = String(token ?? '').trim();
             if (!rawTok) return '';
             const tok = rawTok.replace(/^\*+\s*/, '').replace(/^\$\$?|\$\$?$/g, '').trim();
             const low = tok.toLowerCase();
             const isAnswerKey = options?.isAnswerKey === true;
+            const maxIdx = choices.length;
 
             const letterMap = {
                 'ก': 0, 'a': 0, 'option_a': 0, 'choice_a': 0,
@@ -1349,6 +1351,12 @@
             };
 
             const cleanChoices = choices.map(o => normalizeComparablePlainText(o));
+
+            // Exact match against choice text first so numbered option text like "1. 10" doesn't collide with index
+            if (cleanChoices.length > 0) {
+                const exactIdx = cleanChoices.findIndex(c => c === low);
+                if (exactIdx !== -1) return String(exactIdx);
+            }
 
             if (cleanChoices.length === 2 && cleanChoices[0].includes('true') && cleanChoices[1].includes('false')) {
                 if (['true', 't', 'yes', 'y', '1', 'ถูก', 'จริง'].includes(low)) return '0';
@@ -1364,39 +1372,38 @@
                 if (isAnswerKey) {
                     const fmt = String(currentExam?.choice_format || 'num').toLowerCase();
                     if (fmt === 'num') {
-                        if (num >= 1 && num <= cleanChoices.length) return String(num - 1);
-                        if (num === 0 && cleanChoices.length > 0) return '0';
+                        // 1-based answer keys (1..N) -> 0-based index (0..N-1)
+                        if (num >= 1 && num <= maxIdx) return String(num - 1);
+                        if (num === 0 && maxIdx > 0) return '0';
                     } else {
-                        if (num >= 1 && num <= cleanChoices.length) return String(num - 1);
-                        if (num === 0 && cleanChoices.length > 0) return '0';
+                        // For non-numeric choice_format (thai/alpha), treat numeric key as 0-based index if in range, or 1-based fallback
+                        if (num >= 0 && num < maxIdx) return String(num);
+                        if (num >= 1 && num <= maxIdx) return String(num - 1);
                     }
                     return String(num);
                 }
-                if (num >= 0 && num < cleanChoices.length) return String(num);
-                const exactChoiceIdx = cleanChoices.findIndex(c => c === low);
-                if (exactChoiceIdx !== -1) return String(exactChoiceIdx);
+
+                // Student answer in UI is 0-based index (0..maxIdx-1)
+                if (num >= 0 && num < maxIdx) return String(num);
                 return String(num);
             }
 
             if (low in letterMap) {
-                return String(letterMap[low]);
+                const idx = letterMap[low];
+                if (maxIdx === 0 || idx < maxIdx) return String(idx);
+                return String(idx);
             }
 
-            const prefixStripMatch = low.match(/^(?:ตัวเลือก(?:ที่)?\s*)?([ก-ฉa-f0-9]+)[\.\)\:\-\s]+(.*)$/);
+            const prefixStripMatch = low.match(/^(?:ตัวเลือก(?:ที่)?\s*)?([ก-ฉa-f])[\.\)\:\-\s]+(.*)$/);
             if (prefixStripMatch) {
                 const head = prefixStripMatch[1].trim();
                 if (head in letterMap) return String(letterMap[head]);
-                if (/^\d+$/.test(head)) {
-                    const hNum = parseInt(head, 10);
-                    if (hNum >= 1 && hNum <= cleanChoices.length) return String(hNum - 1);
-                    if (hNum >= 0 && hNum < cleanChoices.length) return String(hNum);
-                }
             }
 
             if (cleanChoices.length > 0) {
-                const cleanTok = low.replace(/^(?:ตัวเลือก(?:ที่)?\s*)?[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
+                const cleanTok = low.replace(/^(?:ตัวเลือก(?:ที่)?\s*)?[ก-ฉa-f]+[\.\)\:\-\s]+/, '').trim();
                 const foundIdx = cleanChoices.findIndex(c => {
-                    const cleanC = c.replace(/^(?:ตัวเลือก(?:ที่)?\s*)?[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
+                    const cleanC = c.replace(/^(?:ตัวเลือก(?:ที่)?\s*)?[ก-ฉa-f]+[\.\)\:\-\s]+/, '').trim();
                     return c === low || (cleanTok && (cleanC === cleanTok || c === cleanTok));
                 });
                 if (foundIdx !== -1) return String(foundIdx);
@@ -1407,13 +1414,15 @@
 
         function getQuestionChoiceArrayForEval(q) {
             const formatType = currentExam?.choice_format || 'num';
-            const standardLabels = getChoiceLabels(formatType, 5);
             let raw = q.options;
             if (typeof raw === 'string') {
                 try {raw = JSON.parse(raw);} catch (e) {raw = raw.split(',').map(s => s.trim());}
             }
-            const list = (Array.isArray(raw) && raw.length > 0) ? raw : standardLabels;
-            return list.map(o => String(o).trim()).filter(o => o !== '');
+            if (Array.isArray(raw) && raw.length > 0) {
+                return raw.map(o => String(o).trim()).filter(o => o !== '');
+            }
+            const defaultCount = Number(q.choice_count || q.num_choices || currentExam?.choice_count) || 4;
+            return getChoiceLabels(formatType, defaultCount);
         }
 
         function extractCorrectAnswerArray(hydrated, choicesForEval) {
@@ -3056,8 +3065,7 @@
                     if (Array.isArray(studentAns)) {
                         selectedOptionValue = JSON.stringify(studentAns);
                     } else {
-                        const parsedInt = parseInt(studentAns, 10);
-                        selectedOptionValue = Number.isNaN(parsedInt) ? String(studentAns) : String(parsedInt);
+                        selectedOptionValue = String(studentAns);
                     }
                 }
 
