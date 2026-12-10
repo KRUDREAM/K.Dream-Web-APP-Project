@@ -229,7 +229,13 @@
             
             <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 relative z-10">
                 <div class="space-y-1 sm:space-y-2">
-                    <span class="px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-[10px] font-extrabold tracking-wide uppercase">KRUDREAM LAND - ศูนย์การเรียนรู้ออนไลน์อัจฉริยะ</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-[10px] font-extrabold tracking-wide uppercase">KRUDREAM LAND - ศูนย์การเรียนรู้ออนไลน์อัจฉริยะ</span>
+                        <span id="liveSyncIndicator" class="px-2.5 py-0.5 bg-emerald-400/20 border border-emerald-300/40 rounded-full text-[10px] font-bold text-emerald-100 flex items-center gap-1.5" title="เชื่อมต่ออัปเดตสถานะข้อสอบแบบ Realtime">
+                            <span class="w-2 h-2 rounded-full bg-emerald-300 animate-ping"></span>
+                            <span>Realtime Sync</span>
+                        </span>
+                    </div>
                     <h2 class="text-base sm:text-2xl font-extrabold tracking-tight truncate max-w-xs sm:max-w-none" id="studentWelcomeBanner">ยินดีต้อนรับ</h2>
                     <p class="text-xs sm:text-sm text-sky-100 max-w-xl font-light">เลือกทำชุดข้อสอบตามรายวิชาหรือโจทย์แจกฟรี ทบทวนเทปเรียนย้อนหลัง หรือตรวจสอบประวัติการสอบได้จากเมนูด้านล่างนี้</p>
                 </div>
@@ -445,6 +451,8 @@
 
         let countdownInterval = null;
         let countdownExpiredExams = new Set();
+        let overdueNotifiedExams = new Set();
+        let activeModalExamId = null;
 
         function goToStudentProfilePage() {
             const studentId = currentStudentId || localStorage.getItem('student_id') || localStorage.getItem('id');
@@ -573,6 +581,9 @@
 
         function isExamInCountdown(exam, nowMs = Date.now()) {
             if (!exam) return false;
+            if (exam.status === 'open' || exam.status === 'active' || exam.is_open === true) {
+                return false;
+            }
             const examKey = String(exam.id);
             if (countdownExpiredExams.has(examKey)) return false;
 
@@ -1623,6 +1634,18 @@
             loadStudentNotificationsCount();
         }
 
+        function setRealtimeIndicatorState(state = 'connected') {
+            const el = document.getElementById('liveSyncIndicator');
+            if (!el) return;
+            if (state === 'connected') {
+                el.className = 'px-2.5 py-0.5 bg-emerald-400/20 border border-emerald-300/40 rounded-full text-[10px] font-bold text-emerald-100 flex items-center gap-1.5';
+                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-300 animate-ping"></span><span>Realtime Sync</span>`;
+            } else {
+                el.className = 'px-2.5 py-0.5 bg-amber-400/20 border border-amber-300/40 rounded-full text-[10px] font-bold text-amber-100 flex items-center gap-1.5';
+                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-300"></span><span>Reconnecting...</span>`;
+            }
+        }
+
         function showLiveToast(message) {
             Swal.mixin({
                 toast: true,
@@ -1634,6 +1657,194 @@
                 icon: 'info',
                 title: message
             });
+        }
+
+        function buildExamModalPayload(examId, { liveUpdated = false } = {}) {
+            const exam = allExams.find(e => String(e.id) === String(examId));
+            if (!exam) return null;
+
+            const nowMs = Date.now();
+            const isCountdown = isExamInCountdown(exam, nowMs);
+            const inProgress = hasInProgressAttempt(exam.id);
+            const allowLate = !!exam.allow_late_submission;
+            const isOverdue = exam.due_date ? new Date(exam.due_date).getTime() < nowMs : false;
+
+            const questionCount = examQuestionCounts[exam.id] || 'ไม่ระบุ';
+            const durationMins = exam.duration || exam.time_limit || 'ไม่จำกัด';
+            const rawExamDesc = getExamDescription(exam);
+            const renderedExamDesc = renderMarkdown(rawExamDesc || 'กรุณาอ่านคำชี้แจงและตรวจสอบเวลาให้เรียบร้อยก่อนกดปุ่มเริ่มทำข้อสอบ');
+            const renderedExamTitle = renderMarkdown(exam.title || '', { inline: true });
+            const tagBadgesHtml = getExamTagBadgesHtml(exam.id);
+
+            const myAttemptsForExam = userAttempts.filter(a => String(a.exam_id) === String(exam.id));
+            const completedCount = myAttemptsForExam.filter(a => isAttemptSubmitted(a)).length;
+            const maxAttempts = exam.max_attempts || exam.attempts_allowed || 0;
+            const quotaText = maxAttempts === 0 ? 'ไม่จำกัดจำนวนครั้ง' : `ทำได้สูงสุด ${maxAttempts} ครั้ง (ทำไปแล้ว ${completedCount} ครั้ง)`;
+
+            const dueDateText = exam.due_date
+                ? new Date(exam.due_date).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) + (allowLate ? ' (ส่งช้าได้)' : '')
+                : 'ไม่จำกัดวันส่ง';
+
+            const extraExamDetails = [
+                {
+                    icon: 'fa-repeat text-sky-500',
+                    label: 'สิทธิ์การทำข้อสอบ:',
+                    value: quotaText
+                },
+                {
+                    icon: 'fa-calendar-check text-amber-500',
+                    label: 'กำหนดส่ง (Due Date):',
+                    value: dueDateText
+                }
+            ];
+
+            if (exam.passing_score !== undefined && exam.passing_score !== null && exam.passing_score !== '') {
+                extraExamDetails.push({
+                    icon: 'fa-award text-emerald-500',
+                    label: 'เกณฑ์คะแนนผ่าน:',
+                    value: `${exam.passing_score} คะแนน`
+                });
+            }
+
+            if (exam.display_mode || exam.view_mode || exam.one_question_per_page !== undefined) {
+                const isSingle = exam.one_question_per_page === true || exam.display_mode === 'single' || exam.view_mode === 'single';
+                extraExamDetails.push({
+                    icon: 'fa-desktop text-indigo-500',
+                    label: 'รูปแบบการแสดงข้อสอบ:',
+                    value: isSingle ? 'แสดงทีละ 1 ข้อ' : 'แสดงทั้งหมดในหน้าเดียว'
+                });
+            }
+
+            if (exam.shuffle_questions !== undefined || exam.random_questions !== undefined) {
+                const isShuffleQ = Boolean(exam.shuffle_questions ?? exam.random_questions);
+                extraExamDetails.push({
+                    icon: 'fa-shuffle text-purple-500',
+                    label: 'การเรียงลำดับโจทย์:',
+                    value: isShuffleQ ? 'สุ่มลำดับข้อสอบ' : 'เรียงตามลำดับปกติ'
+                });
+            }
+
+            if (exam.shuffle_choices !== undefined || exam.random_choices !== undefined) {
+                const isShuffleC = Boolean(exam.shuffle_choices ?? exam.random_choices);
+                extraExamDetails.push({
+                    icon: 'fa-random text-pink-500',
+                    label: 'การเรียงตัวเลือก:',
+                    value: isShuffleC ? 'สุ่มลำดับตัวเลือก (ก-ง)' : 'เรียงตัวเลือกตามปกติ'
+                });
+            }
+
+            if (exam.show_answer_instantly !== undefined || exam.show_answer !== undefined || exam.allow_review !== undefined || exam.show_solution !== undefined) {
+                const canSeeSolution = Boolean(exam.show_answer_instantly ?? exam.show_answer ?? exam.allow_review ?? exam.show_solution);
+                extraExamDetails.push({
+                    icon: 'fa-lightbulb text-amber-500',
+                    label: 'การแสดงผลและเฉลย:',
+                    value: canSeeSolution ? 'ดูคะแนนและเฉลยได้ทันทีหลังส่ง' : 'แสดงเฉพาะผลคะแนนหลังส่ง'
+                });
+            }
+
+            if (exam.anti_cheat || exam.tab_switch_limit || exam.strict_mode) {
+                const tabLimitText = exam.tab_switch_limit ? ` (ห้ามสลับหน้าจอเกิน ${exam.tab_switch_limit} ครั้ง)` : '';
+                extraExamDetails.push({
+                    icon: 'fa-shield-halved text-rose-500',
+                    label: 'ระบบควบคุมการสอบ:',
+                    value: `เปิดใช้งานโหมดป้องกันการสลับหน้าจอ${tabLimitText}`
+                });
+            }
+
+            const extraDetailsHtml = `
+                <div class="p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-[11px] space-y-2">
+                    <div class="font-extrabold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                        <i class="fas fa-sliders"></i> รายละเอียดเพิ่มเติมเกี่ยวกับชุดข้อสอบ:
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-700 dark:text-slate-300">
+                        ${extraExamDetails.map(item => `
+                            <div class="flex items-start gap-1.5 bg-white/70 dark:bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-indigo-500/15">
+                                <i class="fas ${item.icon} mt-0.5 shrink-0"></i>
+                                <div class="leading-snug">
+                                    <span class="text-slate-500 dark:text-slate-400 block text-[10px]">${item.label}</span>
+                                    <span class="font-bold text-slate-800 dark:text-slate-100">${item.value}</span>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                    ${rawExamDesc ? `
+                        <div class="pt-2 border-t border-indigo-500/20 text-slate-700 dark:text-slate-200 prose dark:prose-invert text-xs">
+                            <span class="font-bold text-indigo-600 dark:text-indigo-400 block mb-1"><i class="fas fa-clipboard-check mr-1"></i>กติกาและรายละเอียดเฉพาะของชุดข้อสอบ:</span>
+                            ${renderMarkdown(rawExamDesc)}
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+
+            const liveBannerHtml = liveUpdated
+                ? `<div class="px-3 py-1.5 bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 rounded-xl text-[11px] font-bold flex items-center gap-1.5"><i class="fas fa-bolt"></i> ข้อมูลข้อสอบ (กำหนดส่ง/โควต้า/การเปิดสอบ) อัปเดตแบบ Realtime แล้ว</div>`
+                : '';
+
+            const canEnterNow = !isCountdown && !(isOverdue && !inProgress && !allowLate) && !(maxAttempts > 0 && completedCount >= maxAttempts);
+            let statusAlertHtml = '';
+            if (isCountdown) {
+                statusAlertHtml = `<div class="p-2.5 bg-amber-500/15 border border-amber-500/40 text-amber-700 dark:text-amber-300 rounded-xl text-xs font-bold"><i class="fas fa-hourglass-start mr-1"></i> ชุดข้อสอบนี้อยู่ในช่วงนับถอยหลัง รอเปิดให้ทำ</div>`;
+            } else if (isOverdue && !inProgress && !allowLate) {
+                statusAlertHtml = `<div class="p-2.5 bg-rose-500/15 border border-rose-500/40 text-rose-700 dark:text-rose-300 rounded-xl text-xs font-bold"><i class="fas fa-ban mr-1"></i> เลยกำหนดส่ง (Deadline) แล้ว ไม่สามารถเข้าทำได้</div>`;
+            } else if (maxAttempts > 0 && completedCount >= maxAttempts && !inProgress) {
+                statusAlertHtml = `<div class="p-2.5 bg-slate-500/15 border border-slate-500/40 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold"><i class="fas fa-check-double mr-1"></i> ใช้โควต้าครบจำนวนครั้งที่กำหนดแล้ว</div>`;
+            }
+
+            const html = `
+                <div class="space-y-3 text-left text-xs sm:text-sm bg-slate-50 dark:bg-darkinput p-4 rounded-2xl border border-sky-500/20 max-h-[68vh] overflow-y-auto">
+                    ${liveBannerHtml}
+                    ${statusAlertHtml}
+                    <div class="font-bold text-slate-900 dark:text-white text-sm sm:text-base border-b border-slate-200 dark:border-slate-800 pb-2 rich-inline">
+                        📝 ${renderedExamTitle} ${isFreeUnassignedExam(exam) ? '<span class="ml-1 px-2 py-0.5 bg-teal-500/15 text-teal-600 dark:text-teal-300 rounded text-[10px]">🆓 แจกฟรี</span>' : ''}
+                        ${tagBadgesHtml}
+                    </div>
+                    <div class="text-slate-600 dark:text-slate-300 font-light text-xs prose dark:prose-invert">
+                        ${renderedExamDesc}
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
+                        <div class="p-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                            <span class="text-slate-400 block text-[10px]">จำนวนข้อสอบ</span>
+                            <span class="font-extrabold text-sky-600 dark:text-sky-400 text-sm">${questionCount} ข้อ</span>
+                        </div>
+                        <div class="p-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                            <span class="text-slate-400 block text-[10px]">เวลาที่ใช้ทำ</span>
+                            <span class="font-extrabold text-amber-500 text-sm">${durationMins} นาที</span>
+                        </div>
+                    </div>
+                    <div class="p-3 bg-sky-500/10 border border-sky-500/30 rounded-xl text-sky-600 dark:text-sky-400 text-[11px] space-y-1">
+                        <div class="font-extrabold flex items-center gap-1"><i class="fas fa-circle-info"></i> ข้อควรปฏิบัติทั่วไป:</div>
+                        <ul class="list-disc list-inside space-y-0.5 text-slate-700 dark:text-slate-300">
+                            <li>ระบบจะทำการ <strong>จับเวลาถอยหลัง</strong> ทันที พร้อมมีเสียงและข้อความแจ้งเตือนเมื่อผ่านไปครึ่งทางและเหลือ 5 นาทีสุดท้าย</li>
+                            <li><strong>ระบบป้องกันการแชร์บัญชี / ล็อกอินซ้อน (Single Session)</strong> อนุญาตให้ทำข้อสอบได้ทีละ 1 อุปกรณ์เท่านั้น</li>
+                            <li>เมื่อครบกำหนดเวลา หรือเลยกำหนด <strong>Due Date</strong> ระบบจะทำการส่งข้อสอบโดยอัตโนมัติ</li>
+                        </ul>
+                    </div>
+                    ${extraDetailsHtml}
+                </div>
+            `;
+
+            return { html, canEnterNow };
+        }
+
+        function refreshOpenExamModalIfNeeded() {
+            if (!activeModalExamId || !Swal.isVisible()) return;
+            const htmlContainer = Swal.getHtmlContainer();
+            if (!htmlContainer) return;
+
+            const payload = buildExamModalPayload(activeModalExamId, { liveUpdated: true });
+            if (!payload) {
+                Swal.close();
+                return;
+            }
+
+            htmlContainer.innerHTML = payload.html;
+            const confirmBtn = Swal.getConfirmButton();
+            if (confirmBtn) {
+                confirmBtn.disabled = !payload.canEnterNow;
+                confirmBtn.classList.toggle('opacity-50', !payload.canEnterNow);
+                confirmBtn.classList.toggle('cursor-not-allowed', !payload.canEnterNow);
+            }
+            typesetMath(htmlContainer);
         }
 
         let liveRefreshTimer = null;
@@ -1661,6 +1872,7 @@
                     if (exams) {
                         allExams = sortByAdminOrder(exams, 'created_desc');
                         countdownExpiredExams.clear();
+                        overdueNotifiedExams.clear();
                     }
                     needTagRender = true;
                     needCatalogRender = true;
@@ -1706,7 +1918,10 @@
                 }
 
                 if (needTagRender) renderStudentTagFilterChips();
-                if (needCatalogRender) renderExamCatalog();
+                if (needCatalogRender) {
+                    renderExamCatalog();
+                    refreshOpenExamModalIfNeeded();
+                }
             }, 120);
         }
 
@@ -1725,6 +1940,7 @@
             const { data: exams } = await mySupabase.from('exams').select('*');
             allExams = sortByAdminOrder(exams || [], 'created_desc');
             countdownExpiredExams.clear();
+            overdueNotifiedExams.clear();
 
             await refreshQuestionStats();
 
@@ -1738,6 +1954,27 @@
             countdownInterval = setInterval(updateCountdownsLive, 1000);
 
             initStudentRealtime();
+            bindVisibilityResync();
+        }
+
+        function bindVisibilityResync() {
+            if (window._studentResyncBound) return;
+            window._studentResyncBound = true;
+
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && currentStudentId) {
+                    scheduleLiveSync('exams');
+                    scheduleLiveSync('exam_attempts');
+                }
+            });
+
+            window.addEventListener('online', () => {
+                if (currentStudentId) {
+                    initStudentRealtime();
+                    scheduleLiveSync('exams');
+                    scheduleLiveSync('exam_attempts');
+                }
+            });
         }
 
         function initStudentRealtime() {
@@ -1748,7 +1985,7 @@
             window._studentPortalChannel = mySupabase
                 .channel(`student-portal-live-${currentStudentId || 'guest'}`)
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'exams' }, () => {
-                    scheduleLiveSync('exams', '📚 รายการข้อสอบอัปเดตแล้ว');
+                    scheduleLiveSync('exams', '📚 ข้อสอบ (กำหนดส่ง/โควต้า/การเปิดสอบ) อัปเดตแล้ว');
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_categories' }, () => {
                     scheduleLiveSync('exam_categories');
@@ -1765,7 +2002,7 @@
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_attempts' }, (payload) => {
                     const row = payload.new || payload.old;
                     if (!row || !row.student_id || String(row.student_id) === String(currentStudentId)) {
-                        scheduleLiveSync('exam_attempts', '📝 อัปเดตสถานะการทำข้อสอบแล้ว');
+                        scheduleLiveSync('exam_attempts', '📝 อัปเดตโควต้าและสถานะการทำข้อสอบแล้ว');
                     }
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'courses' }, () => {
@@ -1783,7 +2020,13 @@
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, () => {
                     scheduleLiveSync('announcements', '📢 มีประกาศใหม่เข้ามา');
                 })
-                .subscribe();
+                .subscribe((status) => {
+                    if (status === 'SUBSCRIBED') {
+                        setRealtimeIndicatorState('connected');
+                    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                        setRealtimeIndicatorState('reconnecting');
+                    }
+                });
         }
 
         function updateCountdownsLive() {
@@ -1805,16 +2048,17 @@
                 el.textContent = `⏳ เปิดใน: ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
             });
 
-            if (shouldRefreshCatalog) {
-                renderExamCatalog();
-            }
-
             document.querySelectorAll('.exam-duedate-timer').forEach(el => {
                 const dueTime = parseInt(el.getAttribute('data-due-time'));
+                const examIdAttr = el.getAttribute('data-exam-id');
                 const diff = dueTime - now;
                 if (diff <= 0) {
                     el.textContent = '❌ เลยกำหนดส่งแล้ว';
                     el.className = 'text-[10px] sm:text-[11px] font-bold text-rose-500 exam-duedate-timer';
+                    if (examIdAttr && !overdueNotifiedExams.has(String(examIdAttr))) {
+                        overdueNotifiedExams.add(String(examIdAttr));
+                        shouldRefreshCatalog = true;
+                    }
                     return;
                 }
                 const days = Math.floor(diff / (1000 * 60 * 60 * 24));
@@ -1828,6 +2072,11 @@
                     el.textContent = `⏳ เหลือ: ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
                 }
             });
+
+            if (shouldRefreshCatalog) {
+                renderExamCatalog();
+                refreshOpenExamModalIfNeeded();
+            }
 
             if (selectedGlobalCourseId !== 'all' && selectedGlobalCourseId !== 'none' && selectedGlobalCourseId !== 'free_only') {
                 const courseObj = enrolledCoursesList.find(c => String(c.id) === String(selectedGlobalCourseId));
@@ -2032,7 +2281,7 @@
                     <div class="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-1">
                         <i class="fas fa-hourglass-end text-amber-500"></i> กำหนดส่ง: <span class="font-semibold text-slate-700 dark:text-slate-300">${formattedDueDate}</span>
                     </div>
-                    ${exam.due_date && !isOverdue ? `<div class="text-[10px] font-bold text-amber-600 dark:text-amber-400 exam-duedate-timer" data-due-time="${dueTimeMs}">กำลังคำนวณเวลา...</div>` : ''}
+                    ${exam.due_date && !isOverdue ? `<div class="text-[10px] font-bold text-amber-600 dark:text-amber-400 exam-duedate-timer" data-exam-id="${exam.id}" data-due-time="${dueTimeMs}">กำลังคำนวณเวลา...</div>` : ''}
                 `;
 
                 if (isOverdue && !inProgress && !allowLate) {
@@ -2102,7 +2351,7 @@
         }
 
         async function handleExamClick(examId, action, attemptId) {
-            const exam = allExams.find(e => e.id === examId);
+            const exam = allExams.find(e => String(e.id) === String(examId));
             if (!exam) return;
 
             const nowMs = Date.now();
@@ -2129,147 +2378,27 @@
                 return;
             }
 
-            const questionCount = examQuestionCounts[examId] || 'ไม่ระบุ';
-            const durationMins = exam.duration || exam.time_limit || 'ไม่จำกัด';
             const isDark = document.documentElement.classList.contains('dark');
-            const rawExamDesc = getExamDescription(exam);
-            const renderedExamDesc = renderMarkdown(rawExamDesc || 'กรุณาอ่านคำชี้แจงและตรวจสอบเวลาให้เรียบร้อยก่อนกดปุ่มเริ่มทำข้อสอบ');
-            const renderedExamTitle = renderMarkdown(exam.title || '', { inline: true });
-            const tagBadgesHtml = getExamTagBadgesHtml(examId);
+            const payload = buildExamModalPayload(examId, { liveUpdated: false });
+            if (!payload) return;
 
-            const myAttemptsForExam = userAttempts.filter(a => a.exam_id === exam.id);
-            const completedCount = myAttemptsForExam.filter(a => isAttemptSubmitted(a)).length;
-            const maxAttempts = exam.max_attempts || exam.attempts_allowed || 0;
-            const quotaText = maxAttempts === 0 ? 'ไม่จำกัดจำนวนครั้ง' : `ทำได้สูงสุด ${maxAttempts} ครั้ง (ทำไปแล้ว ${completedCount} ครั้ง)`;
-
-            const dueDateText = exam.due_date
-                ? new Date(exam.due_date).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) + (allowLate ? ' (ส่งช้าได้)' : '')
-                : 'ไม่จำกัดวันส่ง';
-
-            const extraExamDetails = [
-                {
-                    icon: 'fa-repeat text-sky-500',
-                    label: 'สิทธิ์การทำข้อสอบ:',
-                    value: quotaText
-                },
-                {
-                    icon: 'fa-calendar-check text-amber-500',
-                    label: 'กำหนดส่ง (Due Date):',
-                    value: dueDateText
-                }
-            ];
-
-            if (exam.passing_score !== undefined && exam.passing_score !== null && exam.passing_score !== '') {
-                extraExamDetails.push({
-                    icon: 'fa-award text-emerald-500',
-                    label: 'เกณฑ์คะแนนผ่าน:',
-                    value: `${exam.passing_score} คะแนน`
-                });
-            }
-
-            if (exam.display_mode || exam.view_mode || exam.one_question_per_page !== undefined) {
-                const isSingle = exam.one_question_per_page === true || exam.display_mode === 'single' || exam.view_mode === 'single';
-                extraExamDetails.push({
-                    icon: 'fa-desktop text-indigo-500',
-                    label: 'รูปแบบการแสดงข้อสอบ:',
-                    value: isSingle ? 'แสดงทีละ 1 ข้อ' : 'แสดงทั้งหมดในหน้าเดียว'
-                });
-            }
-
-            if (exam.shuffle_questions !== undefined || exam.random_questions !== undefined) {
-                const isShuffleQ = Boolean(exam.shuffle_questions ?? exam.random_questions);
-                extraExamDetails.push({
-                    icon: 'fa-shuffle text-purple-500',
-                    label: 'การเรียงลำดับโจทย์:',
-                    value: isShuffleQ ? 'สุ่มลำดับข้อสอบ' : 'เรียงตามลำดับปกติ'
-                });
-            }
-
-            if (exam.shuffle_choices !== undefined || exam.random_choices !== undefined) {
-                const isShuffleC = Boolean(exam.shuffle_choices ?? exam.random_choices);
-                extraExamDetails.push({
-                    icon: 'fa-random text-pink-500',
-                    label: 'การเรียงตัวเลือก:',
-                    value: isShuffleC ? 'สุ่มลำดับตัวเลือก (ก-ง)' : 'เรียงตัวเลือกตามปกติ'
-                });
-            }
-
-            if (exam.show_answer_instantly !== undefined || exam.show_answer !== undefined || exam.allow_review !== undefined || exam.show_solution !== undefined) {
-                const canSeeSolution = Boolean(exam.show_answer_instantly ?? exam.show_answer ?? exam.allow_review ?? exam.show_solution);
-                extraExamDetails.push({
-                    icon: 'fa-lightbulb text-amber-500',
-                    label: 'การแสดงผลและเฉลย:',
-                    value: canSeeSolution ? 'ดูคะแนนและเฉลยได้ทันทีหลังส่ง' : 'แสดงเฉพาะผลคะแนนหลังส่ง'
-                });
-            }
-
-            if (exam.anti_cheat || exam.tab_switch_limit || exam.strict_mode) {
-                const tabLimitText = exam.tab_switch_limit ? ` (ห้ามสลับหน้าจอเกิน ${exam.tab_switch_limit} ครั้ง)` : '';
-                extraExamDetails.push({
-                    icon: 'fa-shield-halved text-rose-500',
-                    label: 'ระบบควบคุมการสอบ:',
-                    value: `เปิดใช้งานโหมดป้องกันการสลับหน้าจอ${tabLimitText}`
-                });
-            }
-
-            const extraDetailsHtml = `
-                <div class="p-3 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-[11px] space-y-2">
-                    <div class="font-extrabold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
-                        <i class="fas fa-sliders"></i> รายละเอียดเพิ่มเติมเกี่ยวกับชุดข้อสอบ:
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-700 dark:text-slate-300">
-                        ${extraExamDetails.map(item => `
-                            <div class="flex items-start gap-1.5 bg-white/70 dark:bg-slate-900/60 px-2.5 py-1.5 rounded-lg border border-indigo-500/15">
-                                <i class="fas ${item.icon} mt-0.5 shrink-0"></i>
-                                <div class="leading-snug">
-                                    <span class="text-slate-500 dark:text-slate-400 block text-[10px]">${item.label}</span>
-                                    <span class="font-bold text-slate-800 dark:text-slate-100">${item.value}</span>
-                                </div>
-                            </div>
-                        `).join('')}
-                    </div>
-                    ${rawExamDesc ? `
-                        <div class="pt-2 border-t border-indigo-500/20 text-slate-700 dark:text-slate-200 prose dark:prose-invert text-xs">
-                            <span class="font-bold text-indigo-600 dark:text-indigo-400 block mb-1"><i class="fas fa-clipboard-check mr-1"></i>กติกาและรายละเอียดเฉพาะของชุดข้อสอบ:</span>
-                            ${renderMarkdown(rawExamDesc)}
-                        </div>
-                    ` : ''}
-                </div>
-            `;
+            activeModalExamId = String(examId);
 
             const { value: confirmed } = await Swal.fire({
                 title: `<div class="text-base font-extrabold text-sky-700 dark:text-sky-400 flex items-center justify-center gap-2"><i class="fas fa-clipboard-list"></i> คำชี้แจงก่อนเข้าสอบ</div>`,
-                html: `
-                    <div class="space-y-3 text-left text-xs sm:text-sm bg-slate-50 dark:bg-darkinput p-4 rounded-2xl border border-sky-500/20 max-h-[68vh] overflow-y-auto">
-                        <div class="font-bold text-slate-900 dark:text-white text-sm sm:text-base border-b border-slate-200 dark:border-slate-800 pb-2 rich-inline">
-                            📝 ${renderedExamTitle} ${isFreeUnassignedExam(exam) ? '<span class="ml-1 px-2 py-0.5 bg-teal-500/15 text-teal-600 dark:text-teal-300 rounded text-[10px]">🆓 แจกฟรี</span>' : ''}
-                            ${tagBadgesHtml}
-                        </div>
-                        <div class="text-slate-600 dark:text-slate-300 font-light text-xs prose dark:prose-invert">
-                            ${renderedExamDesc}
-                        </div>
-                        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
-                            <div class="p-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                                <span class="text-slate-400 block text-[10px]">จำนวนข้อสอบ</span>
-                                <span class="font-extrabold text-sky-600 dark:text-sky-400 text-sm">${questionCount} ข้อ</span>
-                            </div>
-                            <div class="p-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                                <span class="text-slate-400 block text-[10px]">เวลาที่ใช้ทำ</span>
-                                <span class="font-extrabold text-amber-500 text-sm">${durationMins} นาที</span>
-                            </div>
-                        </div>
-                        <div class="p-3 bg-sky-500/10 border border-sky-500/30 rounded-xl text-sky-600 dark:text-sky-400 text-[11px] space-y-1">
-                            <div class="font-extrabold flex items-center gap-1"><i class="fas fa-circle-info"></i> ข้อควรปฏิบัติทั่วไป:</div>
-                            <ul class="list-disc list-inside space-y-0.5 text-slate-700 dark:text-slate-300">
-                                <li>ระบบจะทำการ <strong>จับเวลาถอยหลัง</strong> ทันที พร้อมมีเสียงและข้อความแจ้งเตือนเมื่อผ่านไปครึ่งทางและเหลือ 5 นาทีสุดท้าย</li>
-                                <li><strong>ระบบป้องกันการแชร์บัญชี / ล็อกอินซ้อน (Single Session)</strong> อนุญาตให้ทำข้อสอบได้ทีละ 1 อุปกรณ์เท่านั้น</li>
-                                <li>เมื่อครบกำหนดเวลา หรือเลยกำหนด <strong>Due Date</strong> ระบบจะทำการส่งข้อสอบโดยอัตโนมัติ</li>
-                            </ul>
-                        </div>
-                        ${extraDetailsHtml}
-                    </div>
-                `,
-                didOpen: (popup) => typesetMath(popup),
+                html: payload.html,
+                didOpen: (popup) => {
+                    const confirmBtn = Swal.getConfirmButton();
+                    if (confirmBtn) {
+                        confirmBtn.disabled = !payload.canEnterNow;
+                        confirmBtn.classList.toggle('opacity-50', !payload.canEnterNow);
+                        confirmBtn.classList.toggle('cursor-not-allowed', !payload.canEnterNow);
+                    }
+                    typesetMath(popup);
+                },
+                willClose: () => {
+                    activeModalExamId = null;
+                },
                 showCancelButton: true,
                 confirmButtonText: '🚀 เข้าสู่หน้าจอทำข้อสอบ',
                 cancelButtonText: 'ยกเลิก',
@@ -2281,7 +2410,7 @@
                 customClass: { popup: 'rounded-3xl shadow-2xl' }
             });
 
-            if (confirmed) {
+            if (confirmed && payload.canEnterNow) {
                 window.location.href = `exam_take.html?exam_id=${examId}&student_id=${currentStudentId}`;
             }
         }
