@@ -130,19 +130,6 @@
     </nav>
 
     <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-24 pb-16 space-y-6">
-        
-        <div id="courseFilterBanner" class="hidden hitech-card p-4 rounded-2xl bg-purple-500/10 border-l-4 border-l-purple-500 flex justify-between items-center">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-purple-500 text-white flex items-center justify-center font-bold"><i class="fas fa-chalkboard"></i></div>
-                <div>
-                    <div class="text-xs text-purple-600 dark:text-purple-400 font-bold">กำลังแสดงข้อสอบเฉพาะในคอร์ส:</div>
-                    <div id="filterCourseTitleName" class="font-extrabold text-sm text-slate-900 dark:text-white">...</div>
-                </div>
-            </div>
-            <button onclick="clearCourseFilter()" class="px-3 py-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-rose-500 hover:text-white rounded-xl text-xs font-bold transition-all">
-                <i class="fas fa-times mr-1"></i> แสดงข้อสอบทั้งหมด
-            </button>
-        </div>
 
         <div id="upcomingExamSection" class="hidden space-y-3">
             <div class="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-extrabold text-xs uppercase tracking-wider">
@@ -156,7 +143,7 @@
             <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hitech-card p-5 rounded-2xl">
                 <div>
                     <h2 class="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                        <i class="fas fa-layer-group text-sky-500"></i> คลังชุดข้อสอบประจำคอร์ส & ชุดแจกฟรี
+                        <i class="fas fa-layer-group text-sky-500"></i> คลังชุดข้อสอบทั้งหมด
                     </h2>
                     <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">ลากวาง (Drag) หรือกดปุ่มลูกศรเพื่อจัดลำดับหมวดหมู่ (บน–ล่าง) และลำดับชุดข้อสอบ (หน้า–หลัง) ได้ทันที</p>
                 </div>
@@ -197,7 +184,7 @@
                             type="text"
                             id="examSearchInput"
                             oninput="handleSearchInput(this.value)"
-                            placeholder="ค้นหาชื่อชุดข้อสอบ, รหัสข้อสอบ (Code), รายละเอียด, คอร์ส หรือ Tag..."
+                            placeholder="ค้นหาชื่อชุดข้อสอบ, รหัสข้อสอบ (Code), รายละเอียด หรือ Tag..."
                             class="w-full pl-9 pr-9 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs outline-none focus:border-sky-500 transition-colors"
                         >
                         <button
@@ -266,9 +253,6 @@
         const EXAM_STORAGE_BUCKET = 'exam-files';
         const QUICK_TAG_LIMIT = 10;
 
-        const urlParams = new URLSearchParams(window.location.search);
-        const filterCourseId = urlParams.get('course_id');
-
         let categoriesList = [];
         let tagsList = [];
         let examTagIdsMap = {};
@@ -283,8 +267,6 @@
         let modalTagSearchText = '';
         let storageUploadWarning = '';
 
-        let allCoursesList = [];
-        let coursesMap = {};
         let profilesNameMap = {};
         let currentExamsData = [];
         let allExamsRawData = [];
@@ -524,11 +506,6 @@
         function isAttemptSubmitted(att) {
             return Boolean(att && (att.status === 'submitted' || att.status === 'completed' || att.submitted_at || att.submission_time));
         }
-        function isFreeUnassignedExam(e) {
-            if (!e) return false;
-            const noCourse = !e.course_id || (Array.isArray(e.course_id) && e.course_id.length === 0);
-            return Boolean(e.is_free_public || e.free_access || noCourse);
-        }
 
         const htmlElement = document.documentElement;
         const themeIcon = document.getElementById('themeIcon');
@@ -635,14 +612,7 @@
             const countEl = document.getElementById('searchResultCount');
             const hasActiveFilter = Boolean(searchKeyword) || selectedFilterTagIds.size > 0;
             if (clearSearchBtn) { if (hasActiveFilter) clearSearchBtn.classList.remove('hidden'); else clearSearchBtn.classList.add('hidden'); }
-            let baseExams = allExamsRawData;
-            if (filterCourseId) {
-                baseExams = baseExams.filter(e => {
-                    if (!e.course_id) return false;
-                    if (Array.isArray(e.course_id)) return e.course_id.includes(filterCourseId);
-                    return String(e.course_id) === String(filterCourseId);
-                });
-            }
+            const baseExams = allExamsRawData;
             const filtered = baseExams.filter(e => {
                 const eTags = getExamTags(e.id);
                 const eTagIdSet = new Set(eTags.map(t => String(t.id)));
@@ -655,10 +625,7 @@
                     const desc = getExamDescription(e).toLowerCase();
                     const catName = (e.exam_categories?.name || '').toLowerCase();
                     const tagNames = eTags.map(t => (t.name || '').toLowerCase()).join(' ');
-                    let cId = e.course_id;
-                    if (Array.isArray(cId)) cId = cId[0];
-                    const courseTitle = (cId && coursesMap[cId]?.title ? coursesMap[cId].title : '').toLowerCase();
-                    const haystack = `${title} ${code} ${desc} ${catName} ${tagNames} ${courseTitle}`;
+                    const haystack = `${title} ${code} ${desc} ${catName} ${tagNames}`;
                     if (!haystack.includes(searchKeyword)) return false;
                 }
                 return true;
@@ -670,53 +637,32 @@
             renderExamsContainer();
         }
 
-        async function autoPostAnnouncementForExam(examTitle, examCode, courseId, status, isFree = false) {
+        async function autoPostAnnouncementForExam(examTitle, examCode, status) {
             if (status !== 'public') return;
             try {
-                let courseName = isFree ? 'โจทย์แจกฟรี (ไม่สังกัดคอร์ส)' : 'ทุกคอร์สเรียน';
-                let targetTypeVal = 'all';
-                let targetCourseVal = '';
-                if (courseId && !isFree) {
-                    let cId = Array.isArray(courseId) ? courseId[0] : courseId;
-                    if (cId && coursesMap[cId]) { courseName = coursesMap[cId].title; targetTypeVal = 'course'; targetCourseVal = cId; }
-                }
                 await mySupabase.from('announcements').insert([{
                     category: 'exam', title: `📝 แจ้งเปิดข้อสอบใหม่: ${examTitle}`,
-                    content: `ทางระบบได้เปิดชุดข้อสอบใหม่ "${examTitle}" (รหัส: ${examCode}) ใน "${courseName}" เรียบร้อยแล้ว สามารถเข้าทำข้อสอบตามกำหนดเวลา`,
-                    target_type: targetTypeVal, target_value: targetCourseVal, created_at: new Date().toISOString()
+                    content: `ทางระบบได้เปิดชุดข้อสอบใหม่ "${examTitle}" (รหัส: ${examCode}) เรียบร้อยแล้ว สามารถเข้าทำข้อสอบตามกำหนดเวลา`,
+                    target_type: 'all', target_value: '', created_at: new Date().toISOString()
                 }]);
                 await mySupabase.from('notifications').insert([{
                     type: 'exam', title: `[ประกาศ] แจ้งเปิดข้อสอบใหม่: ${examTitle}`,
-                    description: `เปิดชุดข้อสอบใหม่ใน ${courseName}`, target_url: 'admin.html', is_read: false, created_at: new Date().toISOString()
+                    description: `เปิดชุดข้อสอบใหม่ "${examTitle}"`, target_url: 'admin.html', is_read: false, created_at: new Date().toISOString()
                 }]);
             } catch (err) { console.error('Failed to auto-create announcement:', err); }
         }
 
         function goBack() {
-            if (filterCourseId) window.location.href = `admin_course_detail.html?id=${filterCourseId}`;
-            else window.location.href = 'admin.html';
-        }
-        function clearCourseFilter() {
-            if (filterCourseId) window.location.href = `admin_course_detail.html?id=${filterCourseId}`;
-            else window.location.href = 'admin_exams.html';
+            window.location.href = 'admin.html';
         }
 
         async function initPage() {
             updateViewSwitcherButtons();
             await loadCategories();
             await loadTagsAndAssignments();
-            await loadCourses();
             await loadProfilesMap();
             await loadAttemptsData();
             await loadExams();
-            if (filterCourseId) {
-                const course = coursesMap[filterCourseId];
-                if (course) {
-                    document.getElementById('courseFilterBanner').classList.remove('hidden');
-                    document.getElementById('filterCourseTitleName').textContent = course.title;
-                    document.getElementById('navTitle').innerHTML = `<span class="w-7 h-7 rounded-lg bg-gradient-to-r from-purple-500 to-indigo-600 text-white flex items-center justify-center text-xs shadow-md"><i class="fas fa-file-signature"></i></span> ข้อสอบในคอร์ส: ${course.title}`;
-                }
-            }
             typesetMath();
         }
 
@@ -736,12 +682,6 @@
         async function loadCategories() {
             const { data } = await mySupabase.from('exam_categories').select('*').order('name');
             categoriesList = sortCategoriesInMemory(data || []);
-        }
-        async function loadCourses() {
-            const { data } = await mySupabase.from('courses').select('id, title, course_code').order('title');
-            allCoursesList = data || [];
-            coursesMap = {};
-            allCoursesList.forEach(c => { coursesMap[c.id] = c; });
         }
         async function loadProfilesMap() {
             profilesNameMap = {};
@@ -781,11 +721,8 @@
                 document.getElementById('upcomingExamSection').classList.add('hidden');
                 return;
             }
-            const baseForUpcoming = filterCourseId
-                ? allExams.filter(e => Array.isArray(e.course_id) ? e.course_id.includes(filterCourseId) : String(e.course_id) === String(filterCourseId))
-                : allExams;
             const in48Hours = new Date(now.getTime() + 48 * 60 * 60 * 1000);
-            const upcomingExams = baseForUpcoming.filter(e => e.status === 'countdown' && e.start_time && new Date(e.start_time) > now && new Date(e.start_time) <= in48Hours);
+            const upcomingExams = allExams.filter(e => e.status === 'countdown' && e.start_time && new Date(e.start_time) > now && new Date(e.start_time) <= in48Hours);
             const upcomingSec = document.getElementById('upcomingExamSection');
             const upcomingGrid = document.getElementById('upcomingExamsGrid');
             if (upcomingExams.length > 0) {
@@ -957,7 +894,7 @@
                 const hasFilter = Boolean(searchKeyword) || selectedFilterTagIds.size > 0;
                 container.innerHTML = `
                     <div class="hitech-card p-8 rounded-2xl text-center text-slate-400 text-xs space-y-2">
-                        <div>${hasFilter ? 'ไม่พบชุดข้อสอบที่ตรงกับเงื่อนไขการค้นหา / Tag' : `ยังไม่มีชุดข้อสอบในระบบ${filterCourseId ? 'ของคอร์สนี้' : ''}`}</div>
+                        <div>${hasFilter ? 'ไม่พบชุดข้อสอบที่ตรงกับเงื่อนไขการค้นหา / Tag' : 'ยังไม่มีชุดข้อสอบในระบบ'}</div>
                         ${hasFilter ? `<button onclick="clearAllFilters()" class="px-3 py-1.5 bg-sky-600 text-white rounded-xl text-xs font-bold">ล้างตัวกรองทั้งหมด</button>` : ''}
                     </div>
                 `;
@@ -1023,17 +960,6 @@
             typesetMath(container);
         }
 
-        function getCourseOrFreeTagHtml(e) {
-            const isFree = isFreeUnassignedExam(e);
-            let targetCourseId = e.course_id;
-            if (Array.isArray(targetCourseId)) targetCourseId = targetCourseId[0];
-            if (!isFree && targetCourseId && coursesMap[targetCourseId]) {
-                const cObj = coursesMap[targetCourseId];
-                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 text-[10px] font-bold rounded-md"><i class="fas fa-chalkboard"></i> ${escapePreviewHtml(cObj.title)}</span>`;
-            }
-            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 bg-teal-500/15 text-teal-600 dark:text-teal-300 border border-teal-500/30 text-[10px] font-bold rounded-md"><i class="fas fa-gift"></i> โจทย์แจกฟรี (ไม่สังกัดคอร์ส)</span>`;
-        }
-
         function renderExamCard(e, hasManualQ, catKey = '__uncategorized__', examIndex = 0, totalInCat = 1) {
             const statusBadge = getStatusBadge(e);
             const deliveryBadge = getDeliveryBadge(e.delivery_type || e.exam_type);
@@ -1041,7 +967,6 @@
             const choiceLabel = getChoiceFormatLabel(e.choice_format);
             const submittedCount = (allAttemptsMap[String(e.id)] || []).length;
             const pendingCount = pendingGradeCountMap[String(e.id)] || 0;
-            const courseTagHtml = getCourseOrFreeTagHtml(e);
             const examTagsHtml = getExamTagsHtml(e.id);
             const examDesc = getExamDescription(e);
             const fileCfg = getExamFileConfig(e);
@@ -1088,7 +1013,6 @@
                             ${statusBadge}
                         </div>
                         <h3 class="font-bold text-sm text-slate-900 dark:text-white leading-snug line-clamp-1 rich-inline">${renderRichText(e.title, { inline: true })}</h3>
-                        <div class="flex flex-wrap items-center gap-1.5">${courseTagHtml}</div>
                         ${examTagsHtml}
                         ${descBoxHtml}
                         ${scheduleInfo ? `<div class="space-y-0.5">${scheduleInfo}</div>` : ''}
@@ -1105,7 +1029,7 @@
                     </div>
 
                     <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                        <button onclick="window.location.href='admin_exam_editor.html?id=${e.id}${filterCourseId ? '&course_id='+filterCourseId : ''}'" class="w-full py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-sm">
+                        <button onclick="window.location.href='admin_exam_editor.html?id=${e.id}'" class="w-full py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-sm">
                             <i class="fas fa-list-check"></i> จัดการโจทย์ & เฉลย OMR
                         </button>
 
@@ -1141,7 +1065,6 @@
             const choiceLabel = getChoiceFormatLabel(e.choice_format);
             const submittedCount = (allAttemptsMap[String(e.id)] || []).length;
             const pendingCount = pendingGradeCountMap[String(e.id)] || 0;
-            const courseTagHtml = getCourseOrFreeTagHtml(e);
             const examTagsHtml = getExamTagsHtml(e.id);
             const examDesc = getExamDescription(e);
             const fileCfg = getExamFileConfig(e);
@@ -1166,7 +1089,6 @@
                             <div class="flex items-center gap-2 flex-wrap">
                                 <h4 class="font-bold text-sm text-slate-900 dark:text-white truncate rich-inline">${renderRichText(e.title, { inline: true })}</h4>
                                 ${statusBadge}
-                                ${courseTagHtml}
                                 ${examDesc ? `<button type="button" onclick="openExamDescriptionModal('${e.id}')" class="px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 text-[10px] font-bold"><i class="fas fa-circle-info mr-1"></i>กฎ/รายละเอียด</button>` : ''}
                             </div>
                             ${examTagsHtml}
@@ -1183,7 +1105,7 @@
                     </div>
 
                     <div class="flex items-center gap-1.5 w-full lg:w-auto shrink-0 justify-end flex-wrap">
-                        <button onclick="window.location.href='admin_exam_editor.html?id=${e.id}${filterCourseId ? '&course_id='+filterCourseId : ''}'" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold transition-all"><i class="fas fa-list-check mr-1"></i> จัดการโจทย์</button>
+                        <button onclick="window.location.href='admin_exam_editor.html?id=${e.id}'" class="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold transition-all"><i class="fas fa-list-check mr-1"></i> จัดการโจทย์</button>
                         <button onclick="window.location.href='admin_exam_grading.html?exam_id=${e.id}'" class="px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500 hover:text-white text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-lg text-xs font-bold flex items-center gap-1">
                             <i class="fas fa-pen-nib"></i><span>ตรวจ/แก้คะแนน</span>
                             ${pendingCount > 0 ? `<span class="px-1.5 py-0.2 bg-rose-500 text-white rounded-full text-[9px] font-extrabold">${pendingCount}</span>` : (hasManualQ ? `<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>` : '')}
@@ -1222,14 +1144,13 @@
                 Swal.fire({ title: 'กำลังคัดลอกชุดข้อสอบ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
                 const { data: sourceExam, error: fetchErr } = await mySupabase.from('exams').select('*').eq('id', sourceExamId).single();
                 if (fetchErr || !sourceExam) throw new Error('ไม่พบข้อมูลชุดข้อสอบต้นฉบับ');
-                const isFree = isFreeUnassignedExam(sourceExam);
                 const fileCfg = getExamFileConfig(sourceExam);
                 const sourceDesc = getExamDescription(sourceExam);
                 const newExamPayload = {
                     title: `${sourceExam.title} (สำเนา)`, exam_code: `EXAM-${Math.floor(Math.random() * 9000 + 1000)}`,
                     description: sourceDesc || null, delivery_type: sourceExam.delivery_type, exam_type: sourceExam.exam_type,
-                    choice_format: sourceExam.choice_format, category_id: sourceExam.category_id, course_id: isFree ? null : sourceExam.course_id,
-                    is_free_public: isFree, free_access: isFree, allow_file_download: fileCfg.allow_file_download,
+                    choice_format: sourceExam.choice_format, category_id: sourceExam.category_id,
+                    allow_file_download: fileCfg.allow_file_download,
                     exam_file_url: fileCfg.exam_file_url, exam_file_name: fileCfg.exam_file_name,
                     answer_key_file_url: fileCfg.answer_key_file_url, answer_key_file_name: fileCfg.answer_key_file_name,
                     time_limit: sourceExam.time_limit, max_attempts: sourceExam.max_attempts, status: 'draft',
@@ -1238,7 +1159,7 @@
                 };
                 let { data: insertedExam, error: insertExamErr } = await mySupabase.from('exams').insert([newExamPayload]).select().single();
                 if (insertExamErr) {
-                    const { description, is_free_public, free_access, allow_file_download, exam_file_url, exam_file_name, answer_key_file_url, answer_key_file_name, ...fallbackPayload } = newExamPayload;
+                    const { description, allow_file_download, exam_file_url, exam_file_name, answer_key_file_url, answer_key_file_name, ...fallbackPayload } = newExamPayload;
                     const fallbackRes = await mySupabase.from('exams').insert([fallbackPayload]).select().single();
                     insertedExam = fallbackRes.data; insertExamErr = fallbackRes.error;
                 }
@@ -1442,11 +1363,6 @@
         async function openExamModal(examData = null) {
             const isEdit = !!examData;
             const categoryOptions = categoriesList.map(c => `<option value="${c.id}" ${examData?.category_id === c.id ? 'selected' : ''}>${escapePreviewHtml(c.name)}</option>`).join('');
-            const isFreeDefault = examData ? isFreeUnassignedExam(examData) : false;
-            let currentCourseId = examData?.course_id || filterCourseId || '';
-            if (Array.isArray(currentCourseId)) currentCourseId = currentCourseId.length > 0 ? currentCourseId[0] : '';
-            if (isFreeDefault) currentCourseId = '';
-            const courseDropdownOptions = allCoursesList.map(c => `<option value="${c.id}" ${String(currentCourseId) === String(c.id) ? 'selected' : ''}>📚 ${escapePreviewHtml(c.title)} (${escapePreviewHtml(c.course_code || 'COURSE')})</option>`).join('');
             const currentDelivery = examData?.delivery_type || examData?.exam_type || 'pdf';
             const currentChoiceFormat = examData?.choice_format || 'num';
             const currentDescription = getExamDescription(examData);
@@ -1462,19 +1378,6 @@
                         <input type="hidden" id="swalExistingExamFileName" value="${escapePreviewHtml(fileCfg.exam_file_name)}">
                         <input type="hidden" id="swalExistingAnswerKeyUrl" value="${escapePreviewHtml(fileCfg.answer_key_file_url)}">
                         <input type="hidden" id="swalExistingAnswerKeyName" value="${escapePreviewHtml(fileCfg.answer_key_file_name)}">
-                        <div class="p-3 rounded-xl bg-teal-500/10 border border-teal-500/30 space-y-2">
-                            <label class="flex items-center gap-2 cursor-pointer font-bold text-teal-700 dark:text-teal-300">
-                                <input type="checkbox" id="swalFreeUnassignedCheck" onchange="toggleFreeCourseSelect(this.checked)" ${isFreeDefault ? 'checked' : ''} class="w-4 h-4 rounded text-teal-600">
-                                <span>🆓 โจทย์แจกฟรี (ไม่สังกัดคอร์สไหน ๆ — ทุกคนเข้าถึงได้โดยไม่ต้องลงคอร์ส)</span>
-                            </label>
-                            <div id="courseSelectWrapper" class="${isFreeDefault ? 'hidden' : ''}">
-                                <label class="block font-bold mb-1"><i class="fas fa-chalkboard text-purple-500 mr-1"></i> เลือกคอร์สเรียน (1 คอร์ส)</label>
-                                <select id="swalCourseSelect" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border rounded-xl outline-none font-bold text-purple-600 dark:text-purple-400">
-                                    <option value="">-- เลือกคอร์สเรียนประจำชุดข้อสอบ --</option>
-                                    ${courseDropdownOptions}
-                                </select>
-                            </div>
-                        </div>
                         <div>
                             <label class="block font-bold mb-1">ประเภทรูปแบบข้อสอบ <span class="text-red-500">*</span></label>
                             <div class="grid grid-cols-2 gap-2">
@@ -1609,19 +1512,14 @@
                     const hasDueDate = document.getElementById('hasDueDateCheck').checked;
                     const allow_late_submission = hasDueDate ? document.getElementById('swalAllowLateSubmission').checked : false;
                     const catVal = document.getElementById('swalCategory').value;
-                    const isFreeUnassigned = document.getElementById('swalFreeUnassignedCheck').checked;
-                    const selectedCourseId = isFreeUnassigned ? '' : document.getElementById('swalCourseSelect').value;
                     const show_answer_instantly = document.getElementById('swalShowAnswerInstantly').checked;
                     if (!title) { Swal.showValidationMessage('กรุณากรอกชื่อชุดข้อสอบ'); return false; }
-                    const isFreeFinal = isFreeUnassigned || !selectedCourseId;
-                    const courseIdPayload = selectedCourseId ? [selectedCourseId] : null;
                     return {
                         payload: {
                             title, exam_code, description: description || null, delivery_type, exam_type: delivery_type,
                             allow_file_download, exam_file_url: existing_exam_file_url, exam_file_name: existing_exam_file_name,
                             answer_key_file_url: existing_answer_key_url, answer_key_file_name: existing_answer_key_name,
-                            choice_format, category_id: catVal ? catVal : null, course_id: courseIdPayload,
-                            is_free_public: isFreeFinal, free_access: isFreeFinal,
+                            choice_format, category_id: catVal ? catVal : null,
                             time_limit: parseInt(document.getElementById('swalTimeLimit').value) || 60,
                             max_attempts: parseInt(document.getElementById('swalMaxAttempts').value) || 0,
                             status, show_answer_instantly, allow_late_submission,
@@ -1641,7 +1539,7 @@
                 if (answer_key_file) { const uploadedAnswerFile = await uploadExamAssetFile(answer_key_file, 'answer-keys', payload.exam_code); if (uploadedAnswerFile) { payload.answer_key_file_url = uploadedAnswerFile.url; payload.answer_key_file_name = uploadedAnswerFile.name; } }
                 let resError = null; let savedExamId = isEdit ? examData.id : null; let wasNotPublishedBefore = !isEdit || examData.status !== 'public';
                 const coreExamPayload = { ...payload };
-                delete coreExamPayload.description; delete coreExamPayload.is_free_public; delete coreExamPayload.free_access;
+                delete coreExamPayload.description;
                 delete coreExamPayload.allow_file_download; delete coreExamPayload.exam_file_url; delete coreExamPayload.exam_file_name;
                 delete coreExamPayload.answer_key_file_url; delete coreExamPayload.answer_key_file_name;
 
@@ -1671,7 +1569,7 @@
                     await saveExamTagAssignments(savedExamId, selectedTagIds);
                     await loadTagsAndAssignments();
                 }
-                if (!resError && payload.status === 'public' && wasNotPublishedBefore) await autoPostAnnouncementForExam(payload.title, payload.exam_code, payload.course_id?.[0] || '', payload.status, payload.is_free_public);
+                if (!resError && payload.status === 'public' && wasNotPublishedBefore) await autoPostAnnouncementForExam(payload.title, payload.exam_code, payload.status);
                 if (!resError) {
                     if (storageUploadWarning) Swal.fire({ icon: 'warning', title: 'บันทึกแล้ว แต่ Storage มีแจ้งเตือน', text: storageUploadWarning });
                     else Swal.fire({ icon: 'success', title: 'บันทึกชุดข้อสอบสำเร็จ!', timer: 1200, showConfirmButton: false });
@@ -1680,11 +1578,6 @@
             }
         }
 
-        window.toggleFreeCourseSelect = function(checked) {
-            const wrapper = document.getElementById('courseSelectWrapper'); const sel = document.getElementById('swalCourseSelect');
-            if (wrapper) { if (checked) wrapper.classList.add('hidden'); else wrapper.classList.remove('hidden'); }
-            if (checked && sel) sel.value = '';
-        };
         window.toggleCountdownInput = function(val) { document.getElementById('countdownTimeBox').className = val === 'countdown' ? '' : 'hidden'; };
         window.toggleDueDateInput = function(checked) { document.getElementById('dueDateBox').className = checked ? 'space-y-2' : 'hidden'; };
 
