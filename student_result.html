@@ -632,7 +632,9 @@
     <script>
         const SUPABASE_URL = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
         const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
-        const mySupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        const mySupabase = (window.supabase && typeof window.supabase.createClient === 'function')
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+            : null;
 
         const LOCAL_GRADING_META_KEY = 'lms_manual_grading_meta_v1';
         const LOCAL_Q_CONFIG_KEY = 'lms_question_multiblank_meta_v1';
@@ -742,7 +744,6 @@
             return null;
         }
 
-        // ==================== FORMAT พิมพ์โจทย์ / Markdown / LaTeX (อิงจาก admin_exam_grading) ====================
         function protectMathBeforeMarkdown(rawText) {
             const text = String(rawText || '');
             const mathTokens = [];
@@ -871,7 +872,6 @@
             });
         }
 
-        // ==================== ข้อสอบและเฉลย Download Helpers ====================
         function getAttachedExamFileUrl() {
             if (!examData) return null;
             const candidates = [
@@ -2490,23 +2490,40 @@
             return '-';
         }
 
+        // ปรับปรุงให้รองรับสถานะการส่งสอบหลากหลายรูปแบบในระบบ LMS และไม่ตัด attempt ที่มีคะแนนหรือเวลาส่งออก
         function isSubmittedRow(row) {
-            return Boolean(
-                row && (
-                    row.status === 'submitted' ||
-                    row.status === 'completed' ||
-                    row.submitted_at ||
-                    row.submission_time
-                )
-            );
+            if (!row) return false;
+            const st = String(row.status || '').trim().toLowerCase();
+            if (['in_progress', 'ongoing', 'draft', 'started', 'abandoned', 'cancelled', 'canceled'].includes(st)) {
+                return false;
+            }
+            if (row.is_submitted === true || row.submitted === true) return true;
+            if (['submitted', 'completed', 'finished', 'graded', 'done', 'pending'].includes(st)) return true;
+            if (row.submitted_at || row.submission_time) return true;
+            const hasScore = (row.total_score !== undefined && row.total_score !== null && !Number.isNaN(Number(row.total_score)))
+                || (row.score !== undefined && row.score !== null && !Number.isNaN(Number(row.score)));
+            return hasScore;
         }
 
         function extractRowScore(row) {
             if (!row) return 0;
-            const raw = row.total_score !== undefined && row.total_score !== null
+            const raw = row.total_score !== undefined && row.total_score !== null && row.total_score !== ''
                 ? Number(row.total_score)
-                : (row.score !== undefined && row.score !== null ? Number(row.score) : 0);
-            return isNaN(raw) ? 0 : raw;
+                : (row.score !== undefined && row.score !== null && row.score !== '' ? Number(row.score) : null);
+            if (raw !== null && !Number.isNaN(raw)) return Number(raw.toFixed(2));
+
+            let qScores = row.question_scores;
+            if (typeof qScores === 'string') {
+                try { qScores = JSON.parse(qScores); } catch (_) { qScores = null; }
+            }
+            if (qScores && typeof qScores === 'object') {
+                const sum = Object.values(qScores).reduce((acc, v) => {
+                    const n = Number(v);
+                    return acc + (Number.isNaN(n) ? 0 : n);
+                }, 0);
+                return Number(sum.toFixed(2));
+            }
+            return 0;
         }
 
         function getAttemptOrderTs(row) {
@@ -2632,12 +2649,34 @@
 
         async function computePeerComparison(targetExamId, currentSid, myScoreVal, maxScoreVal) {
             try {
-                const { data: rows } = await mySupabase
+                if (!mySupabase || !targetExamId) {
+                    rawSubmittedAttempts = attemptData ? [attemptData] : [];
+                    isMultiAttemptExam = false;
+                    systemPendingGradersCount = 0;
+                    const switchBox = document.getElementById('multiAttemptCompareSwitch');
+                    if (switchBox) switchBox.classList.add('hidden');
+                    return buildPeerMetricsFromRows(rawSubmittedAttempts, currentSid, myScoreVal, maxScoreVal, 'all_attempts');
+                }
+
+                const { data: rows, error } = await mySupabase
                     .from('exam_attempts')
-                    .select('id, student_id, score, total_score, status, grading_status, graded_at, question_scores, started_at, created_at, submitted_at, submission_time')
+                    .select('*')
                     .eq('exam_id', targetExamId);
 
-                rawSubmittedAttempts = (rows || []).filter(isSubmittedRow);
+                if (error) {
+                    console.warn('Peer comparison query warning:', error);
+                }
+
+                let submitted = (rows || []).filter(isSubmittedRow);
+                // หาก attempt ปัจจุบันถูกส่งแล้วแต่ยังไม่รวมในรายการ ให้รวมเข้าไปเพื่อให้การประเมินอันดับแม่นยำ
+                if (attemptData && isSubmittedRow(attemptData)) {
+                    const existsCurrent = submitted.some(r => String(r.id) === String(attemptData.id));
+                    if (!existsCurrent) {
+                        submitted = [...submitted, attemptData];
+                    }
+                }
+
+                rawSubmittedAttempts = submitted;
                 isMultiAttemptExam = detectMultiAttemptExam(examData, rawSubmittedAttempts);
 
                 const pendingGradersSet = new Set();
@@ -2676,26 +2715,30 @@
 
                 return buildPeerMetricsFromRows(rawSubmittedAttempts, currentSid, myScoreVal, maxScoreVal, peerCompareMode);
             } catch (e) {
-                rawSubmittedAttempts = [];
+                console.warn('computePeerComparison error:', e);
+                rawSubmittedAttempts = attemptData ? [attemptData] : [];
                 isMultiAttemptExam = false;
                 systemPendingGradersCount = 0;
                 const switchBox = document.getElementById('multiAttemptCompareSwitch');
                 if (switchBox) switchBox.classList.add('hidden');
-                return buildPeerMetricsFromRows([], currentSid, myScoreVal, maxScoreVal, 'all_attempts');
+                return buildPeerMetricsFromRows(rawSubmittedAttempts, currentSid, myScoreVal, maxScoreVal, 'all_attempts');
             }
         }
 
         async function initResultAnalytics() {
             const attemptId = getParam(['attempt_id']);
             const examIdParam = getParam(['exam_id']);
-            const studentId = getParam(['student_id', 'id']) || localStorage.getItem('student_id') || localStorage.getItem('id');
+            const studentId = getParam(['student_id', 'id'])
+                || localStorage.getItem('student_id')
+                || localStorage.getItem('user_id')
+                || localStorage.getItem('id');
 
-            if (studentId) {
+            if (studentId && mySupabase) {
                 const { data: prof } = await mySupabase.from('profiles').select('full_name, username').eq('id', studentId).maybeSingle();
                 if (prof) studentName = prof.full_name || prof.username || 'นักเรียน';
             }
 
-            if (attemptId) {
+            if (attemptId && mySupabase) {
                 const [attRes, ansRes] = await Promise.all([
                     mySupabase.from('exam_attempts').select('*').eq('id', attemptId).maybeSingle(),
                     mySupabase.from('exam_answers').select('*').eq('attempt_id', attemptId)
@@ -2723,7 +2766,7 @@
             }
 
             const targetExamId = examIdParam || attemptData?.exam_id;
-            if (targetExamId) {
+            if (targetExamId && mySupabase) {
                 const { data: ex } = await mySupabase.from('exams').select('*').eq('id', targetExamId).maybeSingle();
                 examData = ex;
 
@@ -2800,9 +2843,9 @@
             isAttemptFullyGraded = (computedPendingQuestionsCount === 0) && !isAttemptWaitingForManualGrade(attemptData, questionsData);
             updateAttemptGradedBadgeUI();
 
-            const dbScore = attemptData?.total_score !== undefined && attemptData?.total_score !== null
+            const dbScore = attemptData?.total_score !== undefined && attemptData?.total_score !== null && attemptData?.total_score !== ''
                 ? Number(attemptData.total_score)
-                : (attemptData?.score !== undefined && attemptData?.score !== null ? Number(attemptData.score) : null);
+                : (attemptData?.score !== undefined && attemptData?.score !== null && attemptData?.score !== '' ? Number(attemptData.score) : null);
 
             const hasTeacherScores = Object.keys(storedQuestionScores).length > 0 || manualGradedCount > 0;
             computedScore = (hasTeacherScores && totalQuestions > 0)
@@ -2867,6 +2910,7 @@
         }
 
         function renderPeerComparison(m) {
+            if (!m) return;
             const meanBucketLabel = PERCENT_BUCKETS[m.meanBucketIdx]?.label || '0-10';
             const modeText = isMultiAttemptExam
                 ? (m.useFirstAttempt ? 'เทียบกับครั้งแรกที่คนอื่นทำ' : 'เทียบกับทุกครั้งที่คนอื่นทำ')
@@ -2889,6 +2933,22 @@
             document.getElementById('statPercentileValue').textContent = `Percentile ที่ ${m.percentile}`;
 
             renderComparisonChart(m);
+        }
+
+        function drawRoundedRectPath(ctx, x, y, w, h, r) {
+            if (typeof ctx.roundRect === 'function') {
+                ctx.beginPath();
+                ctx.roundRect(x, y, w, h, r);
+                return;
+            }
+            const radius = Math.min(r, w / 2, h / 2);
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.arcTo(x + w, y, x + w, y + h, radius);
+            ctx.arcTo(x + w, y + h, x, y + h, radius);
+            ctx.arcTo(x, y + h, x, y, radius);
+            ctx.arcTo(x, y, x + w, y, radius);
+            ctx.closePath();
         }
 
         function renderComparisonChart(m) {
@@ -2939,8 +2999,7 @@
 
                     c.setLineDash([]);
                     c.fillStyle = '#f43f5e';
-                    c.beginPath();
-                    c.roundRect(clampedX - boxW / 2, boxY, boxW, boxH, 6);
+                    drawRoundedRectPath(c, clampedX - boxW / 2, boxY, boxW, boxH, 6);
                     c.fill();
 
                     c.fillStyle = '#ffffff';
@@ -3112,9 +3171,6 @@
             renderQuestionsReview();
         }
 
-        // สร้างป้ายสถานะรายข้อตามเงื่อนไขที่กำหนด:
-        // - ยังไม่เปิดเฉลย: แสดงเฉพาะ "ตรวจแล้ว" / "ยังไม่ตรวจ" เท่านั้นในแต่ละข้อ
-        // - เปิดเฉลยแล้ว: แสดงเฉพาะ "ตรวจแล้ว" / "ยังไม่ตรวจ" เท่านั้นในแต่ละข้อ
         function buildQuestionStatusBadgeHtml(isQuestionGraded) {
             if (!isQuestionGraded) {
                 return `<span class="px-2.5 py-1 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-lg text-[10px] sm:text-xs font-extrabold"><i class="fas fa-hourglass-half mr-1"></i> ยังไม่ตรวจ</span>`;
@@ -3234,7 +3290,7 @@
                                 <span class="px-2.5 py-0.5 bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 rounded-full text-[10px] font-bold">
                                     ${escapeHtml(qTypeLabel)}
                                 </span>
-                                <span class="px-2 py-0.5 bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 rounded-full text-[10px] font-bold">
+                                <span class="px-2.5 py-0.5 bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 rounded-full text-[10px] font-bold">
                                     #${escapeHtml(catName)}
                                 </span>
                                 ${earnedScorePill}
