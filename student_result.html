@@ -1223,7 +1223,7 @@
             window.location.href = 'student.html';
         }
 
-        // ==================== ระบบตรวจข้อสอบแบบเดียวกับ admin_exam_grading 100% ====================
+        // ==================== ระบบตรวจข้อสอบแบบเดียวกับ admin_exam_grading (ปรับปรุงความแม่นยำ) ====================
         function getLocalQuestionMeta(q) {
             try {
                 const sharedRaw = localStorage.getItem(LOCAL_Q_CONFIG_KEY);
@@ -1454,31 +1454,35 @@
             return false;
         }
 
-        function isQuestionGradedState(q, attRow, ansRows, qScoresMap) {
-            const qId = String(q.id);
+        function isExplicitlyManualGraded(q, attRow, ansRows, qScoresMap) {
+            const qId = String(q?.id ?? '');
             const localMeta = readLocalGradingMeta(attRow?.id);
             const manualGradedMap = localMeta.manual_graded_questions || {};
-            const overallStatus = attRow?.grading_status || localMeta.grading_status || '';
-
-            if (!isManualOnlyQuestion(q)) {
-                return true;
-            }
+            const overallStatus = String(attRow?.grading_status || localMeta.grading_status || '').toLowerCase();
 
             if (overallStatus === 'pending') return false;
             if (manualGradedMap[qId] === true) return true;
 
-            const scoreFromMap = qScoresMap ? qScoresMap[qId] : undefined;
+            const hasMapScore = qScoresMap && qScoresMap[qId] !== undefined && qScoresMap[qId] !== null && qScoresMap[qId] !== '' && !Number.isNaN(Number(qScoresMap[qId]));
             const rowMatch = (ansRows || []).find(r => String(r.question_id) === qId);
-            const rowExplicitlyGraded = rowMatch && (
-                rowMatch.grading_status === 'graded' ||
+            const hasRowExplicitGrade = Boolean(rowMatch && (
+                String(rowMatch.grading_status || '').toLowerCase() === 'graded' ||
                 rowMatch.is_graded === true ||
                 Boolean(rowMatch.graded_at) ||
-                Boolean(rowMatch.graded_by) ||
-                (rowMatch.score !== undefined && rowMatch.score !== null && rowMatch.score !== '' && !Number.isNaN(Number(rowMatch.score)) && (overallStatus === 'graded' || Boolean(attRow?.graded_at)))
-            );
-            const hasManualScore = (scoreFromMap !== undefined && scoreFromMap !== null && scoreFromMap !== '' && !Number.isNaN(Number(scoreFromMap))) || rowExplicitlyGraded;
+                Boolean(rowMatch.graded_by)
+            ));
 
-            return Boolean(hasManualScore && (overallStatus === 'graded' || Boolean(attRow?.graded_at) || scoreFromMap !== undefined));
+            if (hasMapScore && (hasRowExplicitGrade || overallStatus === 'graded' || Boolean(attRow?.graded_at))) {
+                return true;
+            }
+            return false;
+        }
+
+        function isQuestionGradedState(q, attRow, ansRows, qScoresMap) {
+            if (!isManualOnlyQuestion(q)) {
+                return true;
+            }
+            return isExplicitlyManualGraded(q, attRow, ansRows, qScoresMap);
         }
 
         function computeWaitingQuestionsSummary(qList, attRow, ansRows, qScoresMap) {
@@ -1524,12 +1528,12 @@
             }
             const qComments = { ...(dbComments || {}), ...(localMeta.question_comments || {}) };
 
-            const overallStatus = att?.grading_status || localMeta.grading_status || '';
+            const overallStatus = String(att?.grading_status || localMeta.grading_status || '').toLowerCase();
 
             (ansRows || []).forEach(r => {
                 const qKey = String(r.question_id);
                 const rowExplicitlyGraded =
-                    r.grading_status === 'graded' ||
+                    String(r.grading_status || '').toLowerCase() === 'graded' ||
                     r.is_graded === true ||
                     Boolean(r.graded_at) ||
                     Boolean(r.graded_by) ||
@@ -1588,7 +1592,7 @@
         function isAttemptWaitingForManualGrade(attRow, qList) {
             if (!attRow) return false;
             const localMeta = readLocalGradingMeta(attRow.id);
-            const status = attRow.grading_status || localMeta.grading_status || '';
+            const status = String(attRow.grading_status || localMeta.grading_status || '').toLowerCase();
             if (status === 'pending') return true;
             if (status === 'graded') return false;
 
@@ -1649,21 +1653,28 @@
             }
         }
 
+        function normalizeComparableText(val) {
+            return String(val ?? '')
+                .trim()
+                .toLowerCase()
+                .replace(/\s+/g, ' ');
+        }
+
         function normalizeMcqAnswerList(val, choices = []) {
             if (val === null || val === undefined || val === '' || val === '-') return [];
             let rawArr = [];
             if (Array.isArray(val)) {
-                rawArr = val.map(v => String(v).trim());
+                rawArr = val.map(v => String(v ?? '').trim());
             } else if (typeof val === 'object') {
                 const candidate = val.selected ?? val.answer ?? val.value ?? val.index ?? val.choice ?? '';
-                if (Array.isArray(candidate)) rawArr = candidate.map(v => String(v).trim());
+                if (Array.isArray(candidate)) rawArr = candidate.map(v => String(v ?? '').trim());
                 else if (candidate !== '') rawArr = [String(candidate).trim()];
             } else {
                 const s = String(val).trim();
                 if (s.startsWith('[') && s.endsWith(']')) {
                     try {
                         const parsed = JSON.parse(s);
-                        if (Array.isArray(parsed)) rawArr = parsed.map(v => String(v).trim());
+                        if (Array.isArray(parsed)) rawArr = parsed.map(v => String(v ?? '').trim());
                     } catch (_) {}
                 }
                 if (rawArr.length === 0) {
@@ -1671,8 +1682,8 @@
                 }
             }
 
-            const booleanTrue = ['true', 't', 'yes', 'y', '1', 'ถูก', 'จริง'];
-            const booleanFalse = ['false', 'f', 'no', 'n', '0', 'ผิด', 'เท็จ'];
+            const booleanTrue = ['true', 't', 'yes', 'y', '1', 'ถูก', 'จริง', 'ถูก (true)'];
+            const booleanFalse = ['false', 'f', 'no', 'n', '0', 'ผิด', 'เท็จ', 'ผิด (false)'];
             const letterMap = {
                 'ก': 0, 'a': 0, 'option_a': 0, 'choice_a': 0,
                 'ข': 1, 'b': 1, 'option_b': 1, 'choice_b': 1,
@@ -1684,31 +1695,35 @@
 
             return Array.from(new Set(
                 rawArr.filter(Boolean).map((tok) => {
-                    const low = tok.toLowerCase();
-                    if (choices.length === 2 && choices[0].toLowerCase().includes('true') && choices[1].toLowerCase().includes('false')) {
+                    const low = normalizeComparableText(tok);
+
+                    const isTFChoices = choices.length === 2 && (
+                        (normalizeComparableText(choices[0]).includes('true') || normalizeComparableText(choices[0]).includes('ถูก')) &&
+                        (normalizeComparableText(choices[1]).includes('false') || normalizeComparableText(choices[1]).includes('ผิด'))
+                    );
+                    if (isTFChoices) {
                         if (booleanTrue.includes(low)) return '0';
                         if (booleanFalse.includes(low)) return '1';
                     }
-                    if (choices.length === 2 && choices[0].includes('ถูก') && choices[1].includes('ผิด')) {
-                        if (booleanTrue.includes(low)) return '0';
-                        if (booleanFalse.includes(low)) return '1';
-                    }
-                    if (!isNaN(tok) && tok !== '') {
-                        const idx = Number(tok);
+
+                    if (/^\d+$/.test(low)) {
+                        const idx = Number(low);
                         if (idx >= 0 && idx < choices.length) return String(idx);
-                        if (idx === choices.length && choices.length > 0) return String(idx - 1);
                     }
+
                     if (low in letterMap && letterMap[low] < choices.length) {
                         return String(letterMap[low]);
                     }
+
                     const cleanTok = low.replace(/^[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
                     const textMatchIdx = choices.findIndex(c => {
-                        const normC = String(c).trim().toLowerCase();
+                        const normC = normalizeComparableText(c);
                         const cleanC = normC.replace(/^[ก-ฉa-f0-9]+[\.\)\:\-\s]+/, '').trim();
-                        return normC === low || (cleanTok && cleanC === cleanTok);
+                        return normC === low || (cleanTok.length > 0 && cleanC === cleanTok);
                     });
                     if (textMatchIdx !== -1) return String(textMatchIdx);
-                    return low;
+
+                    return `raw:${low}`;
                 })
             ));
         }
@@ -1746,12 +1761,14 @@
             const formatIndexList = (list, sep = ', ') => {
                 if (!list || list.length === 0) return 'ไม่ได้ตอบ';
                 return list.map((item) => {
-                    const idx = Number(item);
-                    if (!Number.isNaN(idx) && Number.isInteger(idx) && choices[idx] !== undefined) {
+                    const strItem = String(item);
+                    const rawPart = strItem.startsWith('raw:') ? strItem.slice(4) : strItem;
+                    const idx = Number(rawPart);
+                    if (!strItem.startsWith('raw:') && !Number.isNaN(idx) && Number.isInteger(idx) && choices[idx] !== undefined) {
                         const prefix = (qType === 'true_false') ? '' : (thaiLetters[idx] ? `${thaiLetters[idx]}. ` : '');
                         return `${prefix}${choices[idx]}`;
                     }
-                    return String(item);
+                    return rawPart;
                 }).join(sep);
             };
 
@@ -1763,7 +1780,7 @@
                     isPending: false,
                     hasSlots: false,
                     slotDetails: [],
-                    earnedPoints: maxPoints,
+                    earnedPoints: Number(maxPoints.toFixed(2)),
                     maxPoints,
                     userDisplay: formatIndexList(uList),
                     correctDisplay: '🎁 แจกคะแนนฟรี (ทุกคำตอบได้คะแนนเต็ม)'
@@ -1799,9 +1816,21 @@
                         earnedPts = isFullOk ? maxPoints : 0;
                     }
                 } else {
-                    isFullOk = String(uList[0]).trim().toLowerCase() === String(cList[0]).trim().toLowerCase();
+                    isFullOk = uSet.size === 1 && cSet.size === 1 && uList[0] === cList[0];
                     earnedPts = isFullOk ? maxPoints : 0;
                 }
+            }
+
+            earnedPts = Number(Math.min(Math.max(0, earnedPts), maxPoints).toFixed(2));
+            if (earnedPts <= 0) {
+                isFullOk = false;
+                isPartialOk = false;
+            } else if (earnedPts >= maxPoints) {
+                isFullOk = true;
+                isPartialOk = false;
+            } else {
+                isFullOk = false;
+                isPartialOk = true;
             }
 
             const separator = (!isMultiAnswers && allowMultiCorrectKeys && cList.length > 1) ? ' (หรือ) ' : ', ';
@@ -2058,7 +2087,7 @@
                 const uRight = String(uRaw ?? '').trim();
 
                 const isOk = uRight !== '' && expectedRight !== '' &&
-                    uRight.toLowerCase().replace(/\s+/g, ' ') === expectedRight.toLowerCase().replace(/\s+/g, ' ');
+                    normalizeComparableText(uRight) === normalizeComparableText(expectedRight);
 
                 const pMax = (p.score !== undefined && p.score !== null && p.score !== '') ? Number(p.score) : perPairDefault;
                 const pEarned = isOk ? Number(pMax.toFixed(2)) : 0;
@@ -2086,8 +2115,8 @@
                 slotDetails.forEach(sd => { sd.earnedPoints = 0; });
             }
 
-            const finalEarned = Number(Math.min(earnedSum, maxPoints).toFixed(2));
-            const allMatched = matchedCount === pairs.length;
+            const finalEarned = Number(Math.min(Math.max(0, earnedSum), maxPoints).toFixed(2));
+            const allMatched = matchedCount === pairs.length && finalEarned >= maxPoints;
             const partialMatched = !allMatched && finalEarned > 0;
 
             return {
@@ -2161,7 +2190,7 @@
 
             expectedOrder.forEach((expItem, idx) => {
                 const uItem = userOrder[idx] || '';
-                const isOk = uItem !== '' && uItem.toLowerCase().replace(/\s+/g, ' ') === expItem.toLowerCase().replace(/\s+/g, ' ');
+                const isOk = uItem !== '' && normalizeComparableText(uItem) === normalizeComparableText(expItem);
                 const pEarned = isOk ? Number(perPosDefault.toFixed(2)) : 0;
                 if (isOk) {
                     posMatchCount++;
@@ -2183,8 +2212,8 @@
                 slotDetails.forEach(sd => { sd.earnedPoints = 0; });
             }
 
-            const finalEarned = Number(Math.min(earnedSum, maxPoints).toFixed(2));
-            const allOk = posMatchCount === expectedOrder.length;
+            const finalEarned = Number(Math.min(Math.max(0, earnedSum), maxPoints).toFixed(2));
+            const allOk = posMatchCount === expectedOrder.length && finalEarned >= maxPoints;
             const partialOk = !allOk && finalEarned > 0;
 
             return {
@@ -2211,14 +2240,17 @@
             const correctRaw = String(q?.correct_answer ?? '').trim();
 
             const attemptLocalMeta = readLocalGradingMeta(attemptData?.id);
-            const overallStatus = attemptData?.grading_status || attemptLocalMeta.grading_status || '';
             const manualGradedMap = attemptLocalMeta.manual_graded_questions || {};
             const hasManualScore = storedQuestionScores[qId] !== undefined && storedQuestionScores[qId] !== null && storedQuestionScores[qId] !== '' && !Number.isNaN(Number(storedQuestionScores[qId]));
-            const manualScoreVal = hasManualScore ? Number(Number(storedQuestionScores[qId]).toFixed(2)) : null;
+            const manualScoreVal = hasManualScore ? Number(Math.min(Math.max(0, Number(storedQuestionScores[qId])), maxPoints).toFixed(2)) : null;
+
+            const canUseManualOverride = !isManualOnlyQuestion(q)
+                ? Boolean(manualGradedMap[qId] === true || (Boolean(attemptData?.graded_at) && hasManualScore))
+                : isExplicitlyManualGraded(q, attemptData, attemptAnswersRows, storedQuestionScores);
 
             const applyManualOverrideIfAny = (baseResult) => {
-                if (!hasManualScore) return baseResult;
-                const isFull = manualScoreVal >= maxPoints && maxPoints > 0;
+                if (!canUseManualOverride || !hasManualScore) return baseResult;
+                const isFull = maxPoints > 0 && manualScoreVal >= maxPoints;
                 const isPart = !isFull && manualScoreVal > 0;
                 const isOverriddenByTeacher = Math.abs(manualScoreVal - Number(baseResult.earnedPoints || 0)) > 0.001;
                 return {
@@ -2237,7 +2269,7 @@
                     ...res,
                     isBonus: true,
                     isPending: false,
-                    earnedPoints: maxPoints,
+                    earnedPoints: Number(maxPoints.toFixed(2)),
                     correctDisplay: '🎁 แจกคะแนนฟรี (ทุกคำตอบได้คะแนนเต็ม)'
                 });
             }
@@ -2281,16 +2313,9 @@
                     ? displayParts.join('\n\n')
                     : 'ตรวจให้คะแนนโดยคุณครู';
 
-                const isExplicitlyGraded = overallStatus !== 'pending' && (
-                    manualGradedMap[qId] === true ||
-                    overallStatus === 'graded' ||
-                    (Boolean(attemptData?.graded_at) && hasManualScore) ||
-                    hasManualScore
-                );
-
-                if (isExplicitlyGraded) {
+                if (isExplicitlyManualGraded(q, attemptData, attemptAnswersRows, storedQuestionScores)) {
                     const finalPts = hasManualScore ? manualScoreVal : 0;
-                    const isFull = finalPts >= maxPoints && maxPoints > 0;
+                    const isFull = maxPoints > 0 && finalPts >= maxPoints;
                     const isPart = !isFull && finalPts > 0;
                     return {
                         isCorrect: isFull,
@@ -2364,15 +2389,18 @@
                                     matchMode
                                 });
                             } else {
-                                const normU = uAns.toLowerCase().replace(/\s+/g, ' ').trim();
-                                slotOk = acceptedList.some(acc => normU === String(acc).toLowerCase().replace(/\s+/g, ' ').trim());
+                                const normU = normalizeComparableText(uAns);
+                                slotOk = acceptedList.some(acc => normU === normalizeComparableText(acc));
                             }
                         }
 
                         const hasSlotOverride = savedSlotArr && savedSlotArr[sIdx] !== undefined && savedSlotArr[sIdx] !== null && !Number.isNaN(Number(savedSlotArr[sIdx]));
-                        const slotEarned = hasSlotOverride ? Number(savedSlotArr[sIdx]) : (slotOk ? Number(slotMax.toFixed(2)) : 0);
+                        const slotEarned = hasSlotOverride
+                            ? Number(Math.min(Math.max(0, Number(savedSlotArr[sIdx])), slotMax).toFixed(2))
+                            : (slotOk ? Number(slotMax.toFixed(2)) : 0);
 
-                        if (slotOk || (hasSlotOverride && slotEarned >= slotMax && slotMax > 0)) {
+                        const slotIsCorrect = slotOk || (hasSlotOverride && slotMax > 0 && slotEarned >= slotMax);
+                        if (slotIsCorrect) {
                             correctSlotsCount++;
                         }
                         rawEarnedSum += slotEarned;
@@ -2385,7 +2413,7 @@
                             label: `ช่องที่ ${sIdx + 1}`,
                             userAnswer: uAns || 'ไม่ได้ตอบ',
                             correctAnswer: cLabel,
-                            isCorrect: slotOk || (hasSlotOverride && slotEarned >= slotMax && slotMax > 0),
+                            isCorrect: slotIsCorrect,
                             earnedPoints: slotEarned,
                             maxPoints: Number(slotMax.toFixed(2))
                         });
@@ -2393,11 +2421,14 @@
 
                     if (scoringMode === 'all' && correctSlotsCount < slots.length && !savedSlotArr) {
                         rawEarnedSum = 0;
-                        slotDetails.forEach(sd => { sd.earnedPoints = 0; });
+                        slotDetails.forEach(sd => {
+                            sd.earnedPoints = 0;
+                            sd.isCorrect = false;
+                        });
                     }
 
-                    const earned = Number(Math.min(rawEarnedSum, maxPoints).toFixed(2));
-                    const fullCorrect = slots.length > 0 && correctSlotsCount === slots.length;
+                    const earned = Number(Math.min(Math.max(0, rawEarnedSum), maxPoints).toFixed(2));
+                    const fullCorrect = slots.length > 0 && correctSlotsCount === slots.length && earned >= maxPoints;
                     const partialCorrect = !fullCorrect && earned > 0;
 
                     return applyManualOverrideIfAny({
@@ -2470,8 +2501,8 @@
                             matchMode
                         });
                     } else {
-                        const normUser = userStr.toLowerCase().replace(/\s+/g, '');
-                        matched = acceptedList.some(acc => normUser === acc.toLowerCase().replace(/\s+/g, ''));
+                        const normUser = normalizeComparableText(userStr).replace(/\s+/g, '');
+                        matched = acceptedList.some(acc => normUser === normalizeComparableText(acc).replace(/\s+/g, ''));
                     }
                 }
 
@@ -2483,7 +2514,7 @@
                     hasSlots: false,
                     slotDetails: [],
                     rawSingleUserStr: userStr,
-                    earnedPoints: matched ? maxPoints : 0,
+                    earnedPoints: matched ? Number(maxPoints.toFixed(2)) : 0,
                     maxPoints,
                     userDisplay: userStr ? `${userStr}${unitText}` : 'ไม่ได้ตอบ',
                     correctDisplay: acceptedList.length > 0 ? `${acceptedList.join(' หรือ ')}${unitText}` : '-'
@@ -2895,9 +2926,12 @@
                 : (attemptData?.score !== undefined && attemptData?.score !== null && attemptData?.score !== '' ? Number(attemptData.score) : null);
 
             const hasTeacherScores = Object.keys(storedQuestionScores).length > 0 || manualGradedCount > 0;
-            computedScore = (hasTeacherScores && totalQuestions > 0)
+            computedScore = totalQuestions > 0
                 ? Number(calcEarnedSum.toFixed(2))
                 : (dbScore !== null && !Number.isNaN(dbScore) ? Number(dbScore.toFixed(2)) : Number(calcEarnedSum.toFixed(2)));
+            if (!hasTeacherScores && dbScore !== null && !Number.isNaN(dbScore) && totalQuestions === 0) {
+                computedScore = Number(dbScore.toFixed(2));
+            }
             computedMaxScore = calcMaxSum > 0 ? Number(calcMaxSum.toFixed(2)) : (totalQuestions > 0 ? totalQuestions : Number(attemptData?.max_score || 10));
             computedPendingPoints = waitingSummary.waitingPoints > 0 ? waitingSummary.waitingPoints : Number(pendingPtsSum.toFixed(2));
             updateAttemptGradedBadgeUI();
