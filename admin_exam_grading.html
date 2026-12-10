@@ -247,12 +247,12 @@
                     <i class="fas fa-hourglass-half"></i> <span class="hidden md:inline">ตั้งเป็นรอตรวจ</span>
                 </button>
 
-                <button type="button" onclick="saveCurrentStudentGrades(false)" class="flex-1 sm:flex-none px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs sm:text-sm font-extrabold shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-1.5" title="บันทึกคะแนน และทำเครื่องหมายว่าตรวจแล้ว">
-                    <i class="fas fa-check-circle"></i> บันทึก &amp; Mark ว่าตรวจแล้ว
+                <button type="button" onclick="saveCurrentStudentGrades(false)" class="flex-1 sm:flex-none px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs sm:text-sm font-extrabold shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-1.5" title="บันทึกคะแนน และส่งผลให้นักเรียนทันที">
+                    <i class="fas fa-check-circle"></i> บันทึก &amp; ส่งผลให้นักเรียน
                 </button>
 
-                <button type="button" onclick="saveCurrentStudentGrades(true)" class="flex-1 sm:flex-none px-4 py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-xl text-xs sm:text-sm font-extrabold shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-1.5" title="บันทึกคะแนน Mark ว่าตรวจแล้ว และไปคนถัดไปทันที">
-                    <i class="fas fa-forward-step"></i> Mark ตรวจแล้ว &amp; คนถัดไป
+                <button type="button" onclick="saveCurrentStudentGrades(true)" class="flex-1 sm:flex-none px-4 py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-xl text-xs sm:text-sm font-extrabold shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-1.5" title="บันทึกคะแนน ส่งผลให้นักเรียน และไปคนถัดไปทันที">
+                    <i class="fas fa-forward-step"></i> ส่งผล &amp; คนถัดไป
                 </button>
             </div>
         </div>
@@ -280,6 +280,7 @@
         let profilesMap = {};
         let attemptAnswersCache = {};
         let commentHistoriesCache = {};
+        let realtimeChannel = null;
 
         const htmlElement = document.documentElement;
         const themeIcon = document.getElementById('themeIcon');
@@ -1107,9 +1108,6 @@
             });
         }
 
-        // -------------------------------------------------------------------------
-        // แสดงคำตอบที่นักเรียนกรอกในช่องว่างลงไปในโจทย์โดยตรง (Inline Cloze Preview)
-        // -------------------------------------------------------------------------
         function renderClozeQuestionHtmlWithStudentAnswers(rawText, slotDetails = [], singleUserStr = null, singleIsCorrect = false) {
             const text = String(rawText || '');
             const hasBracketTokens = /\[\[([^\]]+)\]\]/.test(text);
@@ -1143,7 +1141,6 @@
                 return html;
             }
 
-            // กรณีโจทย์เติมคำแบบใช้ขีดเส้นใต้ (เช่น _____) และมีคำตอบช่องเดียว
             if (singleUserStr !== null && /_{3,}/.test(text)) {
                 const ansText = singleUserStr || 'ไม่ได้ตอบ';
                 const badgeCls = singleIsCorrect ? 'cloze-inline-correct' : 'cloze-inline-wrong';
@@ -2080,17 +2077,40 @@
         }
 
         // -------------------------------------------------------------------------
-        // ซิงก์คะแนนข้อปรนัยที่ตรวจอัตโนมัติลง DB ให้เรียบร้อยทันทีสำหรับนักเรียนที่ส่งมาแล้ว
-        // และ mark สถานะรอตรวจอัตโนมัติหากชุดข้อสอบมีข้ออัตนัยที่ยังไม่ตรวจ
+        // 1. ตรวจข้อปรนัยให้อัตโนมัติทันทีสำหรับทุกคนที่ส่งมาแล้ว (โหลด exam_answers ประกอบด้วย)
+        // 2. ถ้าชุดข้อสอบเป็นปรนัยล้วน -> สถานะเป็น 'graded' และปล่อยคะแนนให้ นร. เห็นทันที (is_released: true)
+        // 3. ถ้าชุดข้อสอบมีข้ออัตนัย และยังตรวจไม่ครบ -> บังคับสถานะเป็น 'pending' (รอตรวจอัตนัย) เสมอ
         // -------------------------------------------------------------------------
         async function syncObjectiveScoresForSubmittedAttempts() {
             const manualQs = currentQuestions.filter(isManualOnlyQuestion);
             const hasManual = manualQs.length > 0;
             const dbUpdates = [];
 
+            const attemptIds = currentAttempts.map(a => a.id).filter(Boolean);
+            if (attemptIds.length > 0) {
+                try {
+                    const { data: allAnsRows } = await mySupabase
+                        .from('exam_answers')
+                        .select('*')
+                        .in('attempt_id', attemptIds);
+                    if (Array.isArray(allAnsRows)) {
+                        const grouped = {};
+                        allAnsRows.forEach(row => {
+                            const k = String(row.attempt_id);
+                            if (!grouped[k]) grouped[k] = [];
+                            grouped[k].push(row);
+                        });
+                        Object.entries(grouped).forEach(([k, rows]) => {
+                            attemptAnswersCache[k] = rows;
+                        });
+                    }
+                } catch (_) {}
+            }
+
             for (const att of currentAttempts) {
+                const ansRows = attemptAnswersCache[String(att.id)] || [];
                 const localMeta = readLocalGradingMeta(att.id);
-                const breakdown = computeAttemptAutoBreakdown(att, []);
+                const breakdown = computeAttemptAutoBreakdown(att, ansRows);
                 const existingTotal = att.total_score ?? att.score;
 
                 let dbScores = att.question_scores || {};
@@ -2101,7 +2121,6 @@
                 const mergedScores = { ...(dbScores || {}), ...(localMeta.question_scores || {}) };
                 let changedScore = false;
 
-                // ข้อปรนัยทุกข้อ: ตรวจให้คะแนนตามเฉลยทันที (ตอบถูกได้เต็มทันที) ถ้ายังไม่มีคะแนนบันทึกไว้
                 currentQuestions.forEach(q => {
                     const qId = String(q.id);
                     if (!isManualOnlyQuestion(q)) {
@@ -2116,17 +2135,22 @@
                     Object.values(mergedScores).reduce((acc, v) => acc + (Number(v) || 0), 0).toFixed(2)
                 );
 
+                const manualGradedMap = localMeta.manual_graded_questions || {};
                 const allManualScored = hasManual && manualQs.every(mq => {
-                    const v = mergedScores[String(mq.id)];
+                    const qKey = String(mq.id);
+                    if (manualGradedMap[qKey] === true) return true;
+                    const v = mergedScores[qKey];
                     return v !== undefined && v !== null && v !== '' && !Number.isNaN(Number(v));
                 });
 
-                const resolvedStatus = localMeta.grading_status
-                    ? localMeta.grading_status
+                // บังคับให้ชุดที่มีข้ออัตนัยและยังตรวจไม่ครบเป็น 'pending' เสมอ (แก้บั๊กที่ขึ้นว่าตรวจแล้วตั้งแต่ตอน นร. ส่ง)
+                const resolvedStatus = (localMeta.grading_status === 'pending')
+                    ? 'pending'
                     : (hasManual && !allManualScored ? 'pending' : 'graded');
 
+                const shouldRelease = (resolvedStatus === 'graded');
                 const needsTotalSync = existingTotal === null || existingTotal === undefined || Number.isNaN(Number(existingTotal)) || (changedScore && Math.abs(Number(existingTotal) - computedTotal) > 0.001);
-                const needsStatusSync = att.grading_status !== resolvedStatus;
+                const needsStatusSync = att.grading_status !== resolvedStatus || (att.is_released !== undefined && Boolean(att.is_released) !== shouldRelease);
 
                 att.question_scores = mergedScores;
                 if (!att.slot_scores || Object.keys(att.slot_scores || {}).length === 0) {
@@ -2137,19 +2161,37 @@
                     att.score = computedTotal;
                 }
                 att.grading_status = resolvedStatus;
+                att.is_released = shouldRelease;
 
                 if (changedScore || needsTotalSync || needsStatusSync) {
                     const payload = {
                         total_score: att.total_score ?? computedTotal,
                         score: att.score ?? computedTotal,
                         grading_status: resolvedStatus,
+                        is_released: shouldRelease,
                         question_scores: mergedScores
                     };
+                    if (shouldRelease && !att.graded_at) {
+                        payload.graded_at = new Date().toISOString();
+                    }
+
                     dbUpdates.push(
-                        mySupabase.from('exam_attempts').update(payload).eq('id', att.id).then(({ error }) => {
+                        mySupabase.from('exam_attempts').update(payload).eq('id', att.id).then(async ({ error }) => {
                             if (error) {
-                                const { grading_status, question_scores, ...fallback } = payload;
-                                return mySupabase.from('exam_attempts').update(fallback).eq('id', att.id);
+                                // Fallback กรณีบางคอลัมน์ใน Supabase ยังไม่ได้สร้าง
+                                const safePayload = {
+                                    total_score: payload.total_score,
+                                    score: payload.score,
+                                    grading_status: payload.grading_status,
+                                    question_scores: payload.question_scores
+                                };
+                                const retry = await mySupabase.from('exam_attempts').update(safePayload).eq('id', att.id);
+                                if (retry.error) {
+                                    await mySupabase.from('exam_attempts').update({
+                                        total_score: payload.total_score,
+                                        score: payload.score
+                                    }).eq('id', att.id);
+                                }
                             }
                         })
                     );
@@ -2157,8 +2199,39 @@
             }
 
             if (dbUpdates.length > 0) {
-                Promise.allSettled(dbUpdates).catch(() => {});
+                await Promise.allSettled(dbUpdates);
             }
+        }
+
+        function subscribeRealtimeSubmissions(examId) {
+            if (realtimeChannel) {
+                try { mySupabase.removeChannel(realtimeChannel); } catch (_) {}
+                realtimeChannel = null;
+            }
+            if (!examId) return;
+
+            realtimeChannel = mySupabase
+                .channel(`admin_grading_live_${examId}`)
+                .on(
+                    'postgres_changes',
+                    { event: '*', schema: 'public', table: 'exam_attempts', filter: `exam_id=eq.${examId}` },
+                    async (payload) => {
+                        const row = payload.new;
+                        if (!row || !isAttemptSubmitted(row)) return;
+
+                        const idx = currentAttempts.findIndex(a => String(a.id) === String(row.id));
+                        if (idx >= 0) {
+                            currentAttempts[idx] = { ...currentAttempts[idx], ...row };
+                        } else {
+                            currentAttempts.unshift(row);
+                        }
+
+                        await syncObjectiveScoresForSubmittedAttempts();
+                        updateExamSummaryStats();
+                        renderStudentAttemptsSidebar();
+                    }
+                )
+                .subscribe();
         }
 
         async function handleExamChange(examId) {
@@ -2210,6 +2283,7 @@
             currentAttempts = (attsRes.data || []).filter(isAttemptSubmitted);
 
             await syncObjectiveScoresForSubmittedAttempts();
+            subscribeRealtimeSubmissions(currentExamId);
 
             updateExamSummaryStats();
             renderStudentAttemptsSidebar();
@@ -2240,15 +2314,22 @@
                 try { dbScores = JSON.parse(dbScores); } catch (_) { dbScores = {}; }
             }
             const mergedScores = { ...(dbScores || {}), ...(localMeta.question_scores || {}) };
+            const manualGradedMap = localMeta.manual_graded_questions || {};
+
             const allManualScored = hasManual && manualQs.every(mq => {
-                const v = mergedScores[String(mq.id)];
+                const qKey = String(mq.id);
+                if (manualGradedMap[qKey] === true) return true;
+                const v = mergedScores[qKey];
                 return v !== undefined && v !== null && v !== '' && !Number.isNaN(Number(v));
             });
 
-            const explicitStatus = localMeta.grading_status || att.grading_status;
-            if (explicitStatus === 'pending') return 'pending';
-            if (explicitStatus === 'graded') return 'graded';
+            // 1. ถ้าผู้สอนกดตั้งสถานะเป็น 'pending' ด้วยตัวเอง ให้ยึดตามนั้น
+            if (localMeta.grading_status === 'pending' || att.grading_status === 'pending') return 'pending';
+
+            // 2. ถ้าชุดข้อสอบมีข้ออัตนัย และยังตรวจข้ออัตนัยไม่ครบทุกข้อ ให้บังคับขึ้น "รอตรวจอัตนัย" เสมอ
             if (hasManual && !allManualScored) return 'pending';
+
+            // 3. นอกนั้น (ปรนัยล้วน หรือ ตรวจอัตนัยครบแล้ว) ถือว่าตรวจแล้ว
             return 'graded';
         }
 
@@ -2265,14 +2346,18 @@
 
             const { error } = await mySupabase
                 .from('exam_attempts')
-                .update({ grading_status: 'pending', updated_at: nowIso })
+                .update({ grading_status: 'pending', is_released: false, updated_at: nowIso })
                 .eq('id', selectedAttemptId);
 
             if (error) {
-                console.warn('Update pending status warning:', error.message);
+                await mySupabase
+                    .from('exam_attempts')
+                    .update({ grading_status: 'pending', updated_at: nowIso })
+                    .eq('id', selectedAttemptId);
             }
 
             attempt.grading_status = 'pending';
+            attempt.is_released = false;
             updateExamSummaryStats();
             renderStudentAttemptsSidebar();
 
@@ -2659,9 +2744,6 @@
                 .fire({ icon: 'info', title: `รีเซ็ตกลับเป็นคะแนนจากระบบ (${Number(autoEarned.toFixed(2))}) แล้ว` });
         };
 
-        // -------------------------------------------------------------------------
-        // บันทึกคะแนนข้ออัตนัยรายข้อพร้อม Mark ว่าตรวจข้อนี้แล้วทันที
-        // -------------------------------------------------------------------------
         window.markSingleManualQuestionGraded = async function(qId) {
             if (!selectedAttemptId) return;
             const attempt = currentAttempts.find(a => String(a.id) === selectedAttemptId);
@@ -2720,19 +2802,22 @@
                 total_score: roundedTotal,
                 score: roundedTotal,
                 grading_status: nextAttemptStatus,
+                is_released: nextAttemptStatus === 'graded',
+                graded_at: nextAttemptStatus === 'graded' ? nowIso : null,
                 question_scores: updatedScores,
                 question_comments: updatedComments,
                 updated_at: nowIso
             };
             const { error } = await mySupabase.from('exam_attempts').update(payload).eq('id', selectedAttemptId);
             if (error) {
-                const { grading_status, question_scores, question_comments, ...fallback } = payload;
-                await mySupabase.from('exam_attempts').update(fallback).eq('id', selectedAttemptId);
+                const { is_released, graded_at, grading_status, question_scores, question_comments, ...fallback } = payload;
+                await mySupabase.from('exam_attempts').update({ ...fallback, grading_status: nextAttemptStatus, question_scores: updatedScores }).eq('id', selectedAttemptId);
             }
 
             attempt.total_score = roundedTotal;
             attempt.score = roundedTotal;
             attempt.grading_status = nextAttemptStatus;
+            attempt.is_released = nextAttemptStatus === 'graded';
             attempt.question_scores = updatedScores;
             attempt.question_comments = updatedComments;
 
@@ -2741,7 +2826,12 @@
             renderGradingWorkspace(attempt, ansRows);
 
             Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1600 })
-                .fire({ icon: 'success', title: `บันทึกคะแนน (${qScore}) & Mark ตรวจข้อนี้แล้ว` });
+                .fire({
+                    icon: 'success',
+                    title: nextAttemptStatus === 'graded'
+                        ? `ตรวจครบทุกข้อ & ส่งผลให้นักเรียนแล้ว (${roundedTotal} คะแนน)`
+                        : `บันทึกคะแนน (${qScore}) & Mark ตรวจข้อนี้แล้ว`
+                });
         };
 
         function renderGradingWorkspace(attempt, ansRows) {
@@ -2798,7 +2888,7 @@
                     ? (hasSavedScore ? Number(storedScores[qId]) : 0)
                     : (hasSavedScore ? Number(storedScores[qId]) : (evalRes.hasSlots && resolvedSlotValues.length > 0 ? Number(slotSumInit.toFixed(2)) : autoBaselineScore));
 
-                const isManualQuestionGraded = evalRes.isManual && (manualGradedMap[qId] === true || (hasSavedScore && attemptStatus === 'graded'));
+                const isManualQuestionGraded = evalRes.isManual && (manualGradedMap[qId] === true || hasSavedScore);
                 const isOverridden = !evalRes.isManual && Math.abs(currentScore - autoBaselineScore) > 0.001;
                 if (isOverridden) overriddenQuestionsCount++;
 
@@ -3030,7 +3120,7 @@
 
             const workspaceStatusPill = attemptStatus === 'pending'
                 ? `<span class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-extrabold"><i class="fas fa-hourglass-half mr-1"></i>รอตรวจอัตนัย</span>`
-                : `<span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold"><i class="fas fa-check-circle mr-1"></i>ตรวจแล้ว</span>`;
+                : `<span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-extrabold"><i class="fas fa-check-circle mr-1"></i>ตรวจแล้ว (ส่งผลให้นักเรียนแล้ว)</span>`;
 
             workspace.innerHTML = `
                 <div class="hitech-card p-4 sm:p-5 rounded-2xl space-y-3 border-sky-500/30">
@@ -3047,7 +3137,7 @@
                         <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-between sm:justify-end">
                             ${attemptStatus === 'pending' ? `
                                 <button type="button" onclick="saveCurrentStudentGrades(false)" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-extrabold shadow-sm transition-all flex items-center gap-1.5">
-                                    <i class="fas fa-check-circle"></i> Mark ว่าตรวจแล้ว
+                                    <i class="fas fa-check-circle"></i> Mark ตรวจแล้ว &amp; ส่งผลสอบ
                                 </button>
                             ` : `
                                 <button type="button" onclick="markCurrentAttemptAsPending()" class="px-3 py-2 bg-amber-500/15 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-white border border-amber-500/30 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5">
@@ -3112,14 +3202,14 @@
 
                 <div class="hitech-card p-4 sm:p-5 rounded-2xl border-2 border-sky-500/30 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <div class="text-xs text-slate-500 dark:text-slate-400">
-                        ตรวจคำตอบครบแล้ว กดปุ่มบันทึกเพื่ออัปเดตคะแนนและ Mark ว่าตรวจแล้วสำหรับ <span class="font-extrabold text-slate-900 dark:text-white">${escapeHtml(studentInfo.displayTitle)}</span>
+                        ตรวจคำตอบครบแล้ว กดปุ่มบันทึกเพื่ออัปเดตคะแนนและส่งผลสอบให้นักเรียน <span class="font-extrabold text-slate-900 dark:text-white">${escapeHtml(studentInfo.displayTitle)}</span>
                     </div>
                     <div class="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
                         <button type="button" onclick="saveCurrentStudentGrades(false)" class="flex-1 sm:flex-none px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs sm:text-sm font-extrabold shadow-md transition-all flex items-center justify-center gap-1.5">
-                            <i class="fas fa-check-circle"></i> บันทึก &amp; Mark ว่าตรวจแล้ว
+                            <i class="fas fa-check-circle"></i> บันทึก &amp; ส่งผลให้นักเรียน
                         </button>
                         <button type="button" onclick="saveCurrentStudentGrades(true)" class="flex-1 sm:flex-none px-4 py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-xl text-xs sm:text-sm font-extrabold shadow-md transition-all flex items-center justify-center gap-1.5">
-                            <i class="fas fa-forward-step"></i> Mark ตรวจแล้ว &amp; คนถัดไป
+                            <i class="fas fa-forward-step"></i> ส่งผล &amp; คนถัดไป
                         </button>
                     </div>
                 </div>
@@ -3241,7 +3331,7 @@
             const roundedTotal = Math.round(totalSum * 100) / 100;
             const nowIso = new Date().toISOString();
 
-            Swal.fire({ title: 'กำลังบันทึกคะแนน & Mark ว่าตรวจแล้ว...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            Swal.fire({ title: 'กำลังบันทึกคะแนน & ส่งผลให้นักเรียน...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
             writeLocalGradingMeta(selectedAttemptId, {
                 grading_status: 'graded',
@@ -3258,6 +3348,8 @@
                 total_score: roundedTotal,
                 score: roundedTotal,
                 grading_status: 'graded',
+                is_released: true,
+                graded_at: nowIso,
                 question_scores: scoresMap,
                 question_comments: newCommentsMap,
                 teacher_comment: newOverallComment,
@@ -3270,9 +3362,14 @@
                 .eq('id', selectedAttemptId);
 
             if (error) {
-                const { grading_status, question_scores, question_comments, teacher_comment, ...fallbackPayload } = updatePayload;
-                const retry = await mySupabase.from('exam_attempts').update(fallbackPayload).eq('id', selectedAttemptId);
-                error = retry.error;
+                const { is_released, graded_at, grading_status, question_scores, question_comments, teacher_comment, ...fallbackPayload } = updatePayload;
+                const retry = await mySupabase.from('exam_attempts').update({ ...fallbackPayload, grading_status: 'graded', question_scores: scoresMap }).eq('id', selectedAttemptId);
+                if (retry.error) {
+                    const retry2 = await mySupabase.from('exam_attempts').update(fallbackPayload).eq('id', selectedAttemptId);
+                    error = retry2.error;
+                } else {
+                    error = null;
+                }
             }
 
             for (const [qId, qScore] of Object.entries(scoresMap)) {
@@ -3331,6 +3428,8 @@
             attempt.total_score = roundedTotal;
             attempt.score = roundedTotal;
             attempt.grading_status = 'graded';
+            attempt.is_released = true;
+            attempt.graded_at = nowIso;
             attempt.question_scores = scoresMap;
             attempt.slot_scores = slotScoresMap;
             attempt.question_comments = newCommentsMap;
@@ -3348,7 +3447,7 @@
                 if (nextCandidate) {
                     await selectAttemptForGrading(nextCandidate.id);
                     const toast = Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 1600 });
-                    toast.fire({ icon: 'success', title: `Mark ตรวจแล้ว (${roundedTotal} คะแนน) • เปิดคนถัดไป` });
+                    toast.fire({ icon: 'success', title: `ส่งผลแล้ว (${roundedTotal} คะแนน) • เปิดคนถัดไป` });
                 } else {
                     renderGradingWorkspace(attempt, ansRows);
                     Swal.fire({
@@ -3365,7 +3464,7 @@
             renderGradingWorkspace(attempt, ansRows);
             Swal.fire({
                 icon: 'success',
-                title: 'บันทึกคะแนน & Mark ว่าตรวจแล้ว!',
+                title: 'บันทึกคะแนน & ส่งผลให้นักเรียนแล้ว!',
                 text: `คะแนนรวมสุทธิ: ${roundedTotal} คะแนน`,
                 timer: 1400,
                 showConfirmButton: false
@@ -3390,6 +3489,9 @@
 
             Swal.fire({ title: 'กำลัง Regrade คำตอบทั้งหมด...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
+            const manualQs = currentQuestions.filter(isManualOnlyQuestion);
+            const hasManual = manualQs.length > 0;
+
             for (const att of currentAttempts) {
                 let ansRows = attemptAnswersCache[String(att.id)];
                 if (!ansRows) {
@@ -3409,9 +3511,11 @@
                     const evalRes = evaluateQuestionForGrading(q, rawUserVal);
 
                     if (evalRes.isManual) {
-                        const manualPrev = existingScores[qId] !== undefined ? Number(existingScores[qId]) : 0;
-                        newScoresMap[qId] = manualPrev;
-                        totalSum += manualPrev;
+                        if (existingScores[qId] !== undefined && existingScores[qId] !== null && !Number.isNaN(Number(existingScores[qId]))) {
+                            const manualPrev = Number(existingScores[qId]);
+                            newScoresMap[qId] = manualPrev;
+                            totalSum += manualPrev;
+                        }
                     } else {
                         newScoresMap[qId] = evalRes.earnedPoints;
                         if (evalRes.hasSlots && evalRes.slotDetails.length > 0) {
@@ -3421,8 +3525,16 @@
                     }
                 });
 
+                const allManualScored = hasManual && manualQs.every(mq => {
+                    const v = newScoresMap[String(mq.id)];
+                    return v !== undefined && v !== null && !Number.isNaN(Number(v));
+                });
+                const resolvedStatus = (hasManual && !allManualScored) ? 'pending' : 'graded';
+                const shouldRelease = resolvedStatus === 'graded';
+
                 const roundedTotal = Math.round(totalSum * 100) / 100;
                 writeLocalGradingMeta(att.id, {
+                    grading_status: resolvedStatus,
                     question_scores: newScoresMap,
                     slot_scores: newSlotScoresMap,
                     total_score: roundedTotal
@@ -3431,18 +3543,22 @@
                 const payload = {
                     total_score: roundedTotal,
                     score: roundedTotal,
+                    grading_status: resolvedStatus,
+                    is_released: shouldRelease,
                     question_scores: newScoresMap,
                     updated_at: new Date().toISOString()
                 };
 
                 const { error } = await mySupabase.from('exam_attempts').update(payload).eq('id', att.id);
                 if (error) {
-                    const { question_scores, ...fallback } = payload;
-                    await mySupabase.from('exam_attempts').update(fallback).eq('id', att.id);
+                    const { is_released, grading_status, question_scores, ...fallback } = payload;
+                    await mySupabase.from('exam_attempts').update({ ...fallback, grading_status: resolvedStatus, question_scores: newScoresMap }).eq('id', att.id);
                 }
 
                 att.total_score = roundedTotal;
                 att.score = roundedTotal;
+                att.grading_status = resolvedStatus;
+                att.is_released = shouldRelease;
                 att.question_scores = newScoresMap;
                 att.slot_scores = newSlotScoresMap;
             }
