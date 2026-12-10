@@ -900,6 +900,16 @@
             return Math.round(num * 100) / 100;
         }
 
+        function parseStrictBooleanFlag(val) {
+            if (val === undefined || val === null) return null;
+            if (typeof val === 'boolean') return val;
+            if (typeof val === 'number') return val !== 0;
+            const s = String(val).trim().toLowerCase();
+            if (s === 'true' || s === '1' || s === 'yes') return true;
+            if (s === 'false' || s === '0' || s === 'no' || s === '') return false;
+            return null;
+        }
+
         window.toggleOverviewSidebar = function () {
             isOverviewHidden = !isOverviewHidden;
             const body = document.getElementById('overviewCardBody');
@@ -1131,6 +1141,11 @@
             const resolvedType = String(interactiveCfg.__interactive_type || q.question_type || meta.question_type || 'multiple_choice').toLowerCase();
             const modeStr = String(q.multiple_grading_mode || meta.multiple_grading_mode || '').toLowerCase();
 
+            const explicitMultiFlag =
+                parseStrictBooleanFlag(q.is_multiple_answers) ??
+                parseStrictBooleanFlag(meta.is_multiple_answers) ??
+                parseStrictBooleanFlag(interactiveCfg.is_multiple_answers);
+
             const isBonus = Boolean(
                 q.is_bonus_all ||
                 meta.is_bonus_all ||
@@ -1142,11 +1157,10 @@
                 meta.allow_multi_correct_keys ||
                 modeStr === 'single_multi_key'
             );
-            const isMultiple = !isBonus && !isSingleMultiKey && Boolean(
-                q.is_multiple_answers ||
-                meta.is_multiple_answers ||
-                ['partial', 'at_least_one', 'all'].includes(modeStr)
-            );
+
+            // หากตั้งค่า is_multiple_answers เป็น false ชัดเจน ให้ถือว่าเป็นข้อเลือกตอบคำตอบเดียว (เว้นแต่ตั้ง multiple_grading_mode แบบ multi ชัดเจน)
+            const hasExplicitMultiMode = ['partial', 'at_least_one', 'all'].includes(modeStr) && explicitMultiFlag !== false;
+            const isMultiple = !isBonus && !isSingleMultiKey && (explicitMultiFlag === true || hasExplicitMultiMode);
 
             let cleanGradingMode = 'all';
             if (isBonus) cleanGradingMode = 'bonus_all';
@@ -1229,6 +1243,7 @@
                 is_bonus_all: isBonus,
                 allow_multi_correct_keys: isSingleMultiKey,
                 is_multiple_answers: isMultiple,
+                explicit_single_choice: explicitMultiFlag === false,
                 multiple_grading_mode: cleanGradingMode
             };
         }
@@ -1430,6 +1445,29 @@
             return getChoiceLabels(formatType, defaultCount);
         }
 
+        function splitAnswerKeyStringSafely(trimmed, choicesForEval = []) {
+            if (!trimmed) return [];
+            const cleanChoices = choicesForEval.map(o => normalizeComparablePlainText(o));
+            // หากค่าทั้งก้อนตรงกับข้อความตัวเลือกใดตัวเลือกหนึ่งเป๊ะ (เช่น ตัวเลขมีจุลภาค "1,000") ไม่ต้องแยก
+            if (cleanChoices.length > 0 && cleanChoices.includes(normalizeComparablePlainText(trimmed))) {
+                return [trimmed];
+            }
+            // หากมีเครื่องหมาย ; หรือ | ให้แยกตามนั้นก่อน
+            if (/[;|]/.test(trimmed)) {
+                return trimmed.split(/[;|]/).map(s => s.trim()).filter(Boolean);
+            }
+            // หากมีจุลภาค แต่แต่ละชิ้นเป็นตัวเลขมีคอมม่าคั่นหลักพัน เช่น "1,234" ให้ระวังไม่แยกผิด
+            if (trimmed.includes(',')) {
+                const parts = trimmed.split(',').map(s => s.trim()).filter(Boolean);
+                const looksLikeThousandsFormattedNumber = parts.length === 2 && /^\d{1,3}$/.test(parts[0]) && /^\d{3}$/.test(parts[1]);
+                if (looksLikeThousandsFormattedNumber && !cleanChoices.includes(normalizeComparablePlainText(parts[0])) && !cleanChoices.includes(normalizeComparablePlainText(parts[1]))) {
+                    return [trimmed];
+                }
+                return parts;
+            }
+            return [trimmed];
+        }
+
         function extractCorrectAnswerArray(hydrated, choicesForEval) {
             let rawCorrect =
                 hydrated.correct_answer ??
@@ -1453,10 +1491,10 @@
                         const parsed = JSON.parse(trimmed);
                         rawCorrect = Array.isArray(parsed) ? parsed.flat(Infinity) : [String(parsed)];
                     } catch (_) {
-                        rawCorrect = trimmed.split(/[,;|]/).map(s => s.trim()).filter(Boolean);
+                        rawCorrect = splitAnswerKeyStringSafely(trimmed, choicesForEval);
                     }
                 } else {
-                    rawCorrect = trimmed.split(/[,;|]/).map(s => s.trim()).filter(Boolean);
+                    rawCorrect = splitAnswerKeyStringSafely(trimmed, choicesForEval);
                 }
             } else if (Array.isArray(rawCorrect)) {
                 rawCorrect = rawCorrect.flat(Infinity);
@@ -1648,16 +1686,16 @@
             const rawCorrectArr = extractCorrectAnswerArray(hydrated, choicesForEval);
             if (rawCorrectArr.includes('__BONUS_ALL__')) return roundScore2(fullPoints);
 
-            const correctAnsArr = Array.from(new Set(
-                rawCorrectArr
-                    .map(v => normalizeOptionTokenToIndexStr(v, choicesForEval, { isAnswerKey: true }))
-                    .filter(v => v !== '')
-            )).sort();
+            const normalizedCorrectList = rawCorrectArr
+                .map(v => normalizeOptionTokenToIndexStr(v, choicesForEval, { isAnswerKey: true }))
+                .filter(v => v !== '');
 
+            const correctAnsArr = Array.from(new Set(normalizedCorrectList)).sort();
             if (correctAnsArr.length === 0) return 0;
 
             const isSingleMultiKey = !!hydrated.allow_multi_correct_keys;
-            const isMultiple = !isSingleMultiKey && (!!hydrated.is_multiple_answers || correctAnsArr.length > 1);
+            // บังคับให้เป็นข้อเลือกคำตอบเดียวเมื่อ explicit_single_choice เป็นจริง หรือเมื่อไม่ได้ตั้งเป็นหลายคำตอบและเฉลยเป็นค่าเดียว
+            const isMultiple = !hydrated.explicit_single_choice && !isSingleMultiKey && (!!hydrated.is_multiple_answers || correctAnsArr.length > 1);
 
             const isChoiceMatch = (userToken, targetKey) => {
                 const uNorm = normalizeOptionTokenToIndexStr(userToken, choicesForEval, { isAnswerKey: false });
@@ -1709,7 +1747,12 @@
                 return isExactSet ? roundScore2(fullPoints) : 0;
             }
 
-            const chosenToken = Array.isArray(studentAns) ? studentAns[0] : studentAns;
+            // โหมดคำตอบเดียว (Single Choice): กรณีคำตอบมาเป็น array ให้หยิบตัวเลือกที่เลือกจริง
+            const chosenToken = Array.isArray(studentAns)
+                ? (studentAns.find(x => x !== undefined && x !== null && String(x).trim() !== '') ?? '')
+                : studentAns;
+
+            // หากเฉลยมีหลายตัวเลือกแต่ข้อนี้ถูกระบุว่าเป็น single-choice (เช่น explicit_single_choice) ให้เช็กว่าเลือกตรงกับตัวเลือกใดตัวเลือกหนึ่งในเฉลย
             const matchedSingle = correctAnsArr.some(cKey => isChoiceMatch(chosenToken, cKey));
             return matchedSingle ? roundScore2(fullPoints) : 0;
         }
@@ -2412,7 +2455,8 @@
                         const selectedArr = Array.isArray(ans) ? ans.map(String) : [];
                         isSelected = selectedArr.includes(String(cIdx));
                     } else {
-                        isSelected = String(ans) === String(cIdx);
+                        const chosenSingle = Array.isArray(ans) ? (ans[0] ?? '') : ans;
+                        isSelected = String(chosenSingle) === String(cIdx);
                     }
 
                     const displayLabel = standardLabels[cIdx] || (cIdx + 1);
@@ -2495,7 +2539,8 @@
                     const selectedArr = Array.isArray(ans) ? ans.map(String) : [];
                     isSelected = selectedArr.includes(String(cIdx));
                 } else {
-                    isSelected = String(ans) === String(cIdx);
+                    const chosenSingle = Array.isArray(ans) ? (ans[0] ?? '') : ans;
+                    isSelected = String(chosenSingle) === String(cIdx);
                 }
                 const displayLabel = standardLabels[cIdx] || (cIdx + 1);
                 return `
