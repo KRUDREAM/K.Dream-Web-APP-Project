@@ -551,11 +551,11 @@
 
             let protectedText = text
                 .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => storeMath(expr, true))
-                .replace(/\\[([\s\S]+?)\\]/g, (_, expr) => storeMath(expr, true));
+                .replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => storeMath(expr, true));
 
             protectedText = protectedText
-                .replace(/\\(([\s\S]+?)\\)/g, (_, expr) => storeMath(expr, false))
-                .replace(/(?<!\)\$(?!\$)([^$]+?)(?<!\)\$(?!\$)/g, (_, expr) => storeMath(expr, false));
+                .replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => storeMath(expr, false))
+                .replace(/(?<!\$)(?!\$)([^$\n]+?)(?<!\$)(?!\$)/g, (_, expr) => storeMath(expr, false));
 
             let htmlOutput = '';
             try {
@@ -572,8 +572,7 @@
             }
 
             if (!htmlOutput) {
-                htmlOutput = escapeHtml(protectedText).replace(/
-/g, '<br>');
+                htmlOutput = escapeHtml(protectedText).replace(/\r?\n/g, '<br>');
             }
 
             return htmlOutput.replace(/MATHTOKENBLOCK(\d+)ENDMATHTOKEN/g, (_, idxStr) => {
@@ -803,12 +802,8 @@
                 const uploaded = await uploadFilesToExamStorage(files);
                 const mdSnippet = uploaded.map(item =>
                     item.isImage
-                        ? `
-![${item.name}](${item.url})
-`
-                        : `
-[📥 ${item.name}](${item.url})
-`
+                        ? `\n![${item.name}](${item.url})\n`
+                        : `\n[📥 ${item.name}](${item.url})\n`
                 ).join('');
 
                 insertTextAtTextareaCursor(textareaId, mdSnippet);
@@ -839,9 +834,7 @@
                 if (url && url.trim()) Swal.fire('URL ไม่ถูกต้อง', 'กรุณาใช้ลิงก์ https:// หรือ http://', 'warning');
                 return;
             }
-            insertTextAtTextareaCursor(textareaId, `
-![รูปประกอบ](${safeUrl})
-`);
+            insertTextAtTextareaCursor(textareaId, `\n![รูปประกอบ](${safeUrl})\n`);
             if (previewId) {
                 const prev = document.getElementById(previewId);
                 if (prev) prev.classList.remove('hidden');
@@ -859,12 +852,7 @@
         };
 
         window.insertTableSnippetIntoTextarea = function(textareaId, previewId = null) {
-            const tableTemplate = `
-| หัวตาราง 1 | หัวตาราง 2 | หัวตาราง 3 |
-| :--- | :--- | :--- |
-| ข้อมูล 1 | ข้อมูล 2 | ข้อมูล 3 |
-| ข้อมูล 4 | ข้อมูล 5 | ข้อมูล 6 |
-`;
+            const tableTemplate = `\n| หัวตาราง 1 | หัวตาราง 2 | หัวตาราง 3 |\n| :--- | :--- | :--- |\n| ข้อมูล 1 | ข้อมูล 2 | ข้อมูล 3 |\n| ข้อมูล 4 | ข้อมูล 5 | ข้อมูล 6 |\n`;
             insertTextAtTextareaCursor(textareaId, tableTemplate);
             if (previewId) {
                 const prev = document.getElementById(previewId);
@@ -919,7 +907,7 @@
         };
 
         function buildMarkdownTextareaBlock({ id, label, value, rows = 4, previewId, placeholder = 'พิมพ์ข้อความ รองรับ Markdown ตาราง และสูตรคณิตศาสตร์ $...$ หรือ $$...$$...', showClozeBtn = false }) {
-            const hasPreviewContent = /(\$|\\(|\\[|!\[.*?\]\(.*?\)|\|.*\||\[\[.*?\]\])/.test(value || '');
+            const hasPreviewContent = /(\$|\\\(|\\\[|!\[.*?\]\(.*?\)|\|.*\||\[\[.*?\]\])/.test(value || '');
             return `
                 <div class="space-y-1.5" ondragover="event.preventDefault()" ondrop="handleEditorDropImage(event, '${id}', '${previewId}')">
                     <div class="flex justify-between items-center flex-wrap gap-2">
@@ -933,7 +921,7 @@
                                 $x^2$
                             </button>
                             <button type="button" onclick="insertMathSnippetIntoTextarea('${id}', '${previewId}', '\n$$\\frac{a}{b}$$\n')" class="px-2 py-1 bg-purple-600/15 hover:bg-purple-600/25 text-purple-600 dark:text-purple-300 border border-purple-500/30 rounded-lg text-[10px] font-bold" title="แทรกสมการแยกบรรทัด">
-                                $$\frac{a}{b}$$
+                                $$\\frac{a}{b}$$
                             </button>
                             <button type="button" onclick="insertTableSnippetIntoTextarea('${id}', '${previewId}')" class="px-2 py-1 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 rounded-lg text-[10px] font-bold" title="แทรกตาราง">
                                 <i class="fas fa-table"></i> ตาราง
@@ -2674,7 +2662,7 @@
                 const deleteBtn = i >= 2 ? `<button type="button" onclick="this.parentElement.remove()" class="text-red-500 px-1 mt-1"><i class="fas fa-times"></i></button>` : '';
                 const optInputId = `optField_${i}`;
                 const optPrevId = `optPrev_${i}`;
-                const hasOptPreview = /(\$|\\(|\\[|!\[.*?\]\(.*?\)|\|.*\|)/.test(opt || '');
+                const hasOptPreview = /(\$|\\\(|\\\[|!\[.*?\]\(.*?\)|\|.*\|)/.test(opt || '');
 
                 const optFieldHtml = `
                     <div class="flex-1 space-y-1">
@@ -4094,448 +4082,522 @@
             }
         };
 
-        function exportExamPdfClean(opts = {}) {
-            const items = [...cachedQuestions].map(hydrateQuestionWithFlags).sort(compareQuestionLabels);
-            if (items.length === 0) return;
+function exportExamPdfClean(opts = {}) {
+    const items = [...cachedQuestions].map(hydrateQuestionWithFlags).sort(compareQuestionLabels);
+    if (items.length === 0) return;
 
-            const examTitle = currentExamData?.title || 'ชุดข้อสอบ';
-            const headerText = opts.customHeader || examTitle;
-            const layoutMode = opts.layoutMode || 'auto';
-            const showScratch = opts.showScratch !== false;
-            const formatType = currentExamData?.choice_format || 'num';
-            const standardLabels = getChoiceLabels(formatType, 5);
+    const examTitle = currentExamData?.title || 'ชุดข้อสอบ';
+    const headerText = opts.customHeader || examTitle;
+    const layoutMode = opts.layoutMode || 'auto';
+    const showScratch = opts.showScratch !== false;
+    const formatType = currentExamData?.choice_format || 'num';
+    const standardLabels = getChoiceLabels(formatType, 5);
 
-            const renderQuestionCardForPdf = (q, displayOrderNo, isHalfSlot = false) => {
-                const qType = q.question_type || 'multiple_choice';
-                const qScore = q.score !== undefined && q.score !== null ? Number(q.score) : 1;
-                const cfg = q.interactive_config || {};
-                const isInlineMultiFillBlank = qType === 'fill_blank' && (cfg.layout_mode === 'inline_multi' || (Array.isArray(cfg.blanks) && cfg.blanks.length > 0));
-                const safeMainImg = sanitizeUrl(q.image_url);
-                const mainImgHtml = safeMainImg
-                    ? `<div class="q-main-image-wrap"><img src="${escapeHtml(safeMainImg)}" alt="รูปประกอบโจทย์"></div>`
-                    : '';
+    const renderQuestionCardForPdf = (q, displayOrderNo, isHalfSlot = false) => {
+        const qType = q.question_type || 'multiple_choice';
+        const qScore = q.score !== undefined && q.score !== null && !Number.isNaN(Number(q.score))
+            ? Number(q.score)
+            : 1;
+        const cfg = q.interactive_config || {};
+        const isInlineMultiFillBlank =
+            qType === 'fill_blank' &&
+            (cfg.layout_mode === 'inline_multi' || (Array.isArray(cfg.blanks) && cfg.blanks.length > 0));
 
-                const linkedPassage = q.shared_passage_id
-                    ? sharedPassages.find(sp => String(sp.id) === String(q.shared_passage_id))
-                    : null;
+        const safeMainImg = sanitizeUrl(q.image_url);
+        const mainImgHtml = safeMainImg
+            ? `<div class="q-main-image-wrap"><img src="${escapeHtml(safeMainImg)}" alt="รูปประกอบโจทย์"></div>`
+            : '';
 
-                const passageHtml = linkedPassage ? `
-                    <div class="shared-passage-box">
-                        <div class="shared-passage-title">${escapeHtml(linkedPassage.title || 'ข้อมูลประกอบ')}</div>
-                        <div class="prose-content">${renderMarkdownSafe(linkedPassage.content || '')}</div>
-                    </div>
-                ` : '';
+        const linkedPassage = q.shared_passage_id
+            ? sharedPassages.find(sp => String(sp.id) === String(q.shared_passage_id))
+            : null;
 
-                const rawQText = q.question_text || q.content || '';
-                const questionBodyHtml = (qType === 'dropdown' || qType === 'drag_drop' || qType === 'mixed_cloze' || isInlineMultiFillBlank)
-                    ? renderClozeForStudentPdfHtml(rawQText, qType)
-                    : renderMarkdownSafe(rawQText);
+        const passageHtml = linkedPassage ? `
+            <div class="shared-passage-box">
+                <div class="shared-passage-title">${escapeHtml(linkedPassage.title || 'ข้อมูลประกอบ')}</div>
+                <div class="prose-content">${renderMarkdownSafe(linkedPassage.content || '')}</div>
+            </div>
+        ` : '';
 
-                let answerAreaHtml = '';
-                if (qType === 'essay') {
-                    answerAreaHtml = `<div class="essay-lines"><div class="line"></div><div class="line"></div><div class="line"></div></div>`;
-                } else if (qType === 'fill_blank' && !isInlineMultiFillBlank) {
-                    const unitBadge = cfg.unit ? `<span class="unit-label">${escapeHtml(cfg.unit)}</span>` : '';
-                    answerAreaHtml = `<div class="fill-blank-box"><span>คำตอบ:</span><span class="fill-line"></span>${unitBadge}</div>`;
-                } else if (qType === 'drag_drop') {
-                    const blanks = Array.isArray(cfg.blanks) ? cfg.blanks : [];
-                    const distractors = Array.isArray(cfg.distractors) ? cfg.distractors : [];
-                    const bankWords = Array.from(new Set([...blanks.map(b => b.answer), ...distractors])).filter(Boolean);
-                    if (bankWords.length > 0) {
-                        const shuffledBank = [...bankWords].sort((a, b) => a.localeCompare(b, 'th'));
-                        answerAreaHtml = `<div class="word-bank-box"><strong>ตัวเลือกคำศัพท์:</strong> ${shuffledBank.map(w => `<span class="word-chip">${escapeHtml(w)}</span>`).join(' ')}</div>`;
-                    }
-                } else if (qType === 'multiple_choice' || (!['fill_blank', 'dropdown', 'drag_drop', 'mixed_cloze', 'essay'].includes(qType))) {
-                    const opts = (Array.isArray(q.options) && q.options.length > 0) ? q.options : standardLabels.slice(0, 4);
-                    answerAreaHtml = `<div class="choices-list">` + opts.map((opt, cIdx) => {
-                        const lbl = standardLabels[cIdx] || String.fromCharCode(65 + cIdx);
-                        return `<div class="choice-item"><span class="choice-badge">${escapeHtml(lbl)}.</span><div class="choice-text prose-content">${renderMarkdownSafe(opt)}</div></div>`;
-                    }).join('') + `</div>`;
-                }
+        const rawQText = q.question_text || q.content || '';
+        const bodyHtml = (
+            qType === 'dropdown' ||
+            qType === 'drag_drop' ||
+            qType === 'mixed_cloze' ||
+            isInlineMultiFillBlank
+        )
+            ? renderClozeForStudentPdfHtml(rawQText, qType)
+            : renderMarkdownSafe(rawQText);
 
-                const scratchHtml = showScratch
-                    ? `<div class="scratch-box"><span class="scratch-title">พื้นที่สำหรับทด / เขียนแสดงวิธีทำ</span></div>`
-                    : '';
-
-                return `
-                    <div class="q-card ${isHalfSlot ? 'q-card-half' : 'q-card-auto'}">
-                        <div class="q-header">
-                            <span class="q-num">ข้อที่ ${displayOrderNo}</span>
-                            <span class="q-score">${qScore} คะแนน</span>
-                        </div>
-                        ${passageHtml}
-                        ${mainImgHtml}
-                        <div class="q-body prose-content">${questionBodyHtml}</div>
-                        ${answerAreaHtml}
-                        ${scratchHtml}
-                    </div>
-                `;
-            };
-
-            let pagesBodyHtml = '';
-            if (layoutMode === 'two_per_page') {
-                for (let i = 0; i < items.length; i += 2) {
-                    const topCard = renderQuestionCardForPdf(items[i], i + 1, true);
-                    const bottomCard = items[i + 1]
-                        ? renderQuestionCardForPdf(items[i + 1], i + 2, true)
-                        : `<div class="q-card q-card-half q-card-empty"></div>`;
-                    pagesBodyHtml += `
-                        <section class="print-page two-up-page">
-                            <div class="page-top-banner">${escapeHtml(headerText)}</div>
-                            <div class="two-up-grid">
-                                ${topCard}
-                                ${bottomCard}
+        let answerAreaHtml = '';
+        if (qType === 'multiple_choice') {
+            const fallbackOpts = getChoiceLabels(formatType, 4);
+            const qOpts = (Array.isArray(q.options) && q.options.length > 0) ? q.options : fallbackOpts;
+            answerAreaHtml = `
+                <div class="mc-grid">
+                    ${qOpts.map((optText, i) => {
+                        const lbl = standardLabels[i] || String.fromCharCode(65 + i);
+                        return `
+                            <div class="mc-item">
+                                <span class="mc-badge">${escapeHtml(lbl)}</span>
+                                <span class="mc-text prose-content">${renderMarkdownSafe(optText)}</span>
                             </div>
-                        </section>
-                    `;
-                }
-            } else {
-                const cardsHtml = items.map((q, idx) => renderQuestionCardForPdf(q, idx + 1, false)).join('');
-                pagesBodyHtml = `
-                    <section class="print-page auto-page">
-                        <div class="page-top-banner">${escapeHtml(headerText)}</div>
-                        <div class="auto-questions-flow">
-                            ${cardsHtml}
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        } else if (qType === 'fill_blank' && !isInlineMultiFillBlank) {
+            const unitBadge = cfg.unit ? `<span class="unit-label">${escapeHtml(cfg.unit)}</span>` : '';
+            answerAreaHtml = `
+                <div class="fill-single-row">
+                    <span class="ans-prefix">คำตอบ:</span>
+                    <span class="fill-box"></span>
+                    ${unitBadge}
+                </div>
+            `;
+        } else if (qType === 'drag_drop') {
+            const blanks = Array.isArray(cfg.blanks) ? cfg.blanks : [];
+            const distractors = Array.isArray(cfg.distractors) ? cfg.distractors : [];
+            const wordBank = Array.from(new Set([...blanks.map(b => b?.answer), ...distractors])).filter(Boolean);
+            if (wordBank.length > 0) {
+                answerAreaHtml = `
+                    <div class="word-bank-box">
+                        <div class="word-bank-title">ตัวเลือกคำสำหรับนำไปเติม:</div>
+                        <div class="word-bank-chips">
+                            ${wordBank.map(w => `<span class="word-chip">${escapeHtml(w)}</span>`).join('')}
                         </div>
-                    </section>
+                    </div>
                 `;
             }
+        } else if (qType === 'essay') {
+            answerAreaHtml = `
+                <div class="essay-lines">
+                    <div class="essay-line"></div>
+                    <div class="essay-line"></div>
+                    <div class="essay-line"></div>
+                </div>
+            `;
+        }
 
-            const printWin = window.open('', '_blank', 'width=960,height=800');
-            if (!printWin) {
-                Swal.fire('ไม่สามารถเปิดหน้าต่างพิมพ์ได้', 'กรุณาอนุญาต Pop-up สำหรับหน้าเว็บนี้', 'warning');
-                return;
-            }
+        const scratchHtml = showScratch
+            ? `<div class="scratch-box"><span class="scratch-label">พื้นที่ทดเลข / บันทึก</span></div>`
+            : '';
 
-            printWin.document.open();
-            printWin.document.write(`<!DOCTYPE html>
+        const labelText = (
+            q.question_number !== undefined &&
+            q.question_number !== null &&
+            String(q.question_number).trim() !== ''
+        )
+            ? String(q.question_number).trim()
+            : String(displayOrderNo);
+
+        return `
+            <div class="q-card ${isHalfSlot ? 'q-card-half' : 'q-card-auto'}">
+                <div class="q-header">
+                    <span class="q-num-pill">ข้อที่ ${escapeHtml(labelText)}</span>
+                    <span class="q-score-pill">${escapeHtml(String(qScore))} คะแนน</span>
+                </div>
+                ${passageHtml}
+                ${mainImgHtml}
+                <div class="q-body prose-content">${bodyHtml}</div>
+                ${answerAreaHtml}
+                ${scratchHtml}
+            </div>
+        `;
+    };
+
+    const topHeaderHtml = `
+        <div class="doc-top-header">
+            <h1 class="doc-title">${escapeHtml(headerText)}</h1>
+            <div class="doc-meta">จำนวน ${items.length} ข้อ | รูปแบบ: ${layoutMode === 'two_per_page' ? 'หน้าละ 2 ข้อ' : 'ต่อเนื่อง'}</div>
+        </div>
+    `;
+
+    let pagesHtml = '';
+    if (layoutMode === 'two_per_page') {
+        const chunks = [];
+        for (let i = 0; i < items.length; i += 2) {
+            chunks.push(items.slice(i, i + 2));
+        }
+        pagesHtml = chunks.map((pair, pageIdx) => {
+            const headerInPage = pageIdx === 0 ? topHeaderHtml : '';
+            const pairHtml = pair
+                .map((q, idxInPair) => renderQuestionCardForPdf(q, pageIdx * 2 + idxInPair + 1, true))
+                .join('');
+            const emptySlotHtml = pair.length === 1
+                ? `<div class="q-card q-card-half q-card-empty"></div>`
+                : '';
+            return `<section class="pdf-page two-per-page">${headerInPage}<div class="two-per-page-slot-wrap">${pairHtml}${emptySlotHtml}</div></section>`;
+        }).join('');
+    } else {
+        const cardsHtml = items.map((q, idx) => renderQuestionCardForPdf(q, idx + 1, false)).join('');
+        pagesHtml = `<section class="pdf-page auto-flow">${topHeaderHtml}${cardsHtml}</section>`;
+    }
+
+    const rawKatexHref = document.querySelector('link[href*="katex"]')?.href || 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css';
+    const rawPromptHref = document.querySelector('link[href*="Prompt"]')?.href || 'https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap';
+    const katexCssHref = sanitizeUrl(rawKatexHref) || 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css';
+    const promptFontHref = sanitizeUrl(rawPromptHref) || 'https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap';
+
+    const printHtml = `<!DOCTYPE html>
 <html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <title>${escapeHtml(examTitle)} - PDF</title>
-    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-    <style>
-        @page {
-            size: A4 portrait;
-            margin: 12mm;
-        }
-        * {
-            box-sizing: border-box;
-        }
-        body {
-            font-family: 'Prompt', sans-serif;
-            margin: 0;
-            padding: 0;
-            color: #0f172a;
-            background: #ffffff;
-            font-size: 13px;
-            line-height: 1.55;
-        }
-        .print-toolbar {
-            position: sticky;
-            top: 0;
-            z-index: 50;
-            background: #0f172a;
-            color: #ffffff;
-            padding: 10px 18px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.15);
-        }
-        .print-toolbar button {
-            background: #e11d48;
-            color: #fff;
-            border: none;
-            padding: 8px 16px;
-            border-radius: 8px;
-            font-family: 'Prompt', sans-serif;
-            font-weight: 700;
-            font-size: 12px;
-            cursor: pointer;
-        }
-        .print-toolbar button:hover {
-            background: #be123c;
-        }
-        .page-top-banner {
-            font-weight: 800;
-            font-size: 14px;
-            color: #0f172a;
-            border-bottom: 2px solid #0284c7;
-            padding-bottom: 6px;
-            margin-bottom: 10px;
-        }
-        .auto-page {
-            padding: 4px 2px;
-        }
-        .auto-questions-flow {
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-        }
-        .two-up-page {
-            page-break-after: always;
-            break-after: page;
-            height: 266mm;
-            display: flex;
-            flex-direction: column;
-        }
-        .two-up-page:last-child {
-            page-break-after: auto;
-            break-after: auto;
-        }
-        .two-up-grid {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            min-height: 0;
-        }
-        .q-card {
-            border: 1px solid #cbd5e1;
-            border-radius: 10px;
-            padding: 12px 14px;
-            background: #ffffff;
-        }
-        .q-card-auto {
-            break-inside: avoid;
-            page-break-inside: avoid;
-        }
-        .q-card-half {
-            flex: 1;
-            min-height: 0;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-            break-inside: avoid;
-            page-break-inside: avoid;
-        }
-        .q-card-empty {
-            border-style: dashed;
-            border-color: #e2e8f0;
-            background: #fafafa;
-        }
-        .q-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 8px;
-            padding-bottom: 5px;
-            border-bottom: 1px solid #e2e8f0;
-        }
-        .q-num {
-            font-weight: 800;
-            font-size: 14px;
-            color: #0284c7;
-        }
-        .q-score {
-            font-weight: 700;
-            font-size: 11px;
-            color: #334155;
-            background: #f1f5f9;
-            padding: 2px 8px;
-            border-radius: 999px;
-            border: 1px solid #cbd5e1;
-        }
-        .shared-passage-box {
-            background: #f8fafc;
-            border-left: 3px solid #0d9488;
-            padding: 8px 12px;
-            border-radius: 6px;
-            margin-bottom: 8px;
-            font-size: 12px;
-        }
-        .shared-passage-title {
-            font-weight: 700;
-            color: #0f766e;
-            margin-bottom: 4px;
-            font-size: 11.5px;
-        }
-        .q-main-image-wrap {
-            text-align: center;
-            margin: 8px 0;
-        }
-        .q-main-image-wrap img {
-            max-width: 100%;
-            max-height: 220px;
-            width: auto;
-            height: auto;
-            border-radius: 8px;
-            border: 1px solid #e2e8f0;
-            object-fit: contain;
-        }
-        .q-body {
-            margin-bottom: 8px;
-        }
-        .prose-content p {
-            margin: 0 0 6px 0;
-        }
-        .prose-content p:last-child {
-            margin-bottom: 0;
-        }
-        .prose-content img {
-            max-width: 100%;
-            max-height: 210px;
-            width: auto;
-            height: auto;
-            border-radius: 6px;
-            display: block;
-            margin: 6px auto;
-            object-fit: contain;
-        }
-        .prose-content table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 8px 0;
-            font-size: 11.5px;
-        }
-        .prose-content th,
-        .prose-content td {
-            border: 1px solid #94a3b8;
-            padding: 5px 8px;
-            text-align: left;
-        }
-        .prose-content th {
-            background: #f1f5f9;
-            font-weight: 700;
-        }
-        .choices-list {
-            display: flex;
-            flex-direction: column;
-            gap: 5px;
-            margin-top: 6px;
-        }
-        .choice-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 6px;
-        }
-        .choice-badge {
-            font-weight: 700;
-            min-width: 22px;
-            color: #0f172a;
-        }
-        .choice-text {
-            flex: 1;
-        }
-        .fill-blank-box {
-            margin-top: 8px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 12px;
-        }
-        .fill-line {
-            display: inline-block;
-            width: 220px;
-            border-bottom: 1.5px dashed #475569;
-            height: 18px;
-        }
-        .unit-label {
-            font-weight: 600;
-            color: #475569;
-        }
-        .essay-lines .line {
-            border-bottom: 1px dashed #94a3b8;
-            height: 22px;
-            margin-top: 4px;
-        }
-        .word-bank-box {
-            margin-top: 8px;
-            padding: 8px 10px;
-            border-radius: 8px;
-            background: #f8fafc;
-            border: 1px dashed #94a3b8;
-            font-size: 11.5px;
-        }
-        .word-chip {
-            display: inline-block;
-            padding: 2px 8px;
-            margin: 2px;
-            border-radius: 6px;
-            background: #ffffff;
-            border: 1px solid #cbd5e1;
-            font-weight: 600;
-        }
-        .pdf-blank-slot {
-            display: inline-block;
-            padding: 1px 6px;
-            border: 1px solid #64748b;
-            border-radius: 5px;
-            background: #f8fafc;
-            font-size: 11.5px;
-            font-weight: 600;
-        }
-        .pdf-blank-line {
-            font-weight: 700;
-            color: #334155;
-        }
-        .scratch-box {
-            margin-top: auto;
-            padding-top: 8px;
-            min-height: 44px;
-            border-top: 1px dashed #cbd5e1;
-        }
-        .q-card-auto .scratch-box {
-            margin-top: 10px;
-            min-height: 58px;
-            border: 1px dashed #cbd5e1;
-            border-radius: 8px;
-            padding: 6px 10px;
-        }
-        .scratch-title {
-            font-size: 10.5px;
-            color: #64748b;
-            font-weight: 600;
-        }
-        @media print {
-            .print-toolbar {
-                display: none !important;
-            }
-            body {
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-            }
-        }
-    </style>
+<meta charset="UTF-8">
+<title>${escapeHtml(headerText)} - เอกสารข้อสอบ</title>
+<link href="${escapeHtml(promptFontHref)}" rel="stylesheet">
+<link rel="stylesheet" href="${escapeHtml(katexCssHref)}">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Prompt', sans-serif;
+    color: #0f172a;
+    background: #ffffff;
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .doc-top-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 2px solid #0f172a;
+    flex-shrink: 0;
+  }
+  .doc-title {
+    font-size: 17px;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0;
+  }
+  .doc-meta {
+    font-size: 11px;
+    font-weight: 600;
+    color: #475569;
+    text-align: right;
+  }
+  .pdf-page.auto-flow {
+    width: 100%;
+    padding: 8px 4px;
+  }
+  .pdf-page.two-per-page {
+    display: flex;
+    flex-direction: column;
+    page-break-after: always;
+    break-after: page;
+  }
+  .pdf-page.two-per-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  .two-per-page-slot-wrap {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    gap: 10px;
+  }
+  .q-card {
+    border: 1.25px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: #ffffff;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .q-card.q-card-auto {
+    margin-bottom: 14px;
+  }
+  .q-card.q-card-half {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .q-card.q-card-empty {
+    border-style: dashed;
+    border-color: #e2e8f0;
+    background: #fafafa;
+    min-height: 140px;
+  }
+  .q-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .q-num-pill {
+    font-weight: 800;
+    font-size: 13px;
+    color: #0369a1;
+  }
+  .q-score-pill {
+    font-size: 11px;
+    font-weight: 700;
+    color: #334155;
+    background: #f1f5f9;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+  }
+  .shared-passage-box {
+    background: #f8fafc;
+    border-left: 3px solid #0284c7;
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .shared-passage-title {
+    font-weight: 700;
+    color: #0369a1;
+    margin-bottom: 4px;
+    font-size: 11px;
+  }
+  .q-main-image-wrap {
+    margin: 6px 0 8px;
+    text-align: center;
+  }
+  .q-main-image-wrap img {
+    max-width: 100%;
+    max-height: 220px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+  }
+  .q-body {
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+  .prose-content p {
+    margin: 0 0 6px;
+  }
+  .prose-content p:last-child {
+    margin-bottom: 0;
+  }
+  .prose-content img {
+    max-width: 100%;
+    max-height: 200px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 6px;
+    display: block;
+    margin: 6px auto;
+  }
+  .prose-content table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 6px 0;
+    font-size: 11.5px;
+  }
+  .prose-content th, .prose-content td {
+    border: 1px solid #94a3b8;
+    padding: 4px 8px;
+    text-align: left;
+  }
+  .prose-content th {
+    background: #f1f5f9;
+    font-weight: 700;
+  }
+  .prose-content .katex-display {
+    margin: 6px 0;
+    overflow-x: visible;
+  }
+  .pdf-blank-slot {
+    display: inline-block;
+    padding: 1px 7px;
+    border: 1px solid #64748b;
+    border-radius: 5px;
+    background: #f8fafc;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #1e293b;
+  }
+  .pdf-blank-line {
+    display: inline-block;
+    min-width: 90px;
+    border-bottom: 1.5px solid #334155;
+    color: transparent;
+    user-select: none;
+  }
+  .mc-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+    margin-top: 6px;
+  }
+  .mc-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #fafafa;
+    font-size: 12px;
+  }
+  .mc-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1.5px solid #475569;
+    font-weight: 700;
+    font-size: 11px;
+    color: #0f172a;
+    background: #ffffff;
+    flex-shrink: 0;
+  }
+  .mc-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .fill-single-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .ans-prefix {
+    font-weight: 700;
+    font-size: 12px;
+  }
+  .fill-box {
+    display: inline-block;
+    width: 190px;
+    height: 24px;
+    border: 1.5px solid #64748b;
+    border-radius: 6px;
+    background: #ffffff;
+  }
+  .unit-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #334155;
+  }
+  .word-bank-box {
+    margin-top: 8px;
+    padding: 7px 10px;
+    border: 1px dashed #94a3b8;
+    border-radius: 8px;
+    background: #f8fafc;
+  }
+  .word-bank-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 5px;
+  }
+  .word-bank-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .word-chip {
+    padding: 2px 8px;
+    border: 1px solid #64748b;
+    border-radius: 6px;
+    background: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .essay-lines {
+    margin-top: 6px;
+  }
+  .essay-line {
+    border-bottom: 1px dashed #94a3b8;
+    height: 22px;
+  }
+  .scratch-box {
+    margin-top: 8px;
+    min-height: 54px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    padding: 5px 8px;
+    background: #fcfcfd;
+  }
+  .scratch-label {
+    font-size: 10px;
+    font-weight: 600;
+    color: #94a3b8;
+  }
+  @media print {
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+    .pdf-page.two-per-page {
+      min-height: calc(297mm - 20mm);
+    }
+    .pdf-page.two-per-page .q-card.q-card-half {
+      flex: 1 1 0;
+    }
+    .pdf-page.two-per-page .q-card.q-card-half .scratch-box {
+      flex: 1 1 auto;
+      min-height: 44px;
+    }
+  }
+</style>
 </head>
 <body>
-    <div class="print-toolbar">
-        <div style="font-size:12px;font-weight:700;">📄 ตัวอย่างเอกสารข้อสอบสำหรับบันทึกเป็น PDF (${items.length} ข้อ)</div>
-        <button type="button" onclick="window.print()">🖨️ พิมพ์ / บันทึกเป็น PDF</button>
-    </div>
-    ${pagesBodyHtml}
-    <script>
-        window.addEventListener('load', function() {
-            const imgs = Array.from(document.images || []);
-            if (imgs.length === 0) {
-                setTimeout(() => window.print(), 250);
-                return;
-            }
-            let done = 0;
-            const checkAllLoaded = () => {
-                done++;
-                if (done >= imgs.length) {
-                    setTimeout(() => window.print(), 300);
-                }
-            };
-            imgs.forEach(img => {
-                if (img.complete) checkAllLoaded();
-                else {
-                    img.addEventListener('load', checkAllLoaded, { once: true });
-                    img.addEventListener('error', checkAllLoaded, { once: true });
-                }
-            });
-        });
-    <\/script>
-</body>
-</html>`);
-            printWin.document.close();
-        }
+  ${pagesHtml}
+  <script>
+    (function() {
+      function waitForImages() {
+        const imgs = Array.from(document.images || []);
+        if (imgs.length === 0) return Promise.resolve();
+        return Promise.all(imgs.map(img => {
+          if (img.complete) return Promise.resolve();
+          return new Promise(resolve => {
+            img.addEventListener('load', resolve, { once: true });
+            img.addEventListener('error', resolve, { once: true });
+          });
+        }));
+      }
 
-        initPage();
-    </script>
+      function waitForFonts() {
+        if (document.fonts && document.fonts.ready) {
+          return document.fonts.ready.catch(function() {});
+        }
+        return Promise.resolve();
+      }
+
+      window.addEventListener('load', function() {
+        const readyPromise = Promise.all([waitForFonts(), waitForImages()]);
+        const timeoutPromise = new Promise(function(resolve) {
+          setTimeout(resolve, 2500);
+        });
+        Promise.race([readyPromise, timeoutPromise]).then(function() {
+          setTimeout(function() {
+            window.print();
+          }, 150);
+        });
+      });
+    })();
+  <\/script>
+</body>
+</html>`;
+
+    const printWin = window.open('', '_blank');
+    if (!printWin) {
+        Swal.fire('ไม่สามารถเปิดหน้าต่างพิมพ์ได้', 'กรุณาอนุญาต Pop-up ในเบราว์เซอร์เพื่อส่งออกไฟล์ PDF', 'warning');
+        return;
+    }
+    printWin.document.open();
+    printWin.document.write(printHtml);
+    printWin.document.close();
+}
+
+initPage() ;
+</script>
 </body>
 </html>
