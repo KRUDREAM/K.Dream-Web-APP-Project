@@ -593,7 +593,7 @@
         <div class="hitech-card p-5 rounded-2xl space-y-3">
             <div
                 class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
                     <h3
                         class="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-2">
                         <i class="fas fa-clock text-sky-500"></i> รายการ Slot วันที่: <span id="selectedDateText"
@@ -602,25 +602,33 @@
                     <span
                         class="px-2.5 py-0.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 rounded-lg text-[10px] font-bold"
                         id="slotCountBadge">0 ช่วงเวลา</span>
+                    <span
+                        class="px-2.5 py-0.5 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-lg text-[10px] font-extrabold"
+                        id="selectedSlotCountBadge">ติ๊กแล้ว 0 รายการ</span>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
-                    <button onclick="toggleSelectAllDailySlots()"
+                    <button type="button" onclick="toggleSelectAllDailySlots()"
                         class="px-2.5 py-1.5 bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-sky-500 hover:text-white rounded-xl text-[11px] font-bold transition-all border border-slate-200 dark:border-slate-700"
                         title="เลือก/ไม่เลือกทั้งหมดในวันนี้">
                         <i class="fas fa-check-square mr-1"></i> เลือกทั้งหมด
                     </button>
-                    <button onclick="deleteSelectedSlots()"
+                    <button type="button" onclick="clearSelectedDailySlots()"
+                        class="px-2.5 py-1.5 bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 hover:bg-amber-500 hover:text-white rounded-xl text-[11px] font-bold transition-all border border-slate-200 dark:border-slate-700"
+                        title="ล้างเครื่องหมายติ๊กทั้งหมด">
+                        <i class="fas fa-eraser mr-1"></i> ล้างติ๊ก
+                    </button>
+                    <button type="button" onclick="deleteSelectedSlots()"
                         class="px-2.5 py-1.5 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white rounded-xl text-[11px] font-bold transition-all border border-red-500/20"
                         title="ลบ Slot ที่ติ๊กเลือก">
                         <i class="fas fa-trash-alt mr-1"></i> ลบที่เลือก
                     </button>
-                    <button onclick="deleteSlotsForSelectedDate()"
+                    <button type="button" onclick="deleteSlotsForSelectedDate()"
                         class="px-2.5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-xl text-[11px] font-bold transition-all shadow-sm"
                         title="ลบ Slot ว่างทั้งหมดในวันนี้ทีเดียว">
                         <i class="fas fa-calendar-times mr-1"></i> ลบทั้งวัน
                     </button>
-                    <button onclick="exportSelectedDateExcel()"
+                    <button type="button" onclick="exportSelectedDateExcel()"
                         class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[11px] font-bold transition-all shadow-sm"
                         title="ส่งออก Excel เฉพาะวันนี้">
                         <i class="fas fa-file-excel mr-1"></i> Excel
@@ -1037,6 +1045,7 @@
         let displayedYear = new Date().getFullYear();
         let displayedMonth = new Date().getMonth();
         let selectedDateStr = toLocalDateKey(new Date());
+        let selectedDailySlotIds = new Set();
         let historyRangeDays = 7;
         let isInitialLoaded = false;
 
@@ -1409,13 +1418,12 @@
             await loadBookedStudents();
             setupConsultRealtime();
 
-            // รีเฟรชสถานะเวลา/ตัวนับถอยหลังและข้อมูลอัตโนมัติ
+            // รีเฟรชสถานะเวลา/ตัวนับถอยหลังและสถิติโดยไม่ทำลายการติ๊กเลือก Slot ของแอดมิน
             setInterval(() => {
                 updateStatusDisplay();
                 updateStatOverview();
                 renderHistoricalBookingStats();
                 renderCalendar();
-                renderSlotsForSelectedDate();
             }, 30000);
 
             // Auto-resync เมื่อสลับแท็บกลับมาใช้งานหน้าเว็บ
@@ -1438,7 +1446,6 @@
                     .order('created_at', { ascending: false });
                 if (!error && data) {
                     allConsultTasksCache = data;
-                    // หาก Modal โปรไฟล์นักเรียนกำลังเปิดอยู่ ให้อัปเดต Dropdown และประวัติรอบ Consult ทันที
                     const modal = document.getElementById('studentProfileModal');
                     if (modal && !modal.classList.contains('hidden') && activeProfileStudentId) {
                         refreshStudentProfileModalTaskDropdown();
@@ -1781,7 +1788,6 @@
                 mySupabase.removeChannel(consultAcademicChannel);
             }
 
-            // Channel 1: ตารางระบบ Consult หลัก (Slots, Settings, Quotas, Tasks, Task Records)
             consultMainChannel = mySupabase
                 .channel('consult_manager_core_rt')
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'consult_slots' }, () => {
@@ -1789,7 +1795,7 @@
                     debounceRealtimeTask('slots', () => {
                         loadAllSlots();
                         loadBookedStudents();
-                    }, 180);
+                    }, 300);
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'consult_settings' }, (payload) => {
                     triggerRealtimePulse('SETTINGS SYNCED');
@@ -1805,7 +1811,7 @@
                         renderAllowedCoursesCheckboxes();
                         renderBlockedStudentsCheckboxes();
                     } else {
-                        debounceRealtimeTask('settings', () => loadSettings(), 250);
+                        debounceRealtimeTask('settings', () => loadSettings(), 350);
                     }
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'consult_quotas' }, () => {
@@ -1813,11 +1819,11 @@
                     debounceRealtimeTask('quotas', () => {
                         loadAllSlots();
                         loadBookedStudents();
-                    }, 250);
+                    }, 350);
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'consult_tasks' }, () => {
                     triggerRealtimePulse('TASKS SYNCED');
-                    debounceRealtimeTask('tasks', () => loadConsultTasksList(), 250);
+                    debounceRealtimeTask('tasks', () => loadConsultTasksList(), 350);
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'consult_task_records' }, (payload) => {
                     triggerRealtimePulse('RECORD SYNCED');
@@ -1844,7 +1850,6 @@
                     }
                 });
 
-            // Channel 2: ตารางข้อมูลนักเรียน คอร์ส และการสอบ (Profiles, Courses, Enrollments, Exam Attempts)
             consultAcademicChannel = mySupabase
                 .channel('consult_manager_academic_rt')
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
@@ -1853,23 +1858,23 @@
                         await loadProfilesOnly();
                         loadAllSlots();
                         loadBookedStudents();
-                    }, 400);
+                    }, 450);
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'courses' }, () => {
                     triggerRealtimePulse('COURSES SYNCED');
-                    debounceRealtimeTask('courses', () => loadCoursesAndEnrollments(), 400);
+                    debounceRealtimeTask('courses', () => loadCoursesAndEnrollments(), 450);
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'enrollments' }, () => {
                     triggerRealtimePulse('ENROLL SYNCED');
-                    debounceRealtimeTask('enrollments', () => loadCoursesAndEnrollments(), 400);
+                    debounceRealtimeTask('enrollments', () => loadCoursesAndEnrollments(), 450);
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'course_enrollments' }, () => {
                     triggerRealtimePulse('ENROLL SYNCED');
-                    debounceRealtimeTask('enrollments', () => loadCoursesAndEnrollments(), 400);
+                    debounceRealtimeTask('enrollments', () => loadCoursesAndEnrollments(), 450);
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_attempts' }, () => {
                     triggerRealtimePulse('EXAM SYNCED');
-                    debounceRealtimeTask('attempts', () => loadAttemptsAndExamsOnly(), 450);
+                    debounceRealtimeTask('attempts', () => loadAttemptsAndExamsOnly(), 500);
                 })
                 .subscribe();
         }
@@ -2062,6 +2067,12 @@
                 .order('start_time', { ascending: true });
 
             allSlots = data || [];
+            // ล้าง ID ที่ไม่มีอยู่ใน allSlots แล้วออก เพื่อให้ set เก็บเฉพาะ Slot ที่มีจริง
+            const validIds = new Set(allSlots.map(s => String(s.id)));
+            selectedDailySlotIds.forEach(id => {
+                if (!validIds.has(String(id))) selectedDailySlotIds.delete(id);
+            });
+
             updateStatOverview();
             renderHistoricalBookingStats();
             renderCalendar();
@@ -2296,6 +2307,29 @@
             renderSlotsForSelectedDate();
         }
 
+        function updateSelectedSlotCounterUI() {
+            const badge = document.getElementById('selectedSlotCountBadge');
+            if (badge) {
+                badge.textContent = `ติ๊กแล้ว ${selectedDailySlotIds.size} รายการ`;
+            }
+        }
+
+        function toggleDailySlotSelection(slotId, checkedState = null) {
+            const idStr = String(slotId);
+            if (!idStr) return;
+            if (typeof checkedState === 'boolean') {
+                if (checkedState) selectedDailySlotIds.add(idStr);
+                else selectedDailySlotIds.delete(idStr);
+            } else {
+                if (selectedDailySlotIds.has(idStr)) selectedDailySlotIds.delete(idStr);
+                else selectedDailySlotIds.add(idStr);
+            }
+
+            const cb = document.querySelector(`input[name="dailySlotCheckbox"][data-slot-id="${CSS.escape(idStr)}"]`);
+            if (cb) cb.checked = selectedDailySlotIds.has(idStr);
+            updateSelectedSlotCounterUI();
+        }
+
         function renderSlotsForSelectedDate() {
             const [y, m, d] = selectedDateStr.split('-').map(Number);
             const dateFormatted = new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('th-TH', { dateStyle: 'long' });
@@ -2309,6 +2343,7 @@
             document.getElementById('slotCountBadge').textContent = `${bookedSlots.length + availableSlots.length} ช่วงเวลา (ว่าง ${availableSlots.length})`;
             document.getElementById('dailyBookedCount').textContent = bookedSlots.length;
             document.getElementById('dailyAvailableCount').textContent = availableSlots.length;
+            updateSelectedSlotCounterUI();
 
             const bookedContainer = document.getElementById('dailyBookedSlotsContainer');
             const availableContainer = document.getElementById('dailyAvailableSlotsContainer');
@@ -2317,25 +2352,27 @@
                 bookedContainer.innerHTML = `<div class="text-center py-4 text-slate-400 text-xs">ไม่มีคิวจองในวันนี้</div>`;
             } else {
                 bookedContainer.innerHTML = bookedSlots.map(s => {
+                    const idStr = String(s.id);
+                    const isCheckedAttr = selectedDailySlotIds.has(idStr) ? 'checked' : '';
                     const startStr = new Date(s.start_time).toLocaleTimeString('th-TH', { timeStyle: 'short' });
                     const endStr = new Date(s.end_time).toLocaleTimeString('th-TH', { timeStyle: 'short' });
                     const studentName = (s.profiles && s.profiles.full_name) ? s.profiles.full_name : 'นักเรียน';
                     const studentId = s.student_id;
                     return `
-                        <div class="p-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-500/40 flex justify-between items-center text-xs shadow-sm">
-                            <div class="flex items-center gap-2">
-                                <input type="checkbox" name="dailySlotCheckbox" value="${s.id}" class="w-4 h-4 accent-emerald-500 rounded shrink-0 cursor-pointer">
-                                <div>
+                        <div onclick="toggleDailySlotSelection('${escapeHtml(idStr)}')" class="p-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-500/40 flex justify-between items-center text-xs shadow-sm cursor-pointer hover:border-emerald-500 transition-all">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <input type="checkbox" name="dailySlotCheckbox" data-slot-id="${escapeHtml(idStr)}" value="${escapeHtml(idStr)}" ${isCheckedAttr} onclick="event.stopPropagation(); toggleDailySlotSelection('${escapeHtml(idStr)}', this.checked)" class="w-4 h-4 accent-emerald-500 rounded shrink-0 cursor-pointer">
+                                <div class="min-w-0">
                                     <span class="font-extrabold text-slate-900 dark:text-white"><i class="far fa-clock mr-1 text-emerald-500"></i> ${startStr} - ${endStr} น.</span>
                                     <div class="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold mt-0.5 flex items-center gap-1.5 flex-wrap">
                                         <span>จองโดย: ${escapeHtml(studentName)}</span>
-                                        ${studentId ? `<button onclick="viewIndividualStudentProfile('${studentId}')" class="text-[10px] px-2 py-0.5 bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white rounded-md font-bold transition-all shadow-sm"><i class="fas fa-user-circle mr-1"></i> ดูโปรไฟล์ & Consult</button>` : ''}
+                                        ${studentId ? `<button type="button" onclick="event.stopPropagation(); viewIndividualStudentProfile('${studentId}')" class="text-[10px] px-2 py-0.5 bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white rounded-md font-bold transition-all shadow-sm"><i class="fas fa-user-circle mr-1"></i> ดูโปรไฟล์ & Consult</button>` : ''}
                                     </div>
                                 </div>
                             </div>
-                            <div class="flex gap-1.5 shrink-0">
-                                <button onclick="cancelStudentBooking('${s.id}', '${s.student_id}', '${escapeHtml(studentName)}')" class="px-2.5 py-1 bg-amber-500/10 text-amber-500 hover:bg-amber-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ยกเลิก</button>
-                                <button onclick="deleteSlot('${s.id}')" class="px-2.5 py-1 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ลบ</button>
+                            <div class="flex gap-1.5 shrink-0" onclick="event.stopPropagation()">
+                                <button type="button" onclick="cancelStudentBooking('${escapeHtml(idStr)}', '${studentId}', '${escapeHtml(studentName)}')" class="px-2.5 py-1 bg-amber-500/10 text-amber-500 hover:bg-amber-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ยกเลิก</button>
+                                <button type="button" onclick="deleteSlot('${escapeHtml(idStr)}')" class="px-2.5 py-1 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ลบ</button>
                             </div>
                         </div>
                     `;
@@ -2346,20 +2383,22 @@
                 availableContainer.innerHTML = `<div class="text-center py-4 text-slate-400 text-xs">ไม่มี Slot ว่างในวันที่เลือก</div>`;
             } else {
                 availableContainer.innerHTML = availableSlots.map(s => {
+                    const idStr = String(s.id);
+                    const isCheckedAttr = selectedDailySlotIds.has(idStr) ? 'checked' : '';
                     const startStr = new Date(s.start_time).toLocaleTimeString('th-TH', { timeStyle: 'short' });
                     const endStr = new Date(s.end_time).toLocaleTimeString('th-TH', { timeStyle: 'short' });
                     const isPast = new Date(s.start_time).getTime() <= Date.now();
                     return `
-                        <div class="p-2.5 rounded-xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-500/40 flex justify-between items-center text-xs shadow-sm">
-                            <div class="flex items-center gap-2">
-                                <input type="checkbox" name="dailySlotCheckbox" value="${s.id}" class="w-4 h-4 accent-sky-500 rounded shrink-0 cursor-pointer">
-                                <div>
+                        <div onclick="toggleDailySlotSelection('${escapeHtml(idStr)}')" class="p-2.5 rounded-xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-500/40 flex justify-between items-center text-xs shadow-sm cursor-pointer hover:border-sky-500 transition-all">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <input type="checkbox" name="dailySlotCheckbox" data-slot-id="${escapeHtml(idStr)}" value="${escapeHtml(idStr)}" ${isCheckedAttr} onclick="event.stopPropagation(); toggleDailySlotSelection('${escapeHtml(idStr)}', this.checked)" class="w-4 h-4 accent-sky-500 rounded shrink-0 cursor-pointer">
+                                <div class="min-w-0">
                                     <span class="font-extrabold text-slate-900 dark:text-white"><i class="far fa-clock mr-1 text-sky-500"></i> ${startStr} - ${endStr} น.</span>
                                     <div class="text-[10px] text-sky-600 dark:text-sky-400 font-semibold mt-0.5">สถานะ: ว่าง${isPast ? ' (ผ่านไปแล้ว)' : ''}</div>
                                 </div>
                             </div>
-                            <div class="flex gap-1.5">
-                                <button onclick="deleteSlot('${s.id}')" class="px-2.5 py-1 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ลบ</button>
+                            <div class="flex gap-1.5 shrink-0" onclick="event.stopPropagation()">
+                                <button type="button" onclick="deleteSlot('${escapeHtml(idStr)}')" class="px-2.5 py-1 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ลบ</button>
                             </div>
                         </div>
                     `;
@@ -2368,20 +2407,44 @@
         }
 
         function toggleSelectAllDailySlots() {
-            const checkboxes = document.querySelectorAll('input[name="dailySlotCheckbox"]');
-            const allChecked = Array.from(checkboxes).every(cb => cb.checked);
-            checkboxes.forEach(cb => cb.checked = !allChecked);
+            const checkboxes = Array.from(document.querySelectorAll('input[name="dailySlotCheckbox"]'));
+            if (checkboxes.length === 0) return;
+            const allChecked = checkboxes.every(cb => selectedDailySlotIds.has(String(cb.dataset.slotId || cb.value)));
+            checkboxes.forEach(cb => {
+                const idStr = String(cb.dataset.slotId || cb.value);
+                if (allChecked) {
+                    selectedDailySlotIds.delete(idStr);
+                    cb.checked = false;
+                } else {
+                    selectedDailySlotIds.add(idStr);
+                    cb.checked = true;
+                }
+            });
+            updateSelectedSlotCounterUI();
+        }
+
+        function clearSelectedDailySlots() {
+            selectedDailySlotIds.clear();
+            document.querySelectorAll('input[name="dailySlotCheckbox"]').forEach(cb => {
+                cb.checked = false;
+            });
+            updateSelectedSlotCounterUI();
         }
 
         async function deleteSelectedSlots() {
-            const checkedBoxes = document.querySelectorAll('input[name="dailySlotCheckbox"]:checked');
-            if (checkedBoxes.length === 0) {
+            // รวม ID จาก Set และจาก checkbox บนหน้าจอที่ถูกติ๊กอยู่
+            const domCheckedIds = Array.from(document.querySelectorAll('input[name="dailySlotCheckbox"]:checked'))
+                .map(cb => String(cb.dataset.slotId || cb.value))
+                .filter(Boolean);
+            domCheckedIds.forEach(id => selectedDailySlotIds.add(id));
+
+            const slotIds = Array.from(selectedDailySlotIds);
+            if (slotIds.length === 0) {
                 Swal.fire('ยังไม่ได้เลือก', 'กรุณาติ๊กเลือก Slot ที่ต้องการลบอย่างน้อย 1 รายการ', 'warning');
                 return;
             }
 
-            const slotIds = Array.from(checkedBoxes).map(cb => cb.value);
-            const bookedSelected = allSlots.filter(s => slotIds.includes(s.id) && s.status === 'booked');
+            const bookedSelected = allSlots.filter(s => slotIds.includes(String(s.id)) && s.status === 'booked');
             if (bookedSelected.length > 0) {
                 Swal.fire('ไม่สามารถลบได้', `มีรายการที่ถูกนักเรียนจองคิวไปแล้ว ${bookedSelected.length} รายการ กรุณาย้ายหรือยกเลิกการจองของนักเรียนออกก่อน`, 'warning');
                 return;
@@ -2401,9 +2464,11 @@
                 Swal.fire({ title: 'กำลังลบ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
                 const { error } = await mySupabase.from('consult_slots').delete().in('id', slotIds);
                 if (!error) {
+                    slotIds.forEach(id => selectedDailySlotIds.delete(String(id)));
+                    updateSelectedSlotCounterUI();
                     await logHistory(`ลบ Slot แบบเลือกจำนวน ${slotIds.length} รายการ`);
                     Swal.fire({ icon: 'success', title: 'ลบสำเร็จเรียบร้อย', timer: 1200, showConfirmButton: false });
-                    loadAllSlots();
+                    await loadAllSlots();
                 } else {
                     Swal.fire('เกิดข้อผิดพลาด', error.message, 'error');
                 }
@@ -2470,6 +2535,8 @@
                 await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null });
                 const { error } = await mySupabase.from('consult_slots').delete().neq('id', '00000000-0000-0000-0000-000000000000');
                 if (!error) {
+                    selectedDailySlotIds.clear();
+                    updateSelectedSlotCounterUI();
                     await logHistory('ลบ Slot ทั้งหมดในระบบ (Clear Data)');
 
                     if (typeof logSystemAction === 'function') {
@@ -2597,6 +2664,8 @@
                 if (slotIdsToDelete.length > 0) {
                     const { error } = await mySupabase.from('consult_slots').delete().in('id', slotIdsToDelete);
                     if (!error) {
+                        slotIdsToDelete.forEach(id => selectedDailySlotIds.delete(String(id)));
+                        updateSelectedSlotCounterUI();
                         await logHistory(`ลบ Slot ทั้งหมดของวันที่ ${selectedDateStr}`);
                         Swal.fire({ icon: 'success', title: 'ลบเรียบร้อยแล้ว', timer: 1200, showConfirmButton: false });
                         loadAllSlots();
@@ -4274,31 +4343,30 @@
                     <h2>ใบรายงานสรุปผลการเรียนรายบุคคล</h2>
                     <p>ระบบศูนย์วิเคราะห์ผลคะแนน LMS</p>
                     <div class="box">
-                        <p>ชื่อ-นามสกุล: <strong>${escapeHtml(name)}</strong></p>
-                        <p>รหัสนักเรียน: <strong>${escapeHtml(studentIdCode)}</strong></p>
-                        <p>จำนวนชุดข้อสอบที่ทำแล้ว: <strong>${studentAttempts.length} ชุด</strong></p>
-                        <p>คะแนนสะสมรวม: <strong>${totalScore} คะแนน</strong> | คะแนนเฉลี่ย: <strong>${avg}</strong></p>
+                        <p>ชื่อ-นามสกุล: <strong>${escapeHtml(name)}</strong> (รหัส: ${escapeHtml(studentIdCode)})</p>
+                        <p>จำนวนชุดข้อสอบที่ทำ: <strong>${studentAttempts.length} ชุด</strong></p>
+                        <p>คะแนนรวมทั้งหมด: <strong>${totalScore} คะแนน</strong></p>
+                        <p>คะแนนเฉลี่ยต่อชุด: <strong>${avg} คะแนน</strong></p>
                     </div>
                     <h3>ประวัติการทำข้อสอบ</h3>
                     <table>
-                        <tr><th>ลำดับ</th><th>ชุดข้อสอบ</th><th>คะแนนที่ได้</th><th>วันที่ทำข้อสอบ</th></tr>
+                        <tr><th>ลำดับ</th><th>ชุดข้อสอบ</th><th>คะแนน</th><th>วันที่ทำ</th></tr>
             `);
 
             studentAttempts.forEach((att, idx) => {
-                const exam = allExamsCache.find(e => String(e.id) === String(att.exam_id)) || null;
+                const exam = allExamsCache.find(e => String(e.id) === String(att.exam_id));
                 const examTitle = exam ? exam.title : `ข้อสอบรหัส: ${att.exam_id}`;
                 const qs = questionsByExamCache[String(att.exam_id)] || [];
                 const ansMap = att.id ? examAnswersByAttemptCache[String(att.id)] : null;
                 const calc = computeAttemptScoreFromQuestions(att, qs, exam, ansMap);
-                const scoreLabel = calc.maxScore > 0 ? `${calc.score} / ${calc.maxScore} คะแนน` : `${calc.score} คะแนน`;
+                const scoreText = calc.maxScore > 0 ? `${calc.score} / ${calc.maxScore} คะแนน` : `${calc.score} คะแนน`;
                 const submitTime = att.submission_time || att.submitted_at || att.created_at;
                 const dateStr = submitTime ? new Date(submitTime).toLocaleDateString('th-TH') : '-';
-
                 printWindow.document.write(`
                     <tr>
                         <td>${idx + 1}</td>
                         <td>${escapeHtml(examTitle)}</td>
-                        <td><strong>${scoreLabel}</strong></td>
+                        <td>${scoreText}</td>
                         <td>${dateStr}</td>
                     </tr>
                 `);
@@ -4309,214 +4377,132 @@
         }
 
         async function openRescheduleModal(oldSlotId, studentId, studentName) {
-            const nowIso = new Date().toISOString();
-            const nowMs = Date.now();
-            const { data: rawAvailableSlots } = await mySupabase.from('consult_slots').select('*').eq('status', 'available').gt('end_time', nowIso).order('start_time', { ascending: true });
-            const availableSlots = (rawAvailableSlots || []).filter(s => isSlotUpcomingAvailable(s, nowMs));
-
+            const availableSlots = allSlots.filter(s => s.status === 'available');
             if (availableSlots.length === 0) {
-                Swal.fire('ไม่พบ Slot ว่างที่เหลือจากตอนนี้', 'กรุณาสร้าง Slot ว่างใหม่ก่อนย้ายเวลา', 'warning');
+                Swal.fire('ไม่มี Slot ว่าง', 'ไม่มีช่วงเวลาว่างให้ย้ายคิวได้ในขณะนี้', 'warning');
                 return;
             }
 
-            let resYear = new Date().getFullYear();
-            let resMonth = new Date().getMonth();
-            let selectedResDate = toLocalDateKey(availableSlots[0].start_time);
+            let optionsHtml = availableSlots.map(s => {
+                const startStr = new Date(s.start_time).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+                return `<option value="${s.id}">${startStr}</option>`;
+            }).join('');
 
-            function renderResCalendarHtml() {
-                const monthNames = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
-                let daysHtml = '';
-                const firstDayIndex = new Date(resYear, resMonth, 1).getDay();
-                const totalDays = new Date(resYear, resMonth + 1, 0).getDate();
+            const { value: newSlotId } = await Swal.fire({
+                title: `ย้ายคิว Consult ของ ${studentName}`,
+                html: `<select id="rescheduleSlotSelect" class="w-full p-2.5 bg-slate-100 border border-slate-300 rounded-xl text-xs text-slate-900 mt-2">${optionsHtml}</select>`,
+                showCancelButton: true,
+                confirmButtonText: 'ยืนยันย้ายคิว',
+                cancelButtonText: 'ยกเลิก',
+                preConfirm: () => document.getElementById('rescheduleSlotSelect').value
+            });
 
-                for (let i = 0; i < firstDayIndex; i++) { daysHtml += `<div></div>`; }
+            if (newSlotId) {
+                Swal.fire({ title: 'กำลังย้ายคิว...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-                for (let day = 1; day <= totalDays; day++) {
-                    const mStr = String(resMonth + 1).padStart(2, '0');
-                    const dStr = String(day).padStart(2, '0');
-                    const dKey = `${resYear}-${mStr}-${dStr}`;
-                    const slotsCount = availableSlots.filter(s => toLocalDateKey(s.start_time) === dKey).length;
-
-                    let bgClass = 'bg-slate-100 dark:bg-darkinput text-slate-400 border border-slate-200 dark:border-slate-700';
-                    if (slotsCount > 0) {
-                        bgClass = 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 font-bold border border-sky-500/30 cursor-pointer hover:bg-sky-500 hover:text-white';
-                    }
-                    const isSel = selectedResDate === dKey ? 'ring-2 ring-sky-500 font-extrabold bg-sky-500 text-white border-transparent' : '';
-
-                    daysHtml += `<div onclick="window.selectResDate('${dKey}')" class="res-day-cell p-2 rounded-xl text-center text-xs ${bgClass} ${isSel} transition-all select-none" data-date="${dKey}">
-                        <div>${day}</div>
-                        <div class="text-[9px] mt-0.5 opacity-80">${slotsCount > 0 ? slotsCount + ' ว่าง' : ''}</div>
-                    </div>`;
-                }
-
-                return `
-                    <div class="text-left space-y-4">
-                        <div class="p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/30 border border-sky-500/30 text-xs text-sky-900 dark:text-sky-200">
-                            กำลังย้ายคิวของ: <strong class="text-sky-600 dark:text-sky-400">${escapeHtml(studentName)}</strong>
-                        </div>
-                        <div class="space-y-2">
-                            <div class="flex justify-between items-center px-1">
-                                <span class="font-bold text-xs text-slate-700 dark:text-slate-300" id="resMonthLabel">${monthNames[resMonth]} ${resYear + 543}</span>
-                                <div class="flex gap-1">
-                                    <button onclick="window.changeResMonth(-1)" class="w-7 h-7 bg-slate-100 dark:bg-darkinput border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-sky-500 hover:text-white text-slate-700 dark:text-slate-200 transition-all"><i class="fas fa-chevron-left text-[10px]"></i></button>
-                                    <button onclick="window.changeResMonth(1)" class="w-7 h-7 bg-slate-100 dark:bg-darkinput border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-sky-500 hover:text-white text-slate-700 dark:text-slate-200 transition-all"><i class="fas fa-chevron-right text-[10px]"></i></button>
-                                </div>
-                            </div>
-                            <div class="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold text-slate-400">
-                                <div>อา</div><div>จ</div><div>อ</div><div>พ</div><div>พฤ</div><div>ศ</div><div>ส</div>
-                            </div>
-                            <div id="resCalGrid" class="grid grid-cols-7 gap-1.5">${daysHtml}</div>
-                        </div>
-                        <div class="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                            <span class="font-bold text-xs text-slate-700 dark:text-slate-300 block">เลือกเวลาใหม่ (คลิกเพื่อย้ายทันที):</span>
-                            <div id="resTimeSlots" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto pr-1"></div>
-                        </div>
-                    </div>
-                `;
-            }
-
-            window.renderResSlotsForDate = (dateStr) => {
-                selectedResDate = dateStr;
-                const container = document.getElementById('resTimeSlots');
-                if (!container) return;
-                const filtered = availableSlots.filter(s => toLocalDateKey(s.start_time) === dateStr);
-                if (filtered.length === 0) {
-                    container.innerHTML = `<div class="col-span-full text-center py-4 text-slate-400 text-xs">ไม่มีช่วงเวลาว่างในวันนี้</div>`;
-                    return;
-                }
-                container.innerHTML = filtered.map(s => {
-                    const startStr = new Date(s.start_time).toLocaleTimeString('th-TH', { timeStyle: 'short' });
-                    const endStr = new Date(s.end_time).toLocaleTimeString('th-TH', { timeStyle: 'short' });
-                    return `<button onclick="window.confirmRescheduleSlot('${s.id}')" class="p-2.5 rounded-xl bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-700 hover:border-sky-500 hover:bg-sky-500 hover:text-white text-slate-700 dark:text-slate-200 text-xs font-bold transition-all text-center shadow-sm">
-                        ${startStr} - ${endStr} น.
-                    </button>`;
-                }).join('');
-            };
-
-            window.selectResDate = (dateStr) => {
-                selectedResDate = dateStr;
-                document.querySelectorAll('.res-day-cell').forEach(el => {
-                    const d = el.getAttribute('data-date');
-                    const slotsCount = availableSlots.filter(s => toLocalDateKey(s.start_time) === d).length;
-                    if (d === dateStr) {
-                        el.className = 'res-day-cell p-2 rounded-xl text-center text-xs transition-all select-none ring-2 ring-sky-500 font-extrabold bg-sky-500 text-white border-transparent cursor-pointer';
-                    } else if (slotsCount > 0) {
-                        el.className = 'res-day-cell p-2 rounded-xl text-center text-xs transition-all select-none bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 font-bold border border-sky-500/30 cursor-pointer hover:bg-sky-500 hover:text-white';
-                    } else {
-                        el.className = 'res-day-cell p-2 rounded-xl text-center text-xs transition-all select-none bg-slate-100 dark:bg-darkinput text-slate-400 border border-slate-200 dark:border-slate-700';
-                    }
-                });
-                window.renderResSlotsForDate(dateStr);
-            };
-
-            window.changeResMonth = (dir) => {
-                resMonth += dir;
-                if (resMonth > 11) { resMonth = 0; resYear++; }
-                else if (resMonth < 0) { resMonth = 11; resYear--; }
-                const htmlContainer = Swal.getHtmlContainer();
-                if (htmlContainer) {
-                    htmlContainer.innerHTML = renderResCalendarHtml();
-                    window.renderResSlotsForDate(selectedResDate);
-                }
-            };
-
-            window.confirmRescheduleSlot = async (newSlotId) => {
-                Swal.fire({ title: 'กำลังย้ายเวลา...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-
-                await mySupabase.from('consult_slots').update({ status: 'available', student_id: null, booked_at: null }).eq('id', oldSlotId);
-                await mySupabase.from('consult_slots').update({ status: 'booked', student_id: studentId, booked_at: new Date().toISOString() }).eq('id', newSlotId);
+                await mySupabase.from('consult_slots').update({ status: 'available', student_id: null }).eq('id', oldSlotId);
+                await mySupabase.from('consult_slots').update({ status: 'booked', student_id: studentId }).eq('id', newSlotId);
                 await mySupabase.from('consult_quotas').update({ booked_slot_id: newSlotId }).eq('student_id', studentId);
 
-                await logHistory(`ย้ายคิว Consult ของ ${studentName}`);
-                Swal.fire({ icon: 'success', title: 'ย้ายเวลาสำเร็จเรียบร้อย', timer: 1300, showConfirmButton: false });
+                await logHistory(`ย้ายคิวของ ${studentName}`);
+                if (typeof logSystemAction === 'function') {
+                    await logSystemAction('ADMIN_RESCHEDULE_CONSULT', `แอดมินย้ายคิว Consult ของนักเรียน: ${studentName}`, { student_id: studentId, old_slot_id: oldSlotId, new_slot_id: newSlotId });
+                }
+
+                Swal.fire({ icon: 'success', title: 'ย้ายคิวสำเร็จ!', timer: 1200, showConfirmButton: false });
                 loadAllSlots();
                 loadBookedStudents();
-            };
-
-            Swal.fire({
-                title: '📅 เลือกวันและเวลาที่จะย้ายไป',
-                html: renderResCalendarHtml(),
-                width: '500px',
-                showConfirmButton: false,
-                showCancelButton: true,
-                cancelButtonText: 'ยกเลิก',
-                didOpen: () => {
-                    window.renderResSlotsForDate(selectedResDate);
-                }
-            });
+            }
         }
 
         async function cancelStudentBooking(slotId, studentId, studentName) {
             const res = await Swal.fire({
-                title: 'ยกเลิกการจองคิวนี้?',
-                text: `คิวของ ${studentName} จะถูกยกเลิกและคืนสิทธิ์ให้นักเรียนจองใหม่`,
+                title: `ยืนยันยกเลิกคิวของ ${studentName}?`,
+                text: 'Slot จะกลับเป็นว่างและคืนสิทธิ์การจองให้นักเรียนทันที',
                 icon: 'warning',
                 showCancelButton: true,
-                confirmButtonColor: '#ef4444',
-                confirmButtonText: 'ยืนยันยกเลิก',
-                cancelButtonText: 'ปิด'
+                confirmButtonColor: '#f59e0b',
+                confirmButtonText: 'ใช่, ยกเลิกคิว',
+                cancelButtonText: 'ยกเลิก'
             });
 
             if (res.isConfirmed) {
-                await mySupabase.from('consult_slots').update({ status: 'available', student_id: null, booked_at: null }).eq('id', slotId);
-                if (studentId) {
-                    await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null }).eq('student_id', studentId);
-                }
+                await mySupabase.from('consult_slots').update({ status: 'available', student_id: null }).eq('id', slotId);
+                await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null }).eq('student_id', studentId);
+
                 await logHistory(`ยกเลิกคิวของ ${studentName}`);
                 if (typeof logSystemAction === 'function') {
-                    await logSystemAction('ADMIN_CANCEL_CONSULT_BOOKING', `แอดมินยกเลิกคิว Consult ของนักเรียน: ${studentName}`, { slot_id: slotId, student_id: studentId });
+                    await logSystemAction('ADMIN_CANCEL_CONSULT_BOOKING', `แอดมินยกเลิกคิว Consult ของนักเรียน: ${studentName}`, { student_id: studentId, slot_id: slotId });
                 }
-                Swal.fire({ icon: 'success', title: 'ยกเลิกการจองสำเร็จ', timer: 1200, showConfirmButton: false });
+
+                Swal.fire({ icon: 'success', title: 'ยกเลิกคิวสำเร็จ', timer: 1200, showConfirmButton: false });
                 loadAllSlots();
                 loadBookedStudents();
             }
         }
 
         async function deleteSlot(slotId) {
-            const res = await Swal.fire({ title: 'ลบ Slot นี้?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#ef4444', confirmButtonText: 'ลบเลย', cancelButtonText: 'ยกเลิก' });
+            const res = await Swal.fire({
+                title: 'ยืนยันลบ Slot นี้?',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                confirmButtonText: 'ลบเลย',
+                cancelButtonText: 'ยกเลิก'
+            });
+
             if (res.isConfirmed) {
                 await mySupabase.from('consult_slots').delete().eq('id', slotId);
-                await logHistory('ลบ Slot ออกจากระบบ 1 ช่วงเวลา');
+                selectedDailySlotIds.delete(String(slotId));
+                updateSelectedSlotCounterUI();
+                await logHistory(`ลบ Slot ID: ${slotId}`);
+                if (typeof logSystemAction === 'function') {
+                    await logSystemAction('ADMIN_DELETE_CONSULT_SLOT', `แอดมินลบ Slot ID: ${slotId}`, { slot_id: slotId });
+                }
+                Swal.fire({ icon: 'success', title: 'ลบสำเร็จ', timer: 1000, showConfirmButton: false });
                 loadAllSlots();
+                loadBookedStudents();
             }
         }
 
         async function resetAllQuotas() {
-            const res = await Swal.fire({ title: 'รีเซ็ตโควต้าทุกคน?', text: 'นักเรียนทั้งหมดจะได้รับสิทธิ์จองใหม่ 1 ครั้ง', icon: 'warning', showCancelButton: true, confirmButtonColor: '#f59e0b', confirmButtonText: 'ยืนยันรีเซ็ต', cancelButtonText: 'ยกเลิก' });
+            const res = await Swal.fire({
+                title: 'ยืนยันรีเซ็ตโควต้านักเรียนทุกคน?',
+                text: 'นักเรียนทั้งหมดจะสามารถจองคิวใหม่ได้',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#f59e0b',
+                confirmButtonText: 'รีเซ็ตเลย',
+                cancelButtonText: 'ยกเลิก'
+            });
+
             if (res.isConfirmed) {
-                await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null }).neq('student_id', '00000000-0000-0000-0000-000000000000');
-                await logHistory('รีเซ็ตโควต้านักเรียนทุกคนในระบบ');
-
+                await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null });
+                await logHistory('รีเซ็ตโควต้านักเรียนทุกคน');
                 if (typeof logSystemAction === 'function') {
-                    await logSystemAction('ADMIN_RESET_ALL_CONSULT_QUOTAS', `แอดมินรีเซ็ตสิทธิ์โควต้าจอง Consult ของนักเรียนทุกคนในระบบ`, {});
+                    await logSystemAction('ADMIN_RESET_ALL_CONSULT_QUOTAS', `แอดมินรีเซ็ตโควต้าการจอง Consult ของนักเรียนทั้งหมด`, {});
                 }
-
-                Swal.fire({ icon: 'success', title: 'รีเซ็ตสำเร็จเรียบร้อย', timer: 1200, showConfirmButton: false });
+                Swal.fire({ icon: 'success', title: 'รีเซ็ตเรียบร้อย', timer: 1200, showConfirmButton: false });
             }
         }
 
-        async function logHistory(actionDescription) {
-            const adminName = localStorage.getItem('admin_username') || 'แอดมิน';
-            await mySupabase.from('consult_history').insert([{
-                action: actionDescription,
-                admin_name: adminName
-            }]);
+        async function logHistory(actionDesc) {
+            const adminName = localStorage.getItem('admin_username') || 'ผู้ดูแลระบบ';
+            await mySupabase.from('consult_history').insert([{ action: actionDesc, actor: adminName, created_at: new Date().toISOString() }]);
         }
 
         async function openHistoryModal() {
-            const { data } = await mySupabase.from('consult_history').select('*').order('created_at', { ascending: false }).limit(25);
-            let html = '<div class="text-left space-y-2 max-h-80 overflow-y-auto pr-1">';
-            if (!data || data.length === 0) html += '<p class="text-center text-slate-400 text-xs py-4">ยังไม่มีประวัติ</p>';
-            else {
-                data.forEach(h => {
-                    html += `<div class="p-2.5 rounded-xl bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-700 text-xs">
-                        <div class="font-bold text-slate-800 dark:text-slate-100">${escapeHtml(h.action)}</div>
-                        <div class="text-[10px] text-slate-400 mt-0.5">โดย: ${escapeHtml(h.admin_name)} • ${new Date(h.created_at).toLocaleString('th-TH')}</div>
-                    </div>`;
-                });
-            }
-            html += '</div>';
-            Swal.fire({ title: '📜 ประวัติการเปลี่ยนแปลงระบบ', html: html, confirmButtonText: 'ปิด' });
+            const { data } = await mySupabase.from('consult_history').select('*').order('created_at', { ascending: false }).limit(50);
+            let htmlList = (!data || data.length === 0)
+                ? '<div class="text-slate-400 text-center py-4 text-xs">ไม่มีประวัติการทำงาน</div>'
+                : data.map(h => `
+                    <div class="p-2.5 bg-slate-100 dark:bg-slate-800 rounded-xl flex justify-between items-center text-xs">
+                        <div><span class="font-bold text-slate-900 dark:text-white">${escapeHtml(h.action)}</span><div class="text-[10px] text-slate-400">โดย: ${escapeHtml(h.actor || 'Admin')}</div></div>
+                        <span class="text-[10px] text-slate-400">${new Date(h.created_at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                    </div>
+                `).join('');
+
+            Swal.fire({ title: 'ประวัติการทำงาน Consult', html: `<div class="space-y-2 max-h-80 overflow-y-auto text-left">${htmlList}</div>`, width: '550px' });
         }
 
         initPage();
