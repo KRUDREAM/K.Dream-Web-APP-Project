@@ -454,7 +454,6 @@
 
         <!-- Peer Comparison Section -->
         <div class="hitech-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl space-y-4">
-            <!-- แถบคาดบนกราฟ แสดงจำนวนคนที่รอคุณครูตรวจจากทั้งระบบ (ซ่อนอัตโนมัติหากไม่มี) -->
             <div id="teacherQueueBanner"
                 class="hidden flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs font-bold">
                 <div class="flex items-center gap-2">
@@ -578,7 +577,7 @@
             </div>
         </div>
 
-        <!-- Overall Teacher Comment Banner (แสดงเมื่อคุณครูใส่ Comment ภาพรวมไว้) -->
+        <!-- Overall Teacher Comment Banner -->
         <div id="overallTeacherCommentCard"
             class="hidden hitech-card p-4 sm:p-5 rounded-2xl border-l-4 border-l-purple-500 bg-purple-500/5 space-y-1.5">
             <div class="text-xs font-extrabold text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
@@ -640,7 +639,7 @@
     <footer
         class="max-w-7xl mx-auto px-3 sm:px-6 py-6 mt-12 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-center text-xs text-slate-500 gap-2">
         <div>© 2026 KRUDREAM LAND. All rights reserved.</div>
-        <div>หน้าวิเคราะห์ผลและเฉลยข้อสอบ (รองรับ Markdown & สมการ LaTeX)</div>
+        <div>หน้าวิเคราะห์ผลและเฉลยข้อสอบ (ซิงค์เกณฑ์การตรวจตาม admin_exam_grading)</div>
     </footer>
 
     <script>
@@ -730,6 +729,19 @@
                 .replace(/'/g, '&#39;');
         }
 
+        function safeJsonParse(val, fallback) {
+            if (val === null || val === undefined) return fallback;
+            if (typeof val === 'object') return val;
+            if (typeof val !== 'string') return fallback;
+            const trimmed = val.trim();
+            if (!trimmed) return fallback;
+            try {
+                return JSON.parse(trimmed);
+            } catch (_) {
+                return fallback;
+            }
+        }
+
         function readLocalGradingMeta(attemptId) {
             if (!attemptId) return {};
             try {
@@ -751,10 +763,11 @@
 
         function parseBooleanFlag(val) {
             if (val === true || val === 1) return true;
+            if (val === false || val === 0) return false;
             if (typeof val === 'string') {
                 const low = val.trim().toLowerCase();
-                if (low === 'true' || low === '1' || low === 'yes' || low === 'open') return true;
-                if (low === 'false' || low === '0' || low === 'no' || low === 'closed') return false;
+                if (['true', '1', 'yes', 'y', 'open', 'enabled', 'on'].includes(low)) return true;
+                if (['false', '0', 'no', 'n', 'closed', 'disabled', 'off'].includes(low)) return false;
             }
             return null;
         }
@@ -1012,6 +1025,8 @@
             let reason = 'ผู้สอนยังไม่เปิดให้ดูเฉลยสำหรับชุดข้อสอบนี้';
 
             const flagCandidates = [
+                attemptData?.show_solution,
+                attemptData?.reveal_solution,
                 exObj?.show_answer_instantly,
                 exObj?.show_solution,
                 exObj?.allow_solution,
@@ -1089,23 +1104,20 @@
             let criteriaList = [];
             let enabled = false;
 
-            if (exObj && Array.isArray(exObj.grading_criteria) && exObj.grading_criteria.length > 0) {
-                criteriaList = exObj.grading_criteria;
+            const parsedDbCriteria = safeJsonParse(exObj?.grading_criteria, null);
+            if (Array.isArray(parsedDbCriteria) && parsedDbCriteria.length > 0) {
+                criteriaList = parsedDbCriteria;
             } else if (targetExamId) {
-                try {
-                    const localCrit = localStorage.getItem(`grading_criteria_${targetExamId}`);
-                    if (localCrit) {
-                        const parsed = JSON.parse(localCrit);
-                        if (Array.isArray(parsed)) criteriaList = parsed;
-                    }
-                } catch (e) { }
+                const localCrit = safeJsonParse(localStorage.getItem(`grading_criteria_${targetExamId}`), null);
+                if (Array.isArray(localCrit)) criteriaList = localCrit;
             }
 
-            if (exObj && exObj.enable_grading_criteria !== undefined && exObj.enable_grading_criteria !== null) {
-                enabled = Boolean(exObj.enable_grading_criteria);
+            const parsedDbEnabled = parseBooleanFlag(exObj?.enable_grading_criteria);
+            if (parsedDbEnabled !== null) {
+                enabled = parsedDbEnabled;
             } else if (targetExamId) {
-                const localEn = localStorage.getItem(`enable_criteria_${targetExamId}`);
-                enabled = (localEn === 'true') || (criteriaList.length > 0);
+                const localEn = parseBooleanFlag(localStorage.getItem(`enable_criteria_${targetExamId}`));
+                enabled = (localEn === true) || (criteriaList.length > 0);
             } else {
                 enabled = criteriaList.length > 0;
             }
@@ -1134,7 +1146,7 @@
                         const minP = crit.min_pct !== undefined && crit.min_pct !== null && crit.min_pct !== '' ? Number(crit.min_pct) : 0;
                         const maxP = crit.max_pct !== undefined && crit.max_pct !== null && crit.max_pct !== '' ? Number(crit.max_pct) : 100;
                         if (pct >= minP && pct <= maxP) {
-                            const levelName = String(crit.name || '').trim() || 'ผ่านเกณฑ์';
+                            const levelName = String(crit.name || crit.label || crit.title || '').trim() || 'ผ่านเกณฑ์';
                             let badgeCls = 'bg-purple-500/10 text-purple-600 dark:text-purple-300 border-purple-500/25';
                             let barCls = 'from-purple-500 to-indigo-600';
                             if (pct >= 80) {
@@ -1223,7 +1235,7 @@
             window.location.href = 'student.html';
         }
 
-        // ==================== ระบบตรวจข้อสอบแบบเดียวกับ admin_exam_grading & smart_exam_grader.js ====================
+        // ==================== ระบบตรวจข้อสอบแบบเดียวกับ admin_exam_grading ====================
         function getLocalQuestionMeta(q) {
             try {
                 const sharedRaw = localStorage.getItem(LOCAL_Q_CONFIG_KEY);
@@ -1239,10 +1251,11 @@
 
         function getQuestionInteractiveConfig(q) {
             const localMeta = getLocalQuestionMeta(q);
-            let cfg = q?.interactive_config || q?.config || q?.metadata || localMeta.interactive_config || null;
-            if (typeof cfg === 'string') {
-                try { cfg = JSON.parse(cfg); } catch (_) { cfg = null; }
-            }
+            let cfg = safeJsonParse(q?.interactive_config, null)
+                || safeJsonParse(q?.config, null)
+                || safeJsonParse(q?.metadata, null)
+                || safeJsonParse(localMeta.interactive_config, null)
+                || null;
             if (!cfg && q?.options && typeof q.options === 'object' && !Array.isArray(q.options) && (q.options.__interactive_type || q.options.type || q.options.pairs || q.options.items || q.options.order_items)) {
                 cfg = q.options;
             }
@@ -1345,7 +1358,9 @@
             if (Array.isArray(q?.blanks) && q.blanks.length > 0) return q.blanks;
             if (Array.isArray(cfg.blanks) && cfg.blanks.length > 0) return cfg.blanks;
             if (Array.isArray(localMeta.blanks) && localMeta.blanks.length > 0) return localMeta.blanks;
-            const parsed = window.SmartExamGrader ? window.SmartExamGrader.parseMultiBlankPrompt(q?.question_text || q?.question || '') : [];
+            const parsed = window.SmartExamGrader && typeof window.SmartExamGrader.parseMultiBlankPrompt === 'function'
+                ? window.SmartExamGrader.parseMultiBlankPrompt(q?.question_text || q?.question || '')
+                : [];
             if (parsed.length > 0) return parsed;
             return [];
         }
@@ -1364,11 +1379,10 @@
         function getChoices(q) {
             const qType = getResolvedQuestionType(q);
             if (qType === 'true_false') {
-                let tf = q.choices || q.options;
-                if (typeof tf === 'string') {
-                    try { tf = JSON.parse(tf); } catch (_) { tf = null; }
+                let tf = safeJsonParse(q.choices, null) || safeJsonParse(q.options, null);
+                if (Array.isArray(tf) && tf.length >= 2) {
+                    return tf.map(item => (item && typeof item === 'object') ? String(item.text ?? item.label ?? item.value ?? '') : String(item ?? ''));
                 }
-                if (Array.isArray(tf) && tf.length >= 2) return tf;
                 return ['ถูก (True)', 'ผิด (False)'];
             }
 
@@ -1376,7 +1390,7 @@
             if (typeof c === 'string') {
                 const s = c.trim();
                 if (s.startsWith('[') || s.startsWith('{')) {
-                    try { c = JSON.parse(s); } catch (_) { c = []; }
+                    c = safeJsonParse(s, []);
                 } else if (s.includes('|||')) {
                     c = s.split('|||').map(x => x.trim()).filter(Boolean);
                 } else {
@@ -1510,48 +1524,52 @@
         function buildMergedGradingMaps(att, ansRows) {
             const localMeta = readLocalGradingMeta(att?.id);
 
-            let dbScores = att?.question_scores || {};
-            if (typeof dbScores === 'string') {
-                try { dbScores = JSON.parse(dbScores); } catch (_) { dbScores = {}; }
-            }
-            const qScores = { ...(dbScores || {}), ...(localMeta.question_scores || {}) };
+            const dbScores = safeJsonParse(att?.question_scores, null)
+                || safeJsonParse(att?.grading_details, null)
+                || safeJsonParse(att?.manual_grades, null)
+                || {};
+            const qScores = { ...(dbScores && typeof dbScores === 'object' ? dbScores : {}), ...(localMeta.question_scores || {}) };
 
-            let dbSlots = att?.slot_scores || {};
-            if (typeof dbSlots === 'string') {
-                try { dbSlots = JSON.parse(dbSlots); } catch (_) { dbSlots = {}; }
-            }
-            const sScores = { ...(dbSlots || {}), ...(localMeta.slot_scores || {}) };
+            const dbSlots = safeJsonParse(att?.slot_scores, null)
+                || safeJsonParse(att?.blank_scores, null)
+                || {};
+            const sScores = { ...(dbSlots && typeof dbSlots === 'object' ? dbSlots : {}), ...(localMeta.slot_scores || {}) };
 
-            let dbComments = att?.question_comments || {};
-            if (typeof dbComments === 'string') {
-                try { dbComments = JSON.parse(dbComments); } catch (_) { dbComments = {}; }
-            }
-            const qComments = { ...(dbComments || {}), ...(localMeta.question_comments || {}) };
+            const dbComments = safeJsonParse(att?.question_comments, null)
+                || safeJsonParse(att?.question_feedback, null)
+                || {};
+            const qComments = { ...(dbComments && typeof dbComments === 'object' ? dbComments : {}), ...(localMeta.question_comments || {}) };
 
             const overallStatus = String(att?.grading_status || localMeta.grading_status || '').toLowerCase();
 
             (ansRows || []).forEach(r => {
                 const qKey = String(r.question_id);
+                const rowScoreRaw = r.score ?? r.graded_score ?? r.earned_score ?? r.points ?? null;
                 const rowExplicitlyGraded =
                     String(r.grading_status || '').toLowerCase() === 'graded' ||
                     r.is_graded === true ||
                     Boolean(r.graded_at) ||
                     Boolean(r.graded_by) ||
                     (r.teacher_comment !== undefined && r.teacher_comment !== null && String(r.teacher_comment).trim() !== '') ||
+                    (r.feedback !== undefined && r.feedback !== null && String(r.feedback).trim() !== '') ||
                     overallStatus === 'graded';
 
-                if (qScores[qKey] === undefined && rowExplicitlyGraded && r.score !== undefined && r.score !== null && r.score !== '') {
-                    const num = Number(r.score);
+                if (qScores[qKey] === undefined && rowExplicitlyGraded && rowScoreRaw !== null && rowScoreRaw !== '') {
+                    const num = Number(rowScoreRaw);
                     if (!Number.isNaN(num)) qScores[qKey] = num;
                 }
-                if (r.teacher_comment !== undefined && r.teacher_comment !== null && String(r.teacher_comment).trim() !== '' && qComments[qKey] === undefined) {
-                    qComments[qKey] = String(r.teacher_comment).trim();
+
+                const commentCandidate = r.teacher_comment ?? r.feedback ?? r.comment ?? null;
+                if (commentCandidate !== undefined && commentCandidate !== null && String(commentCandidate).trim() !== '' && qComments[qKey] === undefined) {
+                    qComments[qKey] = String(commentCandidate).trim();
                 }
             });
 
             const overallComment = (att?.teacher_comment !== undefined && att?.teacher_comment !== null && String(att.teacher_comment).trim() !== '')
                 ? String(att.teacher_comment).trim()
-                : (localMeta.teacher_comment !== undefined && localMeta.teacher_comment !== null ? String(localMeta.teacher_comment).trim() : '');
+                : ((att?.feedback !== undefined && att?.feedback !== null && String(att.feedback).trim() !== '')
+                    ? String(att.feedback).trim()
+                    : (localMeta.teacher_comment !== undefined && localMeta.teacher_comment !== null ? String(localMeta.teacher_comment).trim() : ''));
 
             return { qScores, sScores, qComments, overallComment };
         }
@@ -1569,7 +1587,8 @@
                 if (row.subjective_answer !== undefined && row.subjective_answer !== null && String(row.subjective_answer).trim() !== '') {
                     const s = String(row.subjective_answer).trim();
                     if ((s.startsWith('[') && s.endsWith(']')) || (s.startsWith('{') && s.endsWith('}'))) {
-                        try { return JSON.parse(s); } catch (_) { return s; }
+                        const parsed = safeJsonParse(s, null);
+                        if (parsed !== null) return parsed;
                     }
                     return s;
                 }
@@ -1581,7 +1600,8 @@
                 if (row.selected_option_index !== undefined && row.selected_option_index !== null && String(row.selected_option_index).trim() !== '') {
                     const sel = String(row.selected_option_index).trim();
                     if ((sel.startsWith('[') && sel.endsWith(']')) || (sel.startsWith('{') && sel.endsWith('}'))) {
-                        try { return JSON.parse(sel); } catch (_) { return sel; }
+                        const parsed = safeJsonParse(sel, null);
+                        if (parsed !== null) return parsed;
                     }
                     return sel;
                 }
@@ -1599,11 +1619,8 @@
             const manualQs = (qList || []).filter(isManualOnlyQuestion);
             if (manualQs.length === 0) return false;
 
-            let dbScores = attRow.question_scores || {};
-            if (typeof dbScores === 'string') {
-                try { dbScores = JSON.parse(dbScores); } catch (_) { dbScores = {}; }
-            }
-            const mergedScores = { ...(dbScores || {}), ...(localMeta.question_scores || {}) };
+            const dbScores = safeJsonParse(attRow.question_scores, {});
+            const mergedScores = { ...(dbScores && typeof dbScores === 'object' ? dbScores : {}), ...(localMeta.question_scores || {}) };
             const manualGradedMap = localMeta.manual_graded_questions || {};
 
             const allManualHaveScores = manualQs.every(mq => {
@@ -1660,6 +1677,35 @@
                 .replace(/\s+/g, ' ');
         }
 
+        function smartMatchBlankValue(userAns, acceptedList, options = {}) {
+            if (!userAns || !Array.isArray(acceptedList) || acceptedList.length === 0) return false;
+            const grader = window.SmartExamGrader;
+            if (grader) {
+                if (typeof grader.isSingleBlankMatch === 'function') {
+                    if (grader.isSingleBlankMatch(userAns, acceptedList, options)) return true;
+                }
+                if (typeof grader.checkAnswer === 'function') {
+                    const checked = grader.checkAnswer(userAns, acceptedList, options);
+                    if (checked === true || (checked && checked.isCorrect === true)) return true;
+                }
+            }
+            const normU = normalizeComparableText(userAns).replace(/\s+/g, '');
+            const numU = Number(String(userAns).replace(/,/g, '').trim());
+            const hasNumU = !Number.isNaN(numU) && String(userAns).trim() !== '';
+            const tol = Number(options.tolerance ?? 1e-4);
+
+            return acceptedList.some(acc => {
+                const strAcc = String(acc ?? '').trim();
+                if (!strAcc) return false;
+                if (normalizeComparableText(strAcc).replace(/\s+/g, '') === normU) return true;
+                if (hasNumU) {
+                    const numAcc = Number(strAcc.replace(/,/g, '').trim());
+                    if (!Number.isNaN(numAcc) && Math.abs(numU - numAcc) <= tol) return true;
+                }
+                return false;
+            });
+        }
+
         function normalizeMcqAnswerList(val, choices = []) {
             if (val === null || val === undefined || val === '' || val === '-') return [];
             let rawArr = [];
@@ -1672,10 +1718,8 @@
             } else {
                 const s = String(val).trim();
                 if (s.startsWith('[') && s.endsWith(']')) {
-                    try {
-                        const parsed = JSON.parse(s);
-                        if (Array.isArray(parsed)) rawArr = parsed.map(v => String(v ?? '').trim());
-                    } catch (_) {}
+                    const parsed = safeJsonParse(s, null);
+                    if (Array.isArray(parsed)) rawArr = parsed.map(v => String(v ?? '').trim());
                 }
                 if (rawArr.length === 0) {
                     rawArr = s.includes(',') ? s.split(',').map(v => v.trim()) : [s];
@@ -1852,12 +1896,13 @@
         function parseSlotAnswerArray(val) {
             if (val === null || val === undefined || val === '' || val === '-') return [];
             if (Array.isArray(val)) return val.map(v => String(v ?? '').trim());
+            if (typeof val === 'object') {
+                return Object.values(val).map(v => String(v ?? '').trim());
+            }
             const s = String(val).trim();
             if (s.startsWith('[') && s.endsWith(']')) {
-                try {
-                    const p = JSON.parse(s);
-                    if (Array.isArray(p)) return p.map(v => String(v ?? '').trim());
-                } catch (e) {}
+                const p = safeJsonParse(s, null);
+                if (Array.isArray(p)) return p.map(v => String(v ?? '').trim());
             }
             if (s.includes('|||')) return s.split('|||').map(v => v.trim());
             if (s.includes(',')) return s.split(',').map(v => v.trim());
@@ -1906,13 +1951,11 @@
                 const s = String(val).trim();
                 if (!s) return;
                 if (s.startsWith('[') && s.endsWith(']')) {
-                    try {
-                        const parsed = JSON.parse(s);
-                        if (Array.isArray(parsed)) {
-                            parsed.forEach(addVal);
-                            return;
-                        }
-                    } catch (_) {}
+                    const parsed = safeJsonParse(s, null);
+                    if (Array.isArray(parsed)) {
+                        parsed.forEach(addVal);
+                        return;
+                    }
                 }
                 s.split('|').forEach(part => {
                     const clean = part.replace(/^\*+/, '').trim();
@@ -2002,15 +2045,13 @@
 
         function evaluateMatchingQuestion(q, rawUserVal, maxPoints) {
             const cfg = getQuestionInteractiveConfig(q);
-            let pairs = cfg.pairs || cfg.matches || cfg.correct_pairs || q.pairs || [];
-            if (typeof pairs === 'string') {
-                try { pairs = JSON.parse(pairs); } catch (_) { pairs = []; }
-            }
+            let pairs = safeJsonParse(cfg.pairs, null)
+                || safeJsonParse(cfg.matches, null)
+                || safeJsonParse(cfg.correct_pairs, null)
+                || safeJsonParse(q.pairs, null)
+                || [];
             if (!Array.isArray(pairs) || pairs.length === 0) {
-                let rawAns = q.correct_answer;
-                if (typeof rawAns === 'string') {
-                    try { rawAns = JSON.parse(rawAns); } catch (_) {}
-                }
+                const rawAns = safeJsonParse(q.correct_answer, q.correct_answer);
                 if (Array.isArray(rawAns)) {
                     pairs = rawAns.map((item, i) => ({
                         left: item.left ?? item.prompt ?? item.key ?? `รายการที่ ${i + 1}`,
@@ -2034,20 +2075,18 @@
                     }
                 });
             } else if (typeof rawUserVal === 'string' && rawUserVal.trim()) {
-                try {
-                    const p = JSON.parse(rawUserVal);
-                    if (p && typeof p === 'object') {
-                        if (Array.isArray(p)) {
-                            p.forEach((item, idx) => {
-                                if (item && typeof item === 'object') {
-                                    userPairs[String(item.left ?? item.key ?? idx)] = String(item.right ?? item.value ?? '');
-                                }
-                            });
-                        } else {
-                            userPairs = p;
-                        }
+                const p = safeJsonParse(rawUserVal, null);
+                if (p && typeof p === 'object') {
+                    if (Array.isArray(p)) {
+                        p.forEach((item, idx) => {
+                            if (item && typeof item === 'object') {
+                                userPairs[String(item.left ?? item.key ?? idx)] = String(item.right ?? item.value ?? '');
+                            }
+                        });
+                    } else {
+                        userPairs = p;
                     }
-                } catch (_) {
+                } else {
                     rawUserVal.split(',').forEach(part => {
                         const [l, r] = part.split(/[:=->]+/).map(s => s.trim());
                         if (l) userPairs[l] = r || '';
@@ -2135,18 +2174,14 @@
 
         function evaluateOrderingQuestion(q, rawUserVal, maxPoints) {
             const cfg = getQuestionInteractiveConfig(q);
-            let expectedOrder = cfg.correct_order || cfg.order_items || cfg.items || q.correct_answer || [];
+            let expectedOrder = safeJsonParse(cfg.correct_order, null)
+                || safeJsonParse(cfg.order_items, null)
+                || safeJsonParse(cfg.items, null)
+                || safeJsonParse(q.correct_answer, null)
+                || cfg.correct_order || cfg.order_items || cfg.items || q.correct_answer || [];
             if (typeof expectedOrder === 'string') {
                 const s = expectedOrder.trim();
-                if (s.startsWith('[')) {
-                    try { expectedOrder = JSON.parse(s); } catch (_) { expectedOrder = s.split(',').map(x => x.trim()); }
-                } else if (s.includes('|||')) {
-                    expectedOrder = s.split('|||').map(x => x.trim());
-                } else if (s.includes(',')) {
-                    expectedOrder = s.split(',').map(x => x.trim());
-                } else {
-                    expectedOrder = [s];
-                }
+                expectedOrder = s.includes('|||') ? s.split('|||').map(x => x.trim()) : s.split(',').map(x => x.trim());
             }
             if (!Array.isArray(expectedOrder)) expectedOrder = [String(expectedOrder)];
             expectedOrder = expectedOrder.map(x => (x && typeof x === 'object') ? String(x.text ?? x.label ?? x.id ?? '') : String(x).trim()).filter(Boolean);
@@ -2156,13 +2191,10 @@
                 userOrder = rawUserVal.map(x => (x && typeof x === 'object') ? String(x.text ?? x.label ?? x.id ?? '') : String(x).trim()).filter(Boolean);
             } else if (typeof rawUserVal === 'string' && rawUserVal.trim()) {
                 const s = rawUserVal.trim();
-                if (s.startsWith('[')) {
-                    try {
-                        const p = JSON.parse(s);
-                        if (Array.isArray(p)) userOrder = p.map(x => String(x).trim()).filter(Boolean);
-                    } catch (_) {}
-                }
-                if (userOrder.length === 0) {
+                const p = s.startsWith('[') ? safeJsonParse(s, null) : null;
+                if (Array.isArray(p)) {
+                    userOrder = p.map(x => String(x).trim()).filter(Boolean);
+                } else {
                     userOrder = s.includes('|||') ? s.split('|||').map(x => x.trim()) : s.split(',').map(x => x.trim());
                 }
             }
@@ -2244,8 +2276,12 @@
             const hasManualScore = storedQuestionScores[qId] !== undefined && storedQuestionScores[qId] !== null && storedQuestionScores[qId] !== '' && !Number.isNaN(Number(storedQuestionScores[qId]));
             const manualScoreVal = hasManualScore ? Number(Math.min(Math.max(0, Number(storedQuestionScores[qId])), maxPoints).toFixed(2)) : null;
 
+            const overallStatus = String(attemptData?.grading_status || attemptLocalMeta.grading_status || '').toLowerCase();
             const canUseManualOverride = !isManualOnlyQuestion(q)
-                ? Boolean(manualGradedMap[qId] === true || (Boolean(attemptData?.graded_at) && hasManualScore))
+                ? Boolean(
+                    manualGradedMap[qId] === true ||
+                    (hasManualScore && (Boolean(attemptData?.graded_at) || overallStatus === 'graded' || Object.keys(attemptLocalMeta.question_scores || {}).length > 0))
+                )
                 : isExplicitlyManualGraded(q, attemptData, attemptAnswersRows, storedQuestionScores);
 
             const applyManualOverrideIfAny = (baseResult) => {
@@ -2362,11 +2398,13 @@
                     || cfg.layout_mode === 'inline_multi'
                     || blanks.length > 1;
 
+                const matchMode = String(cfg.match_mode || q.blank_match_mode || localMeta.match_mode || 'exact').toLowerCase();
+                const toleranceVal = Number(cfg.tolerance ?? q.tolerance ?? localMeta.tolerance ?? 1e-4);
+
                 if (hasSlots) {
                     const slots = extractClozeSlotsFromQuestion(q);
                     const userSlots = parseSlotAnswerArray(rawUserVal);
-                    const matchMode = String(cfg.match_mode || q.blank_match_mode || 'exact').toLowerCase();
-                    const scoringMode = String(cfg.scoring_mode || 'partial').toLowerCase();
+                    const scoringMode = String(cfg.scoring_mode || localMeta.scoring_mode || 'partial').toLowerCase();
                     const isMath = (qType === 'numeric') ? true : (q.is_math !== false && qType !== 'dropdown' && qType !== 'drag_drop');
                     const savedSlotArr = Array.isArray(storedSlotScores[qId]) ? storedSlotScores[qId] : null;
 
@@ -2383,10 +2421,11 @@
                         let slotOk = false;
 
                         if (uAns !== '' && acceptedList.length > 0) {
-                            if (window.SmartExamGrader && isMath) {
-                                slotOk = window.SmartExamGrader.isSingleBlankMatch(uAns, acceptedList, {
+                            if (isMath) {
+                                slotOk = smartMatchBlankValue(uAns, acceptedList, {
                                     isMathMode: true,
-                                    matchMode
+                                    matchMode,
+                                    tolerance: toleranceVal
                                 });
                             } else {
                                 const normU = normalizeComparableText(uAns);
@@ -2459,13 +2498,11 @@
                     const s = String(val).trim();
                     if (!s) return;
                     if (s.startsWith('[') && s.endsWith(']')) {
-                        try {
-                            const parsed = JSON.parse(s);
-                            if (Array.isArray(parsed)) {
-                                parsed.forEach(pushAcceptedTokens);
-                                return;
-                            }
-                        } catch (_) {}
+                        const parsed = safeJsonParse(s, null);
+                        if (Array.isArray(parsed)) {
+                            parsed.forEach(pushAcceptedTokens);
+                            return;
+                        }
                     }
                     s.split('|').forEach(part => {
                         const clean = part.replace(/^\*+/, '').trim();
@@ -2486,7 +2523,6 @@
                     collectAllAcceptedFromBlankObj(blanks[0]).forEach(pushAcceptedTokens);
                 }
 
-                const matchMode = String(cfg.match_mode || q.blank_match_mode || 'exact').toLowerCase();
                 const unitText = (q.unit || cfg.unit) ? ` ${String(q.unit || cfg.unit).trim()}` : '';
                 const useMathEval = (qType === 'numeric') ? true : (q.is_math !== false);
 
@@ -2495,10 +2531,11 @@
                     if (qType === 'code_output') {
                         const normU = userStr.replace(/\r\n/g, '\n').trim();
                         matched = acceptedList.some(acc => normU === String(acc).replace(/\r\n/g, '\n').trim());
-                    } else if (window.SmartExamGrader && useMathEval) {
-                        matched = window.SmartExamGrader.isSingleBlankMatch(userStr, acceptedList, {
+                    } else if (useMathEval) {
+                        matched = smartMatchBlankValue(userStr, acceptedList, {
                             isMathMode: true,
-                            matchMode
+                            matchMode,
+                            tolerance: toleranceVal
                         });
                     } else {
                         const normUser = normalizeComparableText(userStr).replace(/\s+/g, '');
@@ -2561,15 +2598,15 @@
 
         function extractRowScore(row) {
             if (!row) return 0;
+            if (attemptData && String(row.id) === String(attemptData.id) && computedScore !== undefined) {
+                return Number(computedScore);
+            }
             const raw = row.total_score !== undefined && row.total_score !== null && row.total_score !== ''
                 ? Number(row.total_score)
                 : (row.score !== undefined && row.score !== null && row.score !== '' ? Number(row.score) : null);
             if (raw !== null && !Number.isNaN(raw)) return Number(raw.toFixed(2));
 
-            let qScores = row.question_scores;
-            if (typeof qScores === 'string') {
-                try { qScores = JSON.parse(qScores); } catch (_) { qScores = null; }
-            }
+            const qScores = safeJsonParse(row.question_scores, null);
             if (qScores && typeof qScores === 'object') {
                 const sum = Object.values(qScores).reduce((acc, v) => {
                     const n = Number(v);
@@ -2745,9 +2782,11 @@
 
                 let submitted = (rows || []).filter(isSubmittedRow);
                 if (attemptData && isSubmittedRow(attemptData)) {
-                    const existsCurrent = submitted.some(r => String(r.id) === String(attemptData.id));
-                    if (!existsCurrent) {
-                        submitted = [...submitted, attemptData];
+                    const idxCurrent = submitted.findIndex(r => String(r.id) === String(attemptData.id));
+                    if (idxCurrent >= 0) {
+                        submitted[idxCurrent] = { ...submitted[idxCurrent], total_score: myScoreVal };
+                    } else {
+                        submitted = [...submitted, { ...attemptData, total_score: myScoreVal }];
                     }
                 }
 
@@ -2873,10 +2912,10 @@
             resolveSolutionVisibilityState(examData, targetExamId);
             resolveGradingCriteriaState(examData, targetExamId);
 
-            let rawAns = attemptData?.answer_saved ?? attemptData?.answers ?? attemptData?.user_answers ?? {};
-            if (typeof rawAns === 'string') {
-                try { rawAns = JSON.parse(rawAns); } catch (e) { rawAns = {}; }
-            }
+            const rawAns = safeJsonParse(attemptData?.answer_saved, null)
+                || safeJsonParse(attemptData?.answers, null)
+                || safeJsonParse(attemptData?.user_answers, null)
+                || {};
             parsedAnswers = (rawAns && typeof rawAns === 'object' && !Array.isArray(rawAns)) ? rawAns : {};
 
             const examTitle = examData?.title || 'ชุดข้อสอบ';
