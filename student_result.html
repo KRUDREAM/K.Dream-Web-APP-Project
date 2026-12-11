@@ -827,6 +827,51 @@
             return window.MathJax.typesetPromise(targets).catch((err) => console.warn('MathJax typeset warning:', err));
         }
 
+        // ตรวจสอบว่าคำถามนี้รองรับการสลับลำดับคำตอบระหว่างช่องหรือไม่
+        function isOrderSwappableQuestion(q, cfg = {}, localMeta = {}) {
+            const flagCandidates = [
+                q?.allow_swap_order,
+                q?.swap_order,
+                q?.allow_order_swap,
+                q?.order_independent,
+                q?.ignore_order,
+                q?.any_order,
+                q?.unordered,
+                q?.is_unordered,
+                q?.allow_any_order,
+                cfg?.allow_swap_order,
+                cfg?.swap_order,
+                cfg?.allow_order_swap,
+                cfg?.order_independent,
+                cfg?.ignore_order,
+                cfg?.any_order,
+                cfg?.unordered,
+                cfg?.is_unordered,
+                cfg?.allow_any_order,
+                localMeta?.allow_swap_order,
+                localMeta?.swap_order,
+                localMeta?.order_independent,
+                localMeta?.ignore_order,
+                localMeta?.any_order,
+                localMeta?.unordered
+            ];
+            for (const f of flagCandidates) {
+                const parsed = parseBooleanFlag(f);
+                if (parsed === true) return true;
+            }
+            const mode = String(
+                cfg?.scoring_mode || cfg?.order_mode || q?.scoring_mode || localMeta?.scoring_mode || ''
+            ).toLowerCase().trim();
+            if (['any_order', 'unordered', 'swap_order', 'swap', 'order_independent', 'ignore_order'].includes(mode)) {
+                return true;
+            }
+            const blanks = Array.isArray(q?.blanks) ? q.blanks : (Array.isArray(cfg?.blanks) ? cfg.blanks : []);
+            if (blanks.some(b => parseBooleanFlag(b?.allow_swap_order ?? b?.swap_order ?? b?.order_independent ?? b?.any_order) === true)) {
+                return true;
+            }
+            return false;
+        }
+
         function renderClozeQuestionHtmlWithStudentAnswers(rawText, slotDetails = [], singleUserStr = null, singleIsCorrect = false, revealCorrectness = true) {
             const text = String(rawText || '');
             const hasBracketTokens = /\[\[([^\]]+)\]\]/.test(text);
@@ -847,8 +892,10 @@
 
                     if (revealCorrectness) {
                         badgeCls = isOk ? 'cloze-inline-correct' : 'cloze-inline-wrong';
-                        iconHtml = `<i class="fas ${isOk ? 'fa-check-circle' : 'fa-times-circle'} text-[11px]"></i>`;
-                        titleAttr = `ช่องที่ ${idxLabel}${sd ? ' • เฉลย: ' + escapeHtml(sd.correctAnswer) : ''}`;
+                        iconHtml = isOk
+                            ? `<i class="fas fa-check-circle text-[11px]"></i> <span>ตอบถูก</span>`
+                            : `<i class="fas fa-times-circle text-[11px]"></i>`;
+                        titleAttr = `ช่องที่ ${idxLabel}${isOk ? ' (ตอบถูก)' : ''}${sd ? ' • เฉลย: ' + escapeHtml(sd.correctAnswer) : ''}`;
                     }
 
                     const marker = `@@CLOZE_SLOT_${tokenValues.length}@@`;
@@ -875,7 +922,9 @@
                     ? (singleIsCorrect ? 'cloze-inline-correct' : 'cloze-inline-wrong')
                     : 'cloze-inline-neutral';
                 const iconHtml = revealCorrectness
-                    ? `<i class="fas ${singleIsCorrect ? 'fa-check-circle' : 'fa-times-circle'} text-[11px]"></i>`
+                    ? (singleIsCorrect
+                        ? `<i class="fas fa-check-circle text-[11px]"></i> <span>ตอบถูก</span>`
+                        : `<i class="fas fa-times-circle text-[11px]"></i>`)
                     : `<i class="fas fa-pen text-[10px]"></i>`;
                 const marker = '@@SINGLE_BLANK_SLOT@@';
                 const replaced = text.replace(/_{3,}/, marker);
@@ -2262,6 +2311,19 @@
             };
         }
 
+        function checkSlotMatchValue(uAns, acceptedList, isMath, matchMode, toleranceVal) {
+            if (!uAns || !Array.isArray(acceptedList) || acceptedList.length === 0) return false;
+            if (isMath) {
+                return smartMatchBlankValue(uAns, acceptedList, {
+                    isMathMode: true,
+                    matchMode,
+                    tolerance: toleranceVal
+                });
+            }
+            const normU = normalizeComparableText(uAns);
+            return acceptedList.some(acc => normU === normalizeComparableText(acc));
+        }
+
         function gradeQuestion(q, rawUserVal) {
             const qId = String(q?.id ?? '');
             const qType = getResolvedQuestionType(q);
@@ -2400,6 +2462,7 @@
 
                 const matchMode = String(cfg.match_mode || q.blank_match_mode || localMeta.match_mode || 'exact').toLowerCase();
                 const toleranceVal = Number(cfg.tolerance ?? q.tolerance ?? localMeta.tolerance ?? 1e-4);
+                const allowSwapOrder = isOrderSwappableQuestion(q, cfg, localMeta);
 
                 if (hasSlots) {
                     const slots = extractClozeSlotsFromQuestion(q);
@@ -2414,23 +2477,51 @@
                     const correctLines = [];
                     const slotDetails = [];
 
+                    const usedSlotIndices = new Set();
+                    const matchedSlotByUserIdx = new Map();
+
+                    if (allowSwapOrder) {
+                        // จับคู่คำตอบแต่ละช่องกับเฉลยช่องที่ยังไม่ถูกจับคู่ โดยให้สิทธิ์ตรงตำแหน่งก่อนแล้วค่อยสลับไปช่องอื่น
+                        userSlots.forEach((rawU, sIdx) => {
+                            const uAns = rawU !== undefined && rawU !== '' ? String(rawU).trim() : '';
+                            if (!uAns || !slots[sIdx]) return;
+                            const acceptedList = (slots[sIdx].accepted && slots[sIdx].accepted.length > 0)
+                                ? slots[sIdx].accepted
+                                : (slots[sIdx].correct ? [slots[sIdx].correct] : []);
+                            if (checkSlotMatchValue(uAns, acceptedList, isMath, matchMode, toleranceVal)) {
+                                usedSlotIndices.add(sIdx);
+                                matchedSlotByUserIdx.set(sIdx, sIdx);
+                            }
+                        });
+
+                        userSlots.forEach((rawU, sIdx) => {
+                            const uAns = rawU !== undefined && rawU !== '' ? String(rawU).trim() : '';
+                            if (!uAns || matchedSlotByUserIdx.has(sIdx)) return;
+
+                            for (let tIdx = 0; tIdx < slots.length; tIdx++) {
+                                if (usedSlotIndices.has(tIdx)) continue;
+                                const acceptedList = (slots[tIdx].accepted && slots[tIdx].accepted.length > 0)
+                                    ? slots[tIdx].accepted
+                                    : (slots[tIdx].correct ? [slots[tIdx].correct] : []);
+                                if (checkSlotMatchValue(uAns, acceptedList, isMath, matchMode, toleranceVal)) {
+                                    usedSlotIndices.add(tIdx);
+                                    matchedSlotByUserIdx.set(sIdx, tIdx);
+                                    break;
+                                }
+                            }
+                        });
+                    }
+
                     slots.forEach((slot, sIdx) => {
                         const uAns = userSlots[sIdx] !== undefined && userSlots[sIdx] !== '' ? String(userSlots[sIdx]).trim() : '';
                         const acceptedList = (slot.accepted && slot.accepted.length > 0) ? slot.accepted : (slot.correct ? [slot.correct] : []);
                         const slotMax = Number(slot.maxPoints ?? 1);
                         let slotOk = false;
 
-                        if (uAns !== '' && acceptedList.length > 0) {
-                            if (isMath) {
-                                slotOk = smartMatchBlankValue(uAns, acceptedList, {
-                                    isMathMode: true,
-                                    matchMode,
-                                    tolerance: toleranceVal
-                                });
-                            } else {
-                                const normU = normalizeComparableText(uAns);
-                                slotOk = acceptedList.some(acc => normU === normalizeComparableText(acc));
-                            }
+                        if (allowSwapOrder) {
+                            slotOk = matchedSlotByUserIdx.has(sIdx);
+                        } else if (uAns !== '' && acceptedList.length > 0) {
+                            slotOk = checkSlotMatchValue(uAns, acceptedList, isMath, matchMode, toleranceVal);
                         }
 
                         const hasSlotOverride = savedSlotArr && savedSlotArr[sIdx] !== undefined && savedSlotArr[sIdx] !== null && !Number.isNaN(Number(savedSlotArr[sIdx]));
@@ -2444,7 +2535,13 @@
                         }
                         rawEarnedSum += slotEarned;
 
-                        const cLabel = acceptedList.join(' หรือ ') || '-';
+                        const matchedTargetIdx = matchedSlotByUserIdx.get(sIdx);
+                        const matchedTargetSlot = (matchedTargetIdx !== undefined && slots[matchedTargetIdx]) ? slots[matchedTargetIdx] : slot;
+                        const targetAccepted = (matchedTargetSlot.accepted && matchedTargetSlot.accepted.length > 0)
+                            ? matchedTargetSlot.accepted
+                            : (matchedTargetSlot.correct ? [matchedTargetSlot.correct] : acceptedList);
+                        const cLabel = targetAccepted.join(' หรือ ') || '-';
+
                         userLines.push(`ช่องที่ ${sIdx + 1}: ${uAns || 'ไม่ได้ตอบ'}`);
                         correctLines.push(`ช่องที่ ${sIdx + 1}: ${cLabel}`);
                         slotDetails.push({
