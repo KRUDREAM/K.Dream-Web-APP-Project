@@ -779,7 +779,7 @@
             return aliasMap[t] || t;
         }
 
-        function hydrateQuestionMetaForGrading(q) {
+function hydrateQuestionMetaForGrading(q) {
             const meta = readLocalQuestionMeta(q.id, q.exam_id);
             const interactiveCfg = getQuestionInteractiveConfig(q);
             const rawTypeCandidate = String(interactiveCfg.__interactive_type || q.question_type || meta.question_type || 'multiple_choice').toLowerCase();
@@ -790,6 +790,13 @@
                 parseStrictBooleanFlag(q.is_multiple_answers) ??
                 parseStrictBooleanFlag(meta.is_multiple_answers) ??
                 parseStrictBooleanFlag(interactiveCfg.is_multiple_answers);
+
+            const allowOrderSwap = Boolean(
+                parseStrictBooleanFlag(interactiveCfg.allow_order_swap) ??
+                parseStrictBooleanFlag(q.allow_order_swap) ??
+                parseStrictBooleanFlag(meta.allow_order_swap) ??
+                false
+            );
 
             const isBonus = Boolean(
                 q.is_bonus_all ||
@@ -865,8 +872,10 @@
                 ...q,
                 question_type: resolvedType,
                 raw_question_type: rawTypeCandidate,
+                allow_order_swap: allowOrderSwap,
                 interactive_config: {
                     ...interactiveCfg,
+                    allow_order_swap: allowOrderSwap,
                     blanks: blanks.length > 0 ? blanks : (interactiveCfg.blanks || [])
                 },
                 blanks,
@@ -3430,7 +3439,7 @@
                 });
         };
 
-        function renderGradingWorkspace(attempt, ansRows) {
+     function renderGradingWorkspace(attempt, ansRows) {
             const workspace = document.getElementById('gradingWorkspaceContainer');
             const studentInfo = getStudentInfo(attempt);
             const attemptStatus = getAttemptGradingState(attempt);
@@ -3465,35 +3474,46 @@
                 if (hasComment) commentedQuestionsCount++;
                 const qHistoryCount = histories.filter(h => String(h.question_id) === qId).length;
 
+                const isExplicitlyOverridden = manualOverrideMap[qId] === true;
+                const isOrderSwapQ = Boolean(hydrated.allow_order_swap || hydrated.interactive_config?.allow_order_swap);
+
                 let resolvedSlotValues = [];
                 if (evalRes.hasSlots && evalRes.slotDetails.length > 0) {
                     const savedArr = Array.isArray(storedSlotScores[qId]) ? storedSlotScores[qId] : null;
                     resolvedSlotValues = evalRes.slotDetails.map((sd, sIdx) => {
-                        if (savedArr && savedArr[sIdx] !== undefined && savedArr[sIdx] !== null && !Number.isNaN(Number(savedArr[sIdx]))) {
+                        if (isExplicitlyOverridden && savedArr && savedArr[sIdx] !== undefined && savedArr[sIdx] !== null && !Number.isNaN(Number(savedArr[sIdx]))) {
                             return Number(savedArr[sIdx]);
+                        }
+                        if (!isOrderSwapQ && savedArr && savedArr[sIdx] !== undefined && savedArr[sIdx] !== null && !Number.isNaN(Number(savedArr[sIdx]))) {
+                            const savedSlotVal = Number(savedArr[sIdx]);
+                            return (savedSlotVal === 0 && sd.earnedPoints > 0) ? sd.earnedPoints : savedSlotVal;
                         }
                         return sd.earnedPoints;
                     });
                 }
 
-                const slotSumInit = resolvedSlotValues.reduce((acc, v) => acc + (Number(v) || 0), 0);
                 const autoBaselineScore = evalRes.hasSlots && evalRes.slotDetails.length > 0
-                    ? roundScore2(evalRes.slotDetails.reduce((acc, sd) => acc + (Number(sd.earnedPoints) || 0), 0))
+                    ? roundScore2(evalRes.earnedPoints)
                     : roundScore2(evalRes.earnedPoints);
 
                 const hasSavedScore = storedScores[qId] !== undefined && storedScores[qId] !== null && !Number.isNaN(Number(storedScores[qId]));
                 let currentScore;
                 if (evalRes.isManual) {
                     currentScore = hasSavedScore ? Number(storedScores[qId]) : 0;
+                } else if (isExplicitlyOverridden && hasSavedScore) {
+                    currentScore = Number(storedScores[qId]);
+                } else if (isOrderSwapQ) {
+                    // ข้อที่สลับลำดับได้ ถ้ากรรมการไม่ได้แก้คะแนนเอง ให้ยึดคะแนนที่ระบบตรวจให้ล่าสุดเสมอ
+                    currentScore = autoBaselineScore;
                 } else if (hasSavedScore) {
                     const savedVal = Number(storedScores[qId]);
-                    if (savedVal === 0 && autoBaselineScore > 0 && manualOverrideMap[qId] !== true) {
+                    if (savedVal < autoBaselineScore) {
                         currentScore = autoBaselineScore;
                     } else {
                         currentScore = savedVal;
                     }
                 } else {
-                    currentScore = (evalRes.hasSlots && resolvedSlotValues.length > 0) ? roundScore2(slotSumInit) : autoBaselineScore;
+                    currentScore = autoBaselineScore;
                 }
 
                 const isManualQuestionGraded = evalRes.isManual && (manualGradedMap[qId] === true || (Boolean(attempt.graded_at) && hasSavedScore));
@@ -3610,7 +3630,7 @@
                                 <span class="px-2.5 py-0.5 bg-slate-100 dark:bg-darkinput text-slate-600 dark:text-slate-300 rounded-full text-[11px] font-bold">
                                     ${escapeHtml(qTypeLabel)}
                                 </span>
-                                ${hydrated.interactive_config?.allow_order_swap ? `<span class="px-2 py-0.5 bg-violet-500/15 text-violet-600 dark:text-violet-300 border border-violet-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-shuffle mr-1"></i>สลับลำดับคำตอบได้</span>` : ''}
+                                ${isOrderSwapQ ? `<span class="px-2 py-0.5 bg-violet-500/15 text-violet-600 dark:text-violet-300 border border-violet-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-shuffle mr-1"></i>สลับลำดับคำตอบได้</span>` : ''}
                                 ${statusBadgeHtml}
                                 ${hasComment ? `<span class="px-2 py-0.5 bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30 rounded-full text-[10px] font-bold"><i class="fas fa-comment-dots mr-1"></i>มี Comment</span>` : ''}
                             </div>
@@ -3837,7 +3857,7 @@
             }
             typesetMath(workspace);
         }
-
+        
         window.onSlotScoreChanged = function(qId) {
             const slotInputs = document.querySelectorAll(`.slot-score-input[data-qid="${qId}"]`);
             let slotSum = 0;
