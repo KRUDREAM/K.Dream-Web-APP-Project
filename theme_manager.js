@@ -869,117 +869,145 @@
                 <rect x="12" y="38" width="68" height="48" rx="4" fill="url(#gingerWall3D)" stroke="#78350f" stroke-width="1.2"/>
                 <path d="M10 85 Q22 81 34 85 Q46 81 58 85 Q70 81 82 85" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none"/>
 
-                <path d="M37 86 L37 62 C37 52, 55 52, 55 62 L55 86 Z" fill="#fef08a" stroke="#ffffff" stroke-width="2.5"/>
-                <circle cx="50" cy="72" r="2" fill="#dc2626"/>
+                <path d="M37 86 L37 62 C37 52, 55 52, 55 62 L55 86 Z" fill="#fef3c7" stroke="#ffffff" stroke-width="2.2"/>
+                <circle cx="50" cy="73" r="1.8" fill="#be123c"/>
 
-                <circle cx="24" cy="62" r="6.5" fill="#fde047" stroke="#ffffff" stroke-width="2"/>
-                <line x1="24" y1="55.5" x2="24" y2="68.5" stroke="#ffffff" stroke-width="1.4"/>
-                <line x1="17.5" y1="62" x2="30.5" y2="62" stroke="#ffffff" stroke-width="1.4"/>
+                <rect x="18" y="54" width="12" height="12" rx="2" fill="#fde047" stroke="#ffffff" stroke-width="2"/>
+                <line x1="24" y1="54" x2="24" y2="66" stroke="#ffffff" stroke-width="1.3"/>
+                <line x1="18" y1="60" x2="30" y2="60" stroke="#ffffff" stroke-width="1.3"/>
 
-                <circle cx="68" cy="62" r="6.5" fill="#fde047" stroke="#ffffff" stroke-width="2"/>
-                <line x1="68" y1="55.5" x2="68" y2="68.5" stroke="#ffffff" stroke-width="1.4"/>
-                <line x1="61.5" y1="62" x2="74.5" y2="62" stroke="#ffffff" stroke-width="1.4"/>
+                <rect x="62" y="54" width="12" height="12" rx="2" fill="#fde047" stroke="#ffffff" stroke-width="2"/>
+                <line x1="68" y1="54" x2="68" y2="66" stroke="#ffffff" stroke-width="1.3"/>
+                <line x1="62" y1="60" x2="74" y2="60" stroke="#ffffff" stroke-width="1.3"/>
 
-                <polygon points="46,12 4,42 88,42" fill="url(#gingerRoof3D)"/>
-                <path d="M4 42 L46 12 L88 42" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                <path d="M10 43 Q14 50 18 43 Q24 51 30 43 Q38 49 46 43 Q54 51 62 43 Q70 49 76 43 Q81 50 85 43" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none"/>
-                <circle cx="46" cy="26" r="4.5" fill="#10b981" stroke="#ffffff" stroke-width="1.5"/>
-                <circle cx="33" cy="34" r="3" fill="#fbbf24"/>
-                <circle cx="59" cy="34" r="3" fill="#f43f5e"/>
+                <polygon points="46,6 4,42 88,42" fill="url(#gingerRoof3D)" stroke="#4c0519" stroke-width="1.2"/>
+                <path d="M4 42 Q14 48 24 42 Q34 48 46 42 Q58 48 68 42 Q78 48 88 42" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+                <path d="M46 6 L4 42 M46 6 L88 42" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+
+                <circle cx="46" cy="24" r="5" fill="#10b981" stroke="#ffffff" stroke-width="1.5"/>
+                <circle cx="31" cy="34" r="3" fill="#f43f5e" stroke="#ffffff" stroke-width="1"/>
+                <circle cx="61" cy="34" r="3" fill="#38bdf8" stroke="#ffffff" stroke-width="1"/>
             </g>
 
-            <!-- ================= 3. GINGERBREAD MAN 3D ================= -->
+            <!-- ================= 3. มนุษย์ขนมปังขิง 3D (GINGERBREAD MAN) ================= -->
             <g class="gingerbread-group" id="festiveGingerbread">
-                <ellipse cx="244" cy="196" rx="19" ry="4.5" fill="rgba(14, 116, 144, 0.24)"/>
-                <path d="M236 171 L229 191 C228 195, 234 197, 236 193 L242 175" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
-                <path d="M252 171 L259 191 C260 195, 254 197, 252 193 L246 175" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
-                <path d="M230 151 L215 141 C212 139, 210 145, 214 147 L229 158" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
-                <path d="M258 151 L273 140 C276 138, 278 144, 274 146 L259 158" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
-                <rect x="230" y="144" width="28" height="31" rx="12" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
-                <path d="M217 142 Q219 146 216 148" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
-                <path d="M271 141 Q269 145 272 147" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
-                <path d="M230 187 Q234 185 236 188" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
-                <path d="M252 188 Q254 185 258 187" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
-                <polygon points="244,146 238,143 238,149" fill="#dc2626"/>
-                <polygon points="244,146 250,143 250,149" fill="#dc2626"/>
-                <circle cx="244" cy="146" r="1.8" fill="#fbbf24"/>
-                <circle cx="244" cy="155" r="2.4" fill="#ef4444"/>
-                <circle cx="244" cy="164" r="2.4" fill="#10b981"/>
-                <circle cx="244" cy="130" r="15.5" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
-                <path d="M232 122 Q236 126 240 122 Q244 126 248 122 Q252 126 256 122" stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none"/>
-                <circle cx="239" cy="129" r="2.1" fill="#ffffff"/>
-                <circle cx="239" cy="129" r="1.1" fill="#0f172a"/>
-                <circle cx="249" cy="129" r="2.1" fill="#ffffff"/>
-                <circle cx="249" cy="129" r="1.1" fill="#0f172a"/>
-                <circle cx="235" cy="133" r="2.2" fill="#fb7185" opacity="0.75"/>
-                <circle cx="253" cy="133" r="2.2" fill="#fb7185" opacity="0.75"/>
-                <path d="M239 135 Q244 140 249 135" stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none"/>
+                <ellipse cx="244" cy="196" rx="16" ry="4" fill="rgba(14, 116, 144, 0.2)"/>
+                <circle cx="244" cy="144" r="11.5" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="0.9"/>
+                <circle cx="240" cy="142" r="1.5" fill="#ffffff"/>
+                <circle cx="248" cy="142" r="1.5" fill="#ffffff"/>
+                <path d="M240 147 Q244 151 248 147" stroke="#be123c" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+                <path d="M234 158 L254 158 L257 180 L231 180 Z" fill="url(#gingerCookie3D)"/>
+                <path d="M233 160 L223 153" stroke="url(#gingerCookie3D)" stroke-width="6.5" stroke-linecap="round"/>
+                <path d="M255 160 L265 153" stroke="url(#gingerCookie3D)" stroke-width="6.5" stroke-linecap="round"/>
+                <path d="M238 179 L235 193" stroke="url(#gingerCookie3D)" stroke-width="7" stroke-linecap="round"/>
+                <path d="M250 179 L253 193" stroke="url(#gingerCookie3D)" stroke-width="7" stroke-linecap="round"/>
+                <path d="M225 155 Q228 152 231 156" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+                <path d="M257 156 Q260 152 263 155" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+                <path d="M233 188 Q236 186 239 189" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+                <path d="M249 189 Q252 186 255 188" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+                <path d="M244 155 L239 152 L239 158 Z M244 155 L249 152 L249 158 Z" fill="#059669"/>
+                <circle cx="244" cy="165" r="2.2" fill="#e11d48"/>
+                <circle cx="244" cy="173" r="2.2" fill="#10b981"/>
             </g>
 
-            <!-- ================= 4. ครูดรีม ART 3D เต็มตัว ================= -->
-            <g class="krudream-character-root" id="festiveKruDream">
-                <ellipse cx="326" cy="197" rx="30" ry="6" fill="rgba(14, 116, 144, 0.25)"/>
+            <!-- ================= 4. ครูดรีม 3D ART CHARACTER ================= -->
+            <g class="krudream-character-root" id="krudreamCharacter">
+                <ellipse cx="325" cy="196" rx="28" ry="6" fill="rgba(14, 116, 144, 0.28)"/>
 
-                <rect x="312" y="164" width="10" height="24" rx="4.5" fill="url(#kdFace3D)"/>
-                <rect x="331" y="164" width="10" height="24" rx="4.5" fill="url(#kdFace3D)"/>
-                <path d="M306 184 L323 184 L323 195 C323 197.5, 304 197.5, 304 193 C304 189, 306 186, 306 184 Z" fill="#9f1239"/>
-                <rect x="309" y="180" width="14" height="4.5" rx="2.2" fill="#ffffff"/>
-                <path d="M330 184 L347 184 C347 186, 349 189, 349 193 C349 197.5, 330 197.5, 330 195 Z" fill="#9f1239"/>
-                <rect x="330" y="180" width="14" height="4.5" rx="2.2" fill="#ffffff"/>
+                <rect x="313" y="160" width="9" height="27" rx="4.5" fill="#fed7aa"/>
+                <rect x="329" y="160" width="9" height="27" rx="4.5" fill="#fed7aa"/>
+                <path d="M310 184 C310 180, 323 180, 323 185 L323 194 L308 194 Z" fill="#0f172a"/>
+                <path d="M328 184 C328 180, 341 180, 341 185 L341 194 L326 194 Z" fill="#0f172a"/>
+                <rect x="308" y="192" width="15" height="3" rx="1.5" fill="#f8fafc"/>
+                <rect x="326" y="192" width="15" height="3" rx="1.5" fill="#f8fafc"/>
 
-                <g class="kd-waving-arm">
-                    <path d="M308 114 L288 91 L297 85 L312 109 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
-                    <circle cx="291" cy="86" r="5.5" fill="url(#kdFace3D)"/>
-                    <path d="M288 82 L286 76 M291 81 L291 75 M294 82 L295 76" stroke="#fed7aa" stroke-width="2.1" stroke-linecap="round"/>
+                <path d="M303 142 L347 142 L352 164 C335 168, 315 168, 298 164 Z" fill="#1e293b"/>
+                <path d="M312 142 L310 165 M325 142 L325 166 M338 142 L340 165" stroke="#0f172a" stroke-width="1.3"/>
+
+                <path d="M305 110 L345 110 L347 144 L303 144 Z" fill="url(#kdInnerTeal3D)"/>
+                <path d="M302 108 L316 108 L314 146 L299 146 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
+                <path d="M334 108 L348 108 L351 146 L336 146 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
+                <polygon points="316,108 323,122 315,127" fill="#e2e8f0" stroke="#94a3b8" stroke-width="0.6"/>
+                <polygon points="334,108 327,122 335,127" fill="#e2e8f0" stroke="#94a3b8" stroke-width="0.6"/>
+
+                <g transform="translate(337, 121)">
+                    <circle cx="4" cy="4" r="3.6" stroke="#059669" stroke-width="2" fill="none"/>
+                    <circle cx="4" cy="1.2" r="1.2" fill="#e11d48"/>
                 </g>
 
-                <path d="M344 114 L359 137 L350 142 L340 120 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
-                <circle cx="355" cy="141" r="5" fill="url(#kdFace3D)"/>
+                <rect x="319" y="102" width="12" height="10" rx="4" fill="#fed7aa"/>
+                <path d="M317 109 Q325 114 333 109" stroke="#fbbf24" stroke-width="1.3" fill="none"/>
+                <polygon points="325,112 326.5,115 329.5,115.5 327,117.5 327.8,120.5 325,118.8 322.2,120.5 323,117.5 320.5,115.5 323.5,115" fill="#f59e0b"/>
 
-                <path d="M308 148 L344 148 L351 168 L301 168 Z" fill="#1e3a8a"/>
-                <path d="M312 106 L340 106 L342 149 L310 149 Z" fill="url(#kdInnerTeal3D)"/>
-                <path d="M306 106 L320 106 L319 164 L300 164 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
-                <path d="M332 106 L346 106 L352 164 L333 164 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
-                <polygon points="314,106 322,122 311,119" fill="#e2e8f0"/>
-                <polygon points="338,106 330,122 341,119" fill="#e2e8f0"/>
-                <circle cx="338" cy="126" r="2.8" fill="#be123c"/>
-                <circle cx="338" cy="126" r="1.1" fill="#fde047"/>
+                <g class="kd-waving-arm">
+                    <path d="M303 113 C291 106, 283 96, 280 86" stroke="url(#kdCoat3D)" stroke-width="11" stroke-linecap="round" fill="none"/>
+                    <path d="M303 113 C291 106, 283 96, 280 86" stroke="#cbd5e1" stroke-width="11" stroke-linecap="round" fill="none" opacity="0.25"/>
+                    <circle cx="280" cy="86" r="5.5" fill="#ffffff"/>
+                    <circle cx="279" cy="82" r="5" fill="#fed7aa"/>
+                    <ellipse cx="274" cy="82" rx="2.3" ry="1.6" fill="#fed7aa"/>
+                </g>
+
+                <g>
+                    <path d="M346 113 C356 122, 358 134, 353 144" stroke="url(#kdCoat3D)" stroke-width="11" stroke-linecap="round" fill="none"/>
+                    <circle cx="353" cy="144" r="5.2" fill="#ffffff"/>
+                    <g transform="translate(340, 129) rotate(-14)">
+                        <rect x="0" y="0" width="21" height="26" rx="2.5" fill="#881337" stroke="#fbbf24" stroke-width="1.2"/>
+                        <rect x="2.5" y="2.5" width="16" height="21" rx="1.5" fill="#9f1239"/>
+                        <text x="10.5" y="14" font-size="6.5" font-weight="800" fill="#fef08a" text-anchor="middle" font-family="Prompt, sans-serif">KD</text>
+                        <line x1="5" y1="18.5" x2="16" y2="18.5" stroke="#fde047" stroke-width="1.2" stroke-linecap="round"/>
+                    </g>
+                    <circle cx="347" cy="143" r="4.6" fill="#fed7aa"/>
+                </g>
 
                 <g class="kd-head-group">
                     <g class="kd-ponytail-hair">
-                        <path d="M347 54 C374 49, 386 83, 370 112 C363 123, 349 123, 345 113 C356 105, 359 83, 346 67 Z" fill="url(#kdHair3D)"/>
-                        <path d="M360 60 C372 72, 372 94, 363 107" stroke="#9a5b34" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.7"/>
-                        <ellipse cx="348" cy="57" rx="4.5" ry="7" transform="rotate(-20 348 57)" fill="#be123c" stroke="#fbbf24" stroke-width="1.1"/>
+                        <path d="M346 54 C366 56, 374 78, 366 98 C362 106, 353 108, 349 100 C354 88, 353 72, 344 62 Z" fill="url(#kdHair3D)"/>
+                        <path d="M352 62 C362 68, 364 82, 359 94" stroke="#9a5228" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.65"/>
+                        <circle cx="348" cy="57" r="4" fill="#be123c"/>
+                        <path d="M348 57 L341 51 L343 61 Z M348 57 L355 51 L353 61 Z" fill="#e11d48"/>
                     </g>
 
-                    <path d="M300 68 C300 43, 352 43, 352 68 C352 93, 339 104, 326 104 C313 104, 300 93, 300 68 Z" fill="url(#kdFace3D)"/>
+                    <path d="M297 76 C295 52, 310 42, 325 42 C340 42, 355 52, 353 76 C353 92, 346 102, 340 103 L310 103 C304 102, 297 92, 297 76 Z" fill="url(#kdHair3D)"/>
 
-                    <path d="M298 70 C296 41, 354 41, 354 70 C351 61, 347 56, 343 61 L339 55 L335 62 L330 55 L326 62 L322 55 L317 62 L313 55 L309 61 C305 56, 301 61, 298 70 Z" fill="url(#kdHair3D)"/>
-                    <path d="M308 49 Q326 43 344 49" stroke="#9a5b34" stroke-width="2.5" stroke-linecap="round" fill="none" opacity="0.65"/>
-                    <path d="M299 66 C297 79, 300 88, 305 91 C302 82, 302 73, 303 67 Z" fill="url(#kdHair3D)"/>
-                    <path d="M353 66 C355 79, 352 88, 347 91 C350 82, 350 73, 349 67 Z" fill="url(#kdHair3D)"/>
+                    <circle cx="301" cy="80" r="4.5" fill="#fed7aa"/>
+                    <circle cx="349" cy="80" r="4.5" fill="#fed7aa"/>
 
-                    <path d="M308 66 Q314 62.5 320 66" stroke="#3e1c0a" stroke-width="2.3" stroke-linecap="round" fill="none"/>
-                    <path d="M332 66 Q338 62.5 344 66" stroke="#3e1c0a" stroke-width="2.3" stroke-linecap="round" fill="none"/>
+                    <path d="M303 68 C303 52, 347 52, 347 68 C347 88, 338 103, 325 103 C312 103, 303 88, 303 68 Z" fill="url(#kdFace3D)"/>
 
-                    <ellipse cx="314" cy="76" rx="5.2" ry="6" fill="#271005"/>
-                    <ellipse cx="314" cy="77.5" rx="3.8" ry="3.5" fill="#78350f"/>
-                    <circle cx="314" cy="76" r="2.4" fill="#1c0a02"/>
-                    <circle cx="312.2" cy="73.5" r="2.1" fill="#ffffff"/>
-                    <circle cx="316.2" cy="78.2" r="1" fill="#ffffff"/>
-                    <path d="M308.5 72.5 L306 70" stroke="#271005" stroke-width="1.6" stroke-linecap="round"/>
+                    <path d="M302 72 C304 52, 318 46, 325 48 C332 46, 346 52, 348 72 C343 63, 336 59, 329 64 C324 58, 318 60, 314 66 C310 60, 305 64, 302 72 Z" fill="url(#kdHair3D)"/>
+                    <path d="M312 56 Q325 53 338 56" stroke="#b4693e" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.7"/>
 
-                    <path d="M332 76 Q338 70.5 344 76" stroke="#271005" stroke-width="2.6" stroke-linecap="round" fill="none"/>
-                    <path d="M344 76 L347 73.5" stroke="#271005" stroke-width="1.6" stroke-linecap="round"/>
+                    <path d="M311 69 Q315 67 319 69" stroke="#3e1c0a" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+                    <path d="M331 69 Q335 67 339 69" stroke="#3e1c0a" stroke-width="1.6" stroke-linecap="round" fill="none"/>
 
-                    <ellipse cx="307" cy="84" rx="4.8" ry="2.8" fill="#fb7185" opacity="0.55"/>
-                    <ellipse cx="345" cy="84" rx="4.8" ry="2.8" fill="#fb7185" opacity="0.55"/>
-                    <path d="M320 88 Q326 93 332 88" stroke="#be123c" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+                    <ellipse cx="315" cy="77" rx="4.4" ry="5" fill="#1e1b18"/>
+                    <circle cx="313.5" cy="75" r="1.7" fill="#ffffff"/>
+                    <circle cx="316.5" cy="79" r="0.9" fill="#ffffff"/>
+                    <path d="M310 74 L308 72" stroke="#1e1b18" stroke-width="1.3" stroke-linecap="round"/>
 
-                    <g transform="translate(304, 24) rotate(-14)">
-                        <path d="M6 24 C8 7, 28 5, 34 22 C24 19, 7 17, -4 25 C0 27, 4 25, 6 24 Z" fill="#be123c"/>
-                        <rect x="4" y="21" width="30" height="6" rx="3" fill="#ffffff"/>
-                        <circle class="kd-santa-pom" cx="-5" cy="25.5" r="4.5" fill="#ffffff"/>
+                    <ellipse cx="335" cy="77" rx="4.4" ry="5" fill="#1e1b18"/>
+                    <circle cx="333.5" cy="75" r="1.7" fill="#ffffff"/>
+                    <circle cx="336.5" cy="79" r="0.9" fill="#ffffff"/>
+                    <path d="M340 74 L342 72" stroke="#1e1b18" stroke-width="1.3" stroke-linecap="round"/>
+
+                    <circle cx="315" cy="77" r="6.4" stroke="#b45309" stroke-width="1.3" fill="rgba(255,255,255,0.12)"/>
+                    <circle cx="335" cy="77" r="6.4" stroke="#b45309" stroke-width="1.3" fill="rgba(255,255,255,0.12)"/>
+                    <path d="M321.4 76.5 Q325 75.2 328.6 76.5" stroke="#b45309" stroke-width="1.3" fill="none"/>
+
+                    <ellipse cx="309" cy="84" rx="4.2" ry="2.5" fill="#fb7185" opacity="0.5"/>
+                    <ellipse cx="341" cy="84" rx="4.2" ry="2.5" fill="#fb7185" opacity="0.5"/>
+
+                    <path d="M324 82 Q325 84 326 82" stroke="#d97706" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+
+                    <path d="M319 89 Q325 95.5 331 89" stroke="#be123c" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+                    <path d="M321 90 Q325 94 329 90 Z" fill="#fda4af"/>
+
+                    <g transform="rotate(-10 325 50)">
+                        <path d="M308 50 C310 35, 326 31, 339 48 C326 44, 305 34, 298 36 C302 41, 305 46, 308 50 Z" fill="#9f1239" stroke="#fbbf24" stroke-width="0.9"/>
+                        <rect x="306" y="47" width="35" height="6" rx="3" fill="#ffffff"/>
+                        <g class="kd-santa-pom">
+                            <circle cx="297" cy="36" r="4.2" fill="#ffffff"/>
+                        </g>
                     </g>
                 </g>
             </g>
@@ -987,733 +1015,866 @@
     `;
 
     // =========================================================================
-    // CUSTOM VECTOR SVG 4: สายไฟประดับด้านบน (Fairy Lights)
+    // ระบบสุ่มท่าทางโต้ตอบไม่ซ้ำ (Multi-Action Interactive Animation Engine)
     // =========================================================================
-    const FAIRY_LIGHTS_SVG = `
-        <svg viewBox="0 0 1200 32" preserveAspectRatio="none" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-            <path d="M0,2 Q150,22 300,4 Q450,22 600,4 Q750,22 900,4 Q1050,22 1200,2" stroke="#1e293b" stroke-width="1.5" fill="none" opacity="0.55"/>
-            <g class="bulb-glow-gold"><rect x="90" y="9" width="4" height="4" fill="#334155"/><ellipse cx="92" cy="17" rx="3" ry="5" fill="#fbbf24"/></g>
-            <g class="bulb-glow-crimson"><rect x="180" y="12" width="4" height="4" fill="#334155"/><ellipse cx="182" cy="20" rx="3" ry="5" fill="#be123c"/></g>
-            <g class="bulb-glow-emerald"><rect x="270" y="7" width="4" height="4" fill="#334155"/><ellipse cx="272" cy="15" rx="3" ry="5" fill="#059669"/></g>
-            <g class="bulb-glow-ice"><rect x="390" y="9" width="4" height="4" fill="#334155"/><ellipse cx="392" cy="17" rx="3" ry="5" fill="#38bdf8"/></g>
-            <g class="bulb-glow-gold"><rect x="480" y="12" width="4" height="4" fill="#334155"/><ellipse cx="482" cy="20" rx="3" ry="5" fill="#fbbf24"/></g>
-            <g class="bulb-glow-crimson"><rect x="570" y="7" width="4" height="4" fill="#334155"/><ellipse cx="572" cy="15" rx="3" ry="5" fill="#be123c"/></g>
-            <g class="bulb-glow-emerald"><rect x="690" y="9" width="4" height="4" fill="#334155"/><ellipse cx="692" cy="17" rx="3" ry="5" fill="#059669"/></g>
-            <g class="bulb-glow-ice"><rect x="780" y="12" width="4" height="4" fill="#334155"/><ellipse cx="782" cy="20" rx="3" ry="5" fill="#38bdf8"/></g>
-            <g class="bulb-glow-gold"><rect x="870" y="7" width="4" height="4" fill="#334155"/><ellipse cx="872" cy="15" rx="3" ry="5" fill="#fbbf24"/></g>
-            <g class="bulb-glow-crimson"><rect x="990" y="9" width="4" height="4" fill="#334155"/><ellipse cx="992" cy="17" rx="3" ry="5" fill="#be123c"/></g>
-            <g class="bulb-glow-emerald"><rect x="1080" y="12" width="4" height="4" fill="#334155"/><ellipse cx="1082" cy="20" rx="3" ry="5" fill="#059669"/></g>
-        </svg>
-    `;
-
-    // =========================================================================
-    // HTML5 CANVAS + TRAJECTORY PHYSICS ENGINE
-    // =========================================================================
-    function startFestivePhysicsEngine(canvas, sleighEl) {
-        const ctx = canvas.getContext('2d');
-        let width = (canvas.width = window.innerWidth);
-        let height = (canvas.height = window.innerHeight);
-
-        const colStep = 4;
-        let numCols = Math.ceil(width / colStep) + 2;
-        let snowPile = new Float32Array(numCols);
-        for (let i = 0; i < numCols; i++) {
-            snowPile[i] = 14 + Math.sin(i * 0.06) * 3.5 + Math.cos(i * 0.025) * 2.5;
-        }
-        const maxPileHeight = 32;
-
-        resizeHandler = () => {
-            const oldPile = snowPile;
-            width = canvas.width = window.innerWidth;
-            height = canvas.height = window.innerHeight;
-            const nextCols = Math.ceil(width / colStep) + 2;
-            const nextPile = new Float32Array(nextCols);
-            for (let i = 0; i < nextCols; i++) {
-                nextPile[i] = oldPile[i] !== undefined ? oldPile[i] : 14;
+    const ACTION_POOL = {
+        krudream: [
+            {
+                text: 'Merry Christmas! ขอให้ได้คะแนนเต็มทุกวิชาเลยนะ!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1, 1) rotate(0deg)' },
+                    { transform: 'translateY(3px) scale(1.07, 0.92) rotate(0deg)', offset: 0.14 },
+                    { transform: 'translateY(-32px) scale(0.95, 1.07) rotate(-4deg)', offset: 0.45 },
+                    { transform: 'translateY(-28px) scale(0.96, 1.05) rotate(4deg)', offset: 0.62 },
+                    { transform: 'translateY(2px) scale(1.05, 0.94) rotate(0deg)', offset: 0.85 },
+                    { transform: 'translateY(0) scale(1, 1) rotate(0deg)' }
+                ],
+                duration: 850
+            },
+            {
+                text: 'สวัสดีจ้า! ครูดรีมเป็นกำลังใจให้ตั้งใจสอบนะ!',
+                keyframes: [
+                    { transform: 'rotate(0deg) scale(1)' },
+                    { transform: 'rotate(-10deg) translateX(-6px) scale(1.03)', offset: 0.25 },
+                    { transform: 'rotate(10deg) translateX(6px) scale(1.03)', offset: 0.55 },
+                    { transform: 'rotate(-5deg) translateX(-3px)', offset: 0.8 },
+                    { transform: 'rotate(0deg) scale(1)' }
+                ],
+                duration: 820
+            },
+            {
+                text: 'เย้! สู้ๆ นะคนเก่งแห่ง KRUDREAM LAND!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1)' },
+                    { transform: 'translateY(-22px) scale(1.06)', offset: 0.25 },
+                    { transform: 'translateY(0) scale(1.05, 0.94)', offset: 0.48 },
+                    { transform: 'translateY(-16px) scale(1.04)', offset: 0.72 },
+                    { transform: 'translateY(0) scale(1)' }
+                ],
+                duration: 780
+            },
+            {
+                text: 'หมุนตัวรับพรปีใหม่ 2027 เฮงๆ ปังๆ ตลอดปี!',
+                keyframes: [
+                    { transform: 'translateY(0) scaleX(1)' },
+                    { transform: 'translateY(-18px) scaleX(0.15)', offset: 0.3 },
+                    { transform: 'translateY(-24px) scaleX(-1)', offset: 0.5 },
+                    { transform: 'translateY(-14px) scaleX(-0.15)', offset: 0.75 },
+                    { transform: 'translateY(0) scaleX(1)' }
+                ],
+                duration: 860
+            },
+            {
+                text: 'อย่าลืมสะสม Token ไปแลกรางวัลในร้านค้านะ!',
+                keyframes: [
+                    { transform: 'scale(1, 1)' },
+                    { transform: 'scale(1.12, 0.88)', offset: 0.22 },
+                    { transform: 'scale(0.92, 1.12) translateY(-14px)', offset: 0.52 },
+                    { transform: 'scale(1.04, 0.96)', offset: 0.78 },
+                    { transform: 'scale(1, 1)' }
+                ],
+                duration: 760
             }
-            numCols = nextCols;
-            snowPile = nextPile;
+        ],
+        polarBear: [
+            {
+                text: 'โฮ่ง! หมีขั้วโลกส่งความเย็นสดชื่นให้จ้า!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1, 1)' },
+                    { transform: 'translateY(3px) scale(1.08, 0.91)', offset: 0.16 },
+                    { transform: 'translateY(-28px) scale(0.94, 1.07)', offset: 0.48 },
+                    { transform: 'translateY(2px) scale(1.06, 0.94)', offset: 0.82 },
+                    { transform: 'translateY(0) scale(1, 1)' }
+                ],
+                duration: 800
+            },
+            {
+                text: 'ดุ๊กดิ๊กๆ~ อากาศหนาวแต่อบอุ่นใจเสมอ!',
+                keyframes: [
+                    { transform: 'rotate(0deg)' },
+                    { transform: 'rotate(-12deg) translateX(-5px)', offset: 0.22 },
+                    { transform: 'rotate(12deg) translateX(5px)', offset: 0.48 },
+                    { transform: 'rotate(-8deg) translateX(-3px)', offset: 0.74 },
+                    { transform: 'rotate(0deg)' }
+                ],
+                duration: 780
+            },
+            {
+                text: 'เย้! กระโดดฉลองคริสต์มาส 2 รอบติด!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1)' },
+                    { transform: 'translateY(-20px) scale(1.05)', offset: 0.25 },
+                    { transform: 'translateY(0) scale(1.06, 0.93)', offset: 0.48 },
+                    { transform: 'translateY(-18px) scale(1.05)', offset: 0.75 },
+                    { transform: 'translateY(0) scale(1)' }
+                ],
+                duration: 780
+            },
+            {
+                text: 'หันซ้ายหันขวา... เจอคนเก่งกำลังอ่านหนังสือ!',
+                keyframes: [
+                    { transform: 'scaleX(1)' },
+                    { transform: 'scaleX(-1) translateY(-10px)', offset: 0.4 },
+                    { transform: 'scaleX(-1)', offset: 0.7 },
+                    { transform: 'scaleX(1)' }
+                ],
+                duration: 820
+            }
+        ],
+        snowman: [
+            {
+                text: 'สวัสดีครับ! ผมชื่อสโนว์แมน ยินดีที่ได้รู้จัก!',
+                keyframes: [
+                    { transform: 'rotate(0deg) scale(1)' },
+                    { transform: 'rotate(-14deg) scale(1.04)', offset: 0.25 },
+                    { transform: 'rotate(14deg) scale(1.04)', offset: 0.55 },
+                    { transform: 'rotate(-6deg)', offset: 0.8 },
+                    { transform: 'rotate(0deg) scale(1)' }
+                ],
+                duration: 800
+            },
+            {
+                text: 'ฮึบ! กระโดดตัวลอยเลยครับ!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1, 1)' },
+                    { transform: 'translateY(3px) scale(1.1, 0.9)', offset: 0.18 },
+                    { transform: 'translateY(-26px) scale(0.93, 1.08)', offset: 0.5 },
+                    { transform: 'translateY(0) scale(1, 1)' }
+                ],
+                duration: 760
+            },
+            {
+                text: 'ขอให้สอบผ่านฉลุยทุกสนามสอบเลยนะครับ!',
+                keyframes: [
+                    { transform: 'scale(1, 1)' },
+                    { transform: 'scale(1.14, 0.86)', offset: 0.25 },
+                    { transform: 'scale(0.9, 1.14) translateY(-12px)', offset: 0.55 },
+                    { transform: 'scale(1, 1)' }
+                ],
+                duration: 750
+            }
+        ],
+        gingerbread: [
+            {
+                text: 'แฮปปี้ฮอลิเดย์! มนุษย์ขนมปังขิงมาเต้นให้ดู!',
+                keyframes: [
+                    { transform: 'translateY(0) rotate(0deg)' },
+                    { transform: 'translateY(-24px) rotate(-14deg)', offset: 0.3 },
+                    { transform: 'translateY(-20px) rotate(14deg)', offset: 0.62 },
+                    { transform: 'translateY(0) rotate(0deg)' }
+                ],
+                duration: 760
+            },
+            {
+                text: 'ตีลังกาซ้ายขวา รับความหวานวันคริสต์มาส!',
+                keyframes: [
+                    { transform: 'rotate(0deg) scale(1)' },
+                    { transform: 'rotate(-18deg) translateX(-6px) scale(1.06)', offset: 0.25 },
+                    { transform: 'rotate(18deg) translateX(6px) scale(1.06)', offset: 0.55 },
+                    { transform: 'rotate(-8deg)', offset: 0.8 },
+                    { transform: 'rotate(0deg) scale(1)' }
+                ],
+                duration: 760
+            },
+            {
+                text: 'เด้งดึ๋งๆ เติมพลังความสดใสในการเรียน!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1)' },
+                    { transform: 'translateY(-18px) scale(1.08)', offset: 0.25 },
+                    { transform: 'translateY(0) scale(1.08, 0.92)', offset: 0.5 },
+                    { transform: 'translateY(-16px) scale(1.08)', offset: 0.75 },
+                    { transform: 'translateY(0) scale(1)' }
+                ],
+                duration: 760
+            }
+        ],
+        tree: [
+            {
+                text: 'เขย่าต้นคริสต์มาส! โปรยดวงดาวแห่งความโชคดี!',
+                keyframes: [
+                    { transform: 'rotate(0deg) scale(1)' },
+                    { transform: 'rotate(-5deg) scale(1.03)', offset: 0.2 },
+                    { transform: 'rotate(5deg) scale(1.03)', offset: 0.45 },
+                    { transform: 'rotate(-3deg) scale(1.02)', offset: 0.7 },
+                    { transform: 'rotate(0deg) scale(1)' }
+                ],
+                duration: 720
+            },
+            {
+                text: 'วิ้งๆ! ไฟคริสต์มาสส่องสว่างนำทางความสำเร็จ!',
+                keyframes: [
+                    { transform: 'scale(1, 1)' },
+                    { transform: 'scale(1.06, 0.95)', offset: 0.22 },
+                    { transform: 'scale(0.96, 1.05) translateY(-8px)', offset: 0.55 },
+                    { transform: 'scale(1, 1)' }
+                ],
+                duration: 720
+            }
+        ],
+        igloo: [
+            {
+                text: 'อบอุ่นจังเลย! กระท่อมน้ำแข็งพร้อมต้อนรับเสมอ!',
+                keyframes: [
+                    { transform: 'scale(1, 1)' },
+                    { transform: 'scale(1.06, 0.94)', offset: 0.25 },
+                    { transform: 'scale(0.97, 1.04)', offset: 0.58 },
+                    { transform: 'scale(1, 1)' }
+                ],
+                duration: 680
+            }
+        ],
+        santa: [
+            {
+                text: 'โฮ่ โฮ่ โฮ่! ซานต้าโปรยของขวัญและพรปีใหม่ให้แล้ว!',
+                keyframes: [
+                    { transform: 'scale(1)' },
+                    { transform: 'scale(1.08) rotate(-3deg)', offset: 0.3 },
+                    { transform: 'scale(1.05) rotate(3deg)', offset: 0.65 },
+                    { transform: 'scale(1)' }
+                ],
+                duration: 680
+            }
+        ]
+    };
+
+    const lastActionIndexMap = {};
+
+    function pickNextAction(characterKey) {
+        const pool = ACTION_POOL[characterKey] || [];
+        if (pool.length === 0) return null;
+        if (pool.length === 1) return pool[0];
+
+        const lastIdx = lastActionIndexMap[characterKey] ?? -1;
+        let nextIdx = Math.floor(Math.random() * pool.length);
+        if (nextIdx === lastIdx) {
+            nextIdx = (nextIdx + 1) % pool.length;
+        }
+        lastActionIndexMap[characterKey] = nextIdx;
+        return pool[nextIdx];
+    }
+
+    function playMultiActionAnimation(el, characterKey, bubbleSide = 'right') {
+        if (!el) return;
+        const action = pickNextAction(characterKey);
+        if (!action) return;
+
+        el.getAnimations().forEach(anim => anim.cancel());
+        el.classList.add('is-interacting');
+
+        const animation = el.animate(action.keyframes, {
+            duration: action.duration || 800,
+            easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+            fill: 'none'
+        });
+
+        animation.onfinish = () => {
+            el.classList.remove('is-interacting');
         };
-        window.addEventListener('resize', resizeHandler);
+        animation.oncancel = () => {
+            el.classList.remove('is-interacting');
+        };
 
-        const flakeCount = width < 640 ? 26 : 48;
-        const flakes = [];
+        showCharacterBubble(action.text, bubbleSide);
+    }
 
-        function createFlake(startTop = false) {
+    // 2. Canvas Physics Engine (หิมะตก + เนินหิมะด้านล่าง + ประกายไฟ + กล่องของขวัญหล่น)
+    class FestivePhysicsEngine {
+        constructor(canvas) {
+            this.canvas = canvas;
+            this.ctx = canvas.getContext('2d');
+            this.width = window.innerWidth;
+            this.height = window.innerHeight;
+            this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            this.snowflakes = [];
+            this.sparkles = [];
+            this.fallingGifts = [];
+            this.wind = 0.25;
+            this.targetWind = 0.25;
+            this.time = 0;
+
+            this.resize();
+            this.initSnowflakes();
+        }
+
+        resize() {
+            this.width = window.innerWidth;
+            this.height = window.innerHeight;
+            this.canvas.width = this.width * this.dpr;
+            this.canvas.height = this.height * this.dpr;
+            this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        }
+
+        initSnowflakes() {
+            const count = this.width < 640 ? 48 : 85;
+            this.snowflakes = [];
+            for (let i = 0; i < count; i++) {
+                this.snowflakes.push(this.createSnowflake(true));
+            }
+        }
+
+        createSnowflake(randomY = false) {
+            const layer = Math.random();
+            const isCrystal = layer > 0.78;
             return {
-                x: Math.random() * width,
-                y: startTop ? -10 - Math.random() * 50 : Math.random() * height,
-                radius: Math.random() * 2.1 + 1.2,
-                speedY: Math.random() * 0.72 + 0.38,
-                driftX: (Math.random() - 0.5) * 0.45,
-                swingAngle: Math.random() * Math.PI * 2,
-                swingSpeed: Math.random() * 0.02 + 0.008,
-                opacity: Math.random() * 0.5 + 0.3,
-                isCrystal: Math.random() > 0.78
+                x: Math.random() * this.width,
+                y: randomY ? Math.random() * this.height : -15,
+                radius: isCrystal ? (3.5 + Math.random() * 3) : (1.5 + layer * 3.2),
+                speedY: 0.55 + layer * 1.35,
+                swayAmp: 0.4 + Math.random() * 1.1,
+                swayFreq: 0.01 + Math.random() * 0.02,
+                phase: Math.random() * Math.PI * 2,
+                rotation: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() - 0.5) * 0.025,
+                opacity: 0.35 + layer * 0.55,
+                isCrystal
             };
         }
-        for (let i = 0; i < flakeCount; i++) flakes.push(createFlake(false));
 
-        const giftPalettes = [
-            { box: '#991b1b', ribbon: '#fde047' },
-            { box: '#065f46', ribbon: '#fbbf24' },
-            { box: '#b45309', ribbon: '#ffffff' },
-            { box: '#1e3a8a', ribbon: '#fde047' }
-        ];
-        const fallingGifts = [];
-        const burstParticles = [];
-
-        function spawnGiftBox(x, y, customVx = null) {
-            const palette = giftPalettes[Math.floor(Math.random() * giftPalettes.length)];
-            fallingGifts.push({
-                x: x,
-                y: y,
-                vx: customVx !== null ? customVx : (Math.random() - 0.3) * 1.4,
-                vy: 0.6,
-                gravity: 0.14,
-                size: width < 640 ? 15 : 21,
-                angle: (Math.random() - 0.5) * 0.4,
-                vAngle: (Math.random() - 0.5) * 0.05,
-                bounceCount: 0,
-                maxBounces: 3,
-                life: 1.0,
-                settled: false,
-                palette: palette
-            });
-        }
-
-        function spawnSparkleBurst(cx, cy, color = '#fbbf24') {
-            for (let i = 0; i < 18; i++) {
-                const angle = (Math.PI * 2 * i) / 18 + (Math.random() - 0.5) * 0.3;
-                const speed = 1.8 + Math.random() * 3.0;
-                burstParticles.push({
-                    x: cx,
-                    y: cy,
+        spawnSparkleBurst(x, y, color = '#fde047') {
+            for (let i = 0; i < 16; i++) {
+                const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35;
+                const speed = 1.6 + Math.random() * 3.2;
+                this.sparkles.push({
+                    x,
+                    y,
                     vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed - 1.3,
-                    size: 2.5 + Math.random() * 2.6,
+                    vy: Math.sin(angle) * speed - 1.2,
                     life: 1.0,
-                    color: i % 2 === 0 ? color : '#ffffff'
+                    decay: 0.024 + Math.random() * 0.018,
+                    size: 2 + Math.random() * 3,
+                    color
                 });
             }
         }
 
-        function drawGiftBox(g) {
-            ctx.save();
-            ctx.globalAlpha = Math.max(0, g.life);
-            ctx.translate(g.x, g.y);
-            ctx.rotate(g.angle);
+        spawnGiftDrop(x, y) {
+            const colors = ['#9f1239', '#065f46', '#1e3a8a', '#b45309'];
+            for (let i = 0; i < 5; i++) {
+                this.fallingGifts.push({
+                    x: x + (Math.random() - 0.5) * 60,
+                    y: y + 20,
+                    vx: (Math.random() - 0.5) * 2.2,
+                    vy: 1.2 + Math.random() * 1.5,
+                    rotation: (Math.random() - 0.5) * 0.5,
+                    rotSpeed: (Math.random() - 0.5) * 0.05,
+                    size: 14 + Math.random() * 6,
+                    boxColor: colors[i % colors.length],
+                    life: 1.0
+                });
+            }
+        }
 
-            const s = g.size;
-            const half = s / 2;
-
-            ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
-            ctx.shadowBlur = 6;
-            ctx.shadowOffsetY = 3;
-
-            ctx.fillStyle = g.palette.box;
+        drawCrystal(ctx, r) {
             ctx.beginPath();
-            ctx.roundRect(-half, -half, s, s, 3);
-            ctx.fill();
-            ctx.fillRect(-half - 1.5, -half - 2, s + 3, 4.5);
-
-            ctx.shadowBlur = 0;
-            ctx.shadowOffsetY = 0;
-
-            ctx.fillStyle = g.palette.ribbon;
-            ctx.fillRect(-2, -half - 2, 4, s + 2);
-            ctx.fillRect(-half, -2, s, 3.5);
-
-            ctx.beginPath();
-            ctx.ellipse(-3.5, -half - 4, 4, 2.2, -0.4, 0, Math.PI * 2);
-            ctx.ellipse(3.5, -half - 4, 4, 2.2, 0.4, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.restore();
-        }
-
-        let flightState = {
-            active: false,
-            cooldownTimer: 45,
-            progress: 0,
-            duration: 950,
-            startY: 120,
-            endY: 160,
-            waveAmp: 35,
-            waveFreq: 2.5,
-            giftsDroppedInRun: 0,
-            nextDropProgress: 0.3,
-            currentX: -500,
-            currentY: 120
-        };
-
-        function launchNewSleighFlight() {
-            const minSafeY = 78;
-            const maxSafeY = Math.max(210, height * 0.56);
-
-            const pattern = Math.floor(Math.random() * 3);
-            if (pattern === 0) {
-                flightState.startY = minSafeY + Math.random() * 55;
-                flightState.endY = maxSafeY * (0.75 + Math.random() * 0.25);
-                flightState.waveAmp = 42;
-                flightState.waveFreq = 2.2;
-            } else if (pattern === 1) {
-                flightState.startY = maxSafeY * (0.8 + Math.random() * 0.2);
-                flightState.endY = minSafeY + Math.random() * 65;
-                flightState.waveAmp = 34;
-                flightState.waveFreq = 2.0;
-            } else {
-                const midY = (minSafeY + maxSafeY) * 0.5;
-                flightState.startY = midY + (Math.random() - 0.5) * 75;
-                flightState.endY = midY + (Math.random() - 0.5) * 75;
-                flightState.waveAmp = 50;
-                flightState.waveFreq = 3.0;
+            for (let i = 0; i < 6; i++) {
+                const angle = (Math.PI / 3) * i;
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+                const bx = Math.cos(angle) * (r * 0.55);
+                const by = Math.sin(angle) * (r * 0.55);
+                ctx.moveTo(bx, by);
+                ctx.lineTo(bx + Math.cos(angle + 0.6) * (r * 0.35), by + Math.sin(angle + 0.6) * (r * 0.35));
+                ctx.moveTo(bx, by);
+                ctx.lineTo(bx + Math.cos(angle - 0.6) * (r * 0.35), by + Math.sin(angle - 0.6) * (r * 0.35));
             }
-
-            flightState.active = true;
-            flightState.progress = 0;
-            flightState.duration = width < 640 ? 720 : 980;
-            flightState.giftsDroppedInRun = 0;
-            flightState.nextDropProgress = 0.22 + Math.random() * 0.2;
-            sleighEl.style.opacity = '1';
-        }
-
-        function updateSleighFlight() {
-            if (!flightState.active) {
-                flightState.cooldownTimer--;
-                if (flightState.cooldownTimer <= 0) launchNewSleighFlight();
-                return;
-            }
-
-            flightState.progress += 1 / flightState.duration;
-            const t = flightState.progress;
-
-            if (t >= 1) {
-                flightState.active = false;
-                sleighEl.style.opacity = '0';
-                flightState.cooldownTimer = 320 + Math.floor(Math.random() * 200);
-                return;
-            }
-
-            const sleighWidth = width < 640 ? 295 : 455;
-            const startX = -sleighWidth - 40;
-            const endX = width + 60;
-
-            const currentX = startX + (endX - startX) * t;
-            const linearY = flightState.startY + (flightState.endY - flightState.startY) * t;
-            const waveY = Math.sin(t * Math.PI * flightState.waveFreq) * flightState.waveAmp;
-            const currentY = linearY + waveY;
-
-            flightState.currentX = currentX;
-            flightState.currentY = currentY;
-
-            const dySlope = (flightState.endY - flightState.startY) +
-                Math.cos(t * Math.PI * flightState.waveFreq) * flightState.waveAmp * Math.PI * flightState.waveFreq;
-            const dxSlope = (endX - startX);
-            const pitchRad = Math.atan2(dySlope, dxSlope);
-            const pitchDeg = Math.max(-18, Math.min(18, (pitchRad * 180) / Math.PI));
-
-            sleighEl.style.transform = `translate3d(${currentX}px, ${currentY}px, 0) rotate(${pitchDeg}deg)`;
-
-            if (
-                flightState.giftsDroppedInRun < 2 &&
-                t >= flightState.nextDropProgress &&
-                currentX > 90 &&
-                currentX < width - 130
-            ) {
-                const dropX = currentX + sleighWidth * 0.24;
-                const dropY = currentY + (width < 640 ? 48 : 74);
-                spawnGiftBox(dropX, dropY);
-                flightState.giftsDroppedInRun++;
-                flightState.nextDropProgress = t + 0.26 + Math.random() * 0.18;
-            }
-        }
-
-        function triggerSantaClickGiftShower(e) {
-            if (!flightState.active) return;
-            const sleighWidth = width < 640 ? 295 : 455;
-            const baseX = flightState.currentX + sleighWidth * 0.25;
-            const baseY = flightState.currentY + (width < 640 ? 46 : 70);
-
-            spawnGiftBox(baseX - 18, baseY, -1.6);
-            spawnGiftBox(baseX, baseY + 4, 0.2);
-            spawnGiftBox(baseX + 18, baseY, 1.8);
-
-            const burstX = e ? e.clientX : baseX;
-            const burstY = e ? e.clientY : baseY;
-            spawnSparkleBurst(burstX, burstY, '#fde047');
-        }
-
-        function drawCrystalFlake(x, y, r, alpha) {
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
-            ctx.lineWidth = 1;
-            const arm = r * 1.6;
-            ctx.beginPath();
-            ctx.moveTo(-arm, 0);
-            ctx.lineTo(arm, 0);
-            ctx.moveTo(0, -arm);
-            ctx.lineTo(0, arm);
-            ctx.moveTo(-arm * 0.7, -arm * 0.7);
-            ctx.lineTo(arm * 0.7, arm * 0.7);
-            ctx.moveTo(arm * 0.7, -arm * 0.7);
-            ctx.lineTo(-arm * 0.7, arm * 0.7);
             ctx.stroke();
+        }
+
+        drawBottomSnowDrifts(ctx) {
+            const h = this.height;
+            const w = this.width;
+            const isDark = document.documentElement.classList.contains('dark');
+
+            ctx.save();
+            const backGrad = ctx.createLinearGradient(0, h - 22, 0, h);
+            backGrad.addColorStop(0, isDark ? 'rgba(186, 230, 253, 0.22)' : 'rgba(224, 242, 254, 0.72)');
+            backGrad.addColorStop(1, isDark ? 'rgba(125, 211, 252, 0.34)' : 'rgba(186, 230, 253, 0.92)');
+            ctx.fillStyle = backGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            ctx.lineTo(0, h - 12);
+            ctx.quadraticCurveTo(w * 0.14, h - 24, w * 0.3, h - 10);
+            ctx.quadraticCurveTo(w * 0.52, h - 3, w * 0.72, h - 13);
+            ctx.quadraticCurveTo(w * 0.88, h - 23, w, h - 11);
+            ctx.lineTo(w, h);
+            ctx.closePath();
+            ctx.fill();
+
+            const frontGrad = ctx.createLinearGradient(0, h - 14, 0, h);
+            frontGrad.addColorStop(0, isDark ? 'rgba(241, 245, 249, 0.58)' : 'rgba(255, 255, 255, 0.96)');
+            frontGrad.addColorStop(1, isDark ? 'rgba(203, 213, 225, 0.78)' : 'rgba(240, 249, 255, 1)');
+            ctx.fillStyle = frontGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            ctx.lineTo(0, h - 8);
+            ctx.quadraticCurveTo(w * 0.12, h - 16, w * 0.25, h - 7);
+            ctx.quadraticCurveTo(w * 0.5, h - 2, w * 0.76, h - 8);
+            ctx.quadraticCurveTo(w * 0.9, h - 17, w, h - 8);
+            ctx.lineTo(w, h);
+            ctx.closePath();
+            ctx.fill();
             ctx.restore();
         }
 
-        function animate() {
-            ctx.clearRect(0, 0, width, height);
+        updateAndDraw() {
+            const ctx = this.ctx;
+            ctx.clearRect(0, 0, this.width, this.height);
+            this.time += 1;
 
-            updateSleighFlight();
+            if (this.time % 240 === 0) {
+                this.targetWind = (Math.random() - 0.35) * 0.9;
+            }
+            this.wind += (this.targetWind - this.wind) * 0.01;
 
-            for (let i = 0; i < flakes.length; i++) {
-                const f = flakes[i];
-                f.swingAngle += f.swingSpeed;
-                f.x += Math.sin(f.swingAngle) * 0.5 + f.driftX;
+            this.drawBottomSnowDrifts(ctx);
+
+            for (let i = 0; i < this.snowflakes.length; i++) {
+                const f = this.snowflakes[i];
+                f.phase += f.swayFreq;
+                f.rotation += f.rotSpeed;
+                f.x += Math.sin(f.phase) * f.swayAmp + this.wind;
                 f.y += f.speedY;
 
-                if (f.x > width + 10) f.x = -10;
-                if (f.x < -10) f.x = width + 10;
-
-                const colIdx = Math.max(0, Math.min(numCols - 1, Math.floor(f.x / colStep)));
-                const groundY = height - snowPile[colIdx];
-
-                if (f.y >= groundY) {
-                    if (snowPile[colIdx] < maxPileHeight) {
-                        const deposit = f.radius * 0.14;
-                        snowPile[colIdx] += deposit;
-                        if (colIdx > 0) snowPile[colIdx - 1] += deposit * 0.5;
-                        if (colIdx < numCols - 1) snowPile[colIdx + 1] += deposit * 0.5;
-                    }
-                    Object.assign(f, createFlake(true));
-                    continue;
+                if (f.y > this.height - 6) {
+                    Object.assign(f, this.createSnowflake(false));
                 }
+                if (f.x > this.width + 15) f.x = -15;
+                if (f.x < -15) f.x = this.width + 15;
+
+                ctx.save();
+                ctx.translate(f.x, f.y);
+                ctx.rotate(f.rotation);
+                ctx.globalAlpha = f.opacity;
 
                 if (f.isCrystal) {
-                    drawCrystalFlake(f.x, f.y, f.radius, f.opacity);
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.1;
+                    this.drawCrystal(ctx, f.radius);
                 } else {
+                    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, f.radius);
+                    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+                    grad.addColorStop(0.65, 'rgba(224, 242, 254, 0.7)');
+                    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                    ctx.fillStyle = grad;
                     ctx.beginPath();
-                    ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
-                    ctx.fillStyle = `rgba(255, 255, 255, ${f.opacity})`;
+                    ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
                     ctx.fill();
                 }
-            }
-
-            for (let i = 1; i < numCols - 1; i++) {
-                snowPile[i] = (snowPile[i - 1] + snowPile[i] * 2 + snowPile[i + 1]) / 4;
-                if (snowPile[i] > maxPileHeight) snowPile[i] -= 0.015;
-            }
-
-            for (let i = fallingGifts.length - 1; i >= 0; i--) {
-                const g = fallingGifts[i];
-                const colIdx = Math.max(0, Math.min(numCols - 1, Math.floor(g.x / colStep)));
-                const groundY = height - snowPile[colIdx] - g.size * 0.35;
-
-                if (!g.settled) {
-                    g.vy += g.gravity;
-                    g.x += g.vx;
-                    g.y += g.vy;
-                    g.angle += g.vAngle;
-
-                    if (g.y >= groundY) {
-                        g.y = groundY;
-                        if (g.bounceCount < g.maxBounces) {
-                            g.vy = -g.vy * 0.48;
-                            g.vx *= 0.65;
-                            g.vAngle = (Math.random() - 0.5) * 0.08;
-                            g.bounceCount++;
-                            snowPile[colIdx] = Math.max(8, snowPile[colIdx] - 2.5);
-                        } else {
-                            g.settled = true;
-                            g.angle = (Math.random() - 0.5) * 0.25;
-                        }
-                    }
-                } else {
-                    g.life -= 0.004;
-                }
-
-                drawGiftBox(g);
-                if (g.life <= 0) fallingGifts.splice(i, 1);
-            }
-
-            for (let i = burstParticles.length - 1; i >= 0; i--) {
-                const p = burstParticles[i];
-                p.x += p.vx;
-                p.y += p.vy;
-                p.vy += 0.08;
-                p.life -= 0.025;
-                if (p.life <= 0) {
-                    burstParticles.splice(i, 1);
-                    continue;
-                }
-                ctx.save();
-                ctx.globalAlpha = p.life;
-                ctx.fillStyle = p.color;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-                ctx.fill();
                 ctx.restore();
             }
 
-            ctx.save();
-            ctx.beginPath();
-            ctx.moveTo(0, height);
-            for (let i = 0; i < numCols; i++) {
-                ctx.lineTo(i * colStep, height - snowPile[i]);
+            // วาดกล่องของขวัญที่หล่นจากเลื่อนซานต้า
+            for (let i = this.fallingGifts.length - 1; i >= 0; i--) {
+                const g = this.fallingGifts[i];
+                g.x += g.vx;
+                g.y += g.vy;
+                g.vy += 0.05;
+                g.rotation += g.rotSpeed;
+                if (g.y > this.height - 14) {
+                    this.spawnSparkleBurst(g.x, this.height - 14, '#fde047');
+                    this.fallingGifts.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.translate(g.x, g.y);
+                ctx.rotate(g.rotation);
+                const s = g.size;
+                ctx.fillStyle = g.boxColor;
+                ctx.fillRect(-s / 2, -s / 2, s, s);
+                ctx.fillStyle = '#fde047';
+                ctx.fillRect(-s * 0.12, -s / 2, s * 0.24, s);
+                ctx.fillRect(-s / 2, -s * 0.12, s, s * 0.24);
+                ctx.restore();
             }
-            ctx.lineTo(width, height);
-            ctx.closePath();
 
-            const pileGradient = ctx.createLinearGradient(0, height - maxPileHeight, 0, height);
-            pileGradient.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
-            pileGradient.addColorStop(0.6, 'rgba(241, 245, 249, 0.94)');
-            pileGradient.addColorStop(1, 'rgba(224, 242, 254, 0.98)');
+            // วาดประกายไฟ (Sparkles)
+            for (let i = this.sparkles.length - 1; i >= 0; i--) {
+                const s = this.sparkles[i];
+                s.x += s.vx;
+                s.y += s.vy;
+                s.vy += 0.04;
+                s.life -= s.decay;
 
-            ctx.shadowColor = 'rgba(14, 165, 233, 0.22)';
-            ctx.shadowBlur = 8;
-            ctx.shadowOffsetY = -2;
-            ctx.fillStyle = pileGradient;
-            ctx.fill();
-            ctx.restore();
+                if (s.life <= 0) {
+                    this.sparkles.splice(i, 1);
+                    continue;
+                }
 
-            mainAnimationFrameId = requestAnimationFrame(animate);
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, s.life);
+                ctx.fillStyle = s.color;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
         }
-
-        animate();
-
-        return { spawnSparkleBurst, triggerSantaClickGiftShower };
     }
 
-    // =========================================================================
-    // HELPER: เล่นแอนิเมชันแบบไม่ติดขัด (Repeatable Web Animations API)
-    // =========================================================================
-    const activeElementAnimations = new WeakMap();
-    function playRepeatableCharacterAction(el, keyframes, duration = 680, easing = 'cubic-bezier(0.34, 1.56, 0.64, 1)') {
-        if (!el || typeof el.animate !== 'function') return;
-        const prevAnim = activeElementAnimations.get(el);
-        if (prevAnim) {
-            prevAnim.cancel();
+    // 3. ตัวควบคุมการบินของขบวนกวางเรนเดียร์ & ซานต้า (คลิกโปรยของขวัญได้)
+    class SantaFlightController {
+        constructor(sleighEl, physicsEngine) {
+            this.el = sleighEl;
+            this.physics = physicsEngine;
+            this.isFlying = false;
+            this.startTime = 0;
+            this.duration = 20000;
+            this.direction = 1;
+            this.baseY = 95;
+            this.amplitudeY = 24;
+            this.nextFlightTimer = null;
+
+            this.el.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const rect = this.el.getBoundingClientRect();
+                const cx = rect.left + rect.width * 0.35;
+                const cy = rect.top + rect.height * 0.65;
+                if (this.physics) {
+                    this.physics.spawnGiftDrop(cx, cy);
+                    this.physics.spawnSparkleBurst(cx, cy, '#fde047');
+                }
+                playMultiActionAnimation(this.el, 'santa', 'right');
+            });
+
+            this.scheduleNextFlight(1500);
         }
-        el.classList.add('is-interacting');
-        const anim = el.animate(keyframes, { duration, easing, fill: 'none' });
-        activeElementAnimations.set(el, anim);
-        anim.onfinish = () => {
-            if (activeElementAnimations.get(el) === anim) {
-                el.classList.remove('is-interacting');
+
+        scheduleNextFlight(delayMs) {
+            clearTimeout(this.nextFlightTimer);
+            this.nextFlightTimer = setTimeout(() => {
+                this.startFlight();
+            }, delayMs);
+        }
+
+        startFlight() {
+            const screenW = window.innerWidth;
+            const screenH = window.innerHeight;
+            const sleighW = screenW < 640 ? 295 : 455;
+
+            this.isFlying = true;
+            this.startTime = performance.now();
+            this.duration = screenW < 640 ? 15000 : 21000;
+            this.direction = Math.random() > 0.35 ? 1 : -1;
+            this.baseY = Math.max(82, Math.min(screenH * 0.24, 90 + Math.random() * 85));
+            this.amplitudeY = 16 + Math.random() * 18;
+            this.startX = this.direction === 1 ? -sleighW - 40 : screenW + 40;
+            this.endX = this.direction === 1 ? screenW + 40 : -sleighW - 40;
+            this.el.style.opacity = '1';
+        }
+
+        update(now) {
+            if (!this.isFlying) return;
+
+            const elapsed = now - this.startTime;
+            const progress = elapsed / this.duration;
+
+            if (progress >= 1) {
+                this.isFlying = false;
+                this.el.style.opacity = '0';
+                this.scheduleNextFlight(7000 + Math.random() * 6000);
+                return;
             }
-        };
-        anim.oncancel = () => {
-            el.classList.remove('is-interacting');
-        };
+
+            const currentX = this.startX + (this.endX - this.startX) * progress;
+            const wavePhase = progress * Math.PI * 3.5;
+            const currentY = this.baseY + Math.sin(wavePhase) * this.amplitudeY;
+            const slopeAngle = Math.cos(wavePhase) * 4.5 * this.direction;
+            const flipScale = this.direction === -1 ? -1 : 1;
+
+            this.el.style.transform = `translate3d(${currentX.toFixed(1)}px, ${currentY.toFixed(1)}px, 0) scaleX(${flipScale}) rotate(${slopeAngle.toFixed(2)}deg)`;
+
+            if (this.physics && Math.random() < 0.35) {
+                const tailOffsetX = this.direction === 1 ? 30 : (window.innerWidth < 640 ? 265 : 425);
+                this.physics.sparkles.push({
+                    x: currentX + tailOffsetX,
+                    y: currentY + 55 + (Math.random() - 0.5) * 14,
+                    vx: -this.direction * (0.4 + Math.random() * 0.8),
+                    vy: (Math.random() - 0.5) * 0.6,
+                    life: 0.9,
+                    decay: 0.025,
+                    size: 1.8 + Math.random() * 2,
+                    color: Math.random() > 0.4 ? '#fde047' : '#ffffff'
+                });
+            }
+        }
+
+        destroy() {
+            clearTimeout(this.nextFlightTimer);
+            this.isFlying = false;
+        }
     }
 
-    function createFestiveStage() {
+    function buildFairyLightsSVG() {
+        const bulbColors = [
+            { fill: '#fbbf24', cls: 'bulb-glow-gold' },
+            { fill: '#e11d48', cls: 'bulb-glow-crimson' },
+            { fill: '#10b981', cls: 'bulb-glow-emerald' },
+            { fill: '#38bdf8', cls: 'bulb-glow-ice' }
+        ];
+        const count = Math.ceil(window.innerWidth / 55) + 2;
+        let pathD = 'M 0 3 ';
+        let bulbsHtml = '';
+
+        for (let i = 0; i < count; i++) {
+            const x1 = i * 55;
+            const xMid = x1 + 27.5;
+            const x2 = (i + 1) * 55;
+            pathD += `Q ${xMid} 16, ${x2} 3 `;
+
+            const c = bulbColors[i % bulbColors.length];
+            bulbsHtml += `
+                <g class="${c.cls}" style="transform-origin: ${xMid}px 14px;">
+                    <rect x="${xMid - 2}" y="9" width="4" height="3.5" rx="0.8" fill="#1e293b"/>
+                    <ellipse cx="${xMid}" cy="16" rx="3.2" ry="4.8" fill="${c.fill}"/>
+                    <ellipse cx="${xMid - 0.8}" cy="14.5" rx="1" ry="1.8" fill="#ffffff" opacity="0.75"/>
+                </g>
+            `;
+        }
+
+        return `
+            <svg width="100%" height="26" xmlns="http://www.w3.org/2000/svg">
+                <path d="${pathD}" stroke="#1e293b" stroke-width="1.4" fill="none" opacity="0.65"/>
+                ${bulbsHtml}
+            </svg>
+        `;
+    }
+
+    let bubbleTimeout = null;
+    function showCharacterBubble(text, side = 'right') {
+        const bubble = document.getElementById('kd-speech-bubble');
+        if (!bubble) return;
+        bubble.textContent = text;
+        if (side === 'left') {
+            bubble.classList.add('left-mode');
+        } else {
+            bubble.classList.remove('left-mode');
+        }
+        bubble.classList.add('visible');
+        clearTimeout(bubbleTimeout);
+        bubbleTimeout = setTimeout(() => {
+            bubble.classList.remove('visible');
+        }, 3800);
+    }
+
+    // 4. สร้างและติดตั้งเวทีแอนิเมชันคริสต์มาส + ผูกเหตุการณ์โต้ตอบทั้งหมด
+    function mountFestiveStage() {
         if (document.getElementById('festive-stage-container')) return;
 
-        const container = document.createElement('div');
-        container.id = 'festive-stage-container';
+        const stage = document.createElement('div');
+        stage.id = 'festive-stage-container';
 
         const canvas = document.createElement('canvas');
         canvas.id = 'festive-physics-canvas';
-        const isSnowEnabled = localStorage.getItem('krudream_snow_enabled') !== 'false';
-        canvas.style.opacity = isSnowEnabled ? '1' : '0';
-        container.appendChild(canvas);
+        // ตรวจสอบค่าตั้งต้นของการเปิด/ปิดหิมะจาก localStorage
+        const isSnowOn = localStorage.getItem('krudream_snow_enabled') !== 'false';
+        canvas.style.opacity = isSnowOn ? '1' : '0';
+        stage.appendChild(canvas);
 
-        const fairyLights = document.createElement('div');
-        fairyLights.className = 'festive-fairy-lights';
-        fairyLights.innerHTML = FAIRY_LIGHTS_SVG;
-        container.appendChild(fairyLights);
+        const lightsBar = document.createElement('div');
+        lightsBar.className = 'festive-fairy-lights';
+        lightsBar.innerHTML = buildFairyLightsSVG();
+        stage.appendChild(lightsBar);
 
+        const sleigh = document.createElement('div');
+        sleigh.id = 'festive-santa-sleigh';
+        sleigh.title = 'คลิกที่ซานต้าเพื่อโปรยของขวัญ!';
+        sleigh.innerHTML = ARTISTIC_SANTA_SLEIGH_SVG;
+        stage.appendChild(sleigh);
+
+        // ZONE A: หมู่บ้านขั้วโลกมุมซ้ายล่าง
         const leftVillage = document.createElement('div');
         leftVillage.className = 'north-pole-left-village';
         leftVillage.innerHTML = NORTH_POLE_VILLAGE_SVG;
-        container.appendChild(leftVillage);
+        stage.appendChild(leftVillage);
 
+        // ZONE B: ต้นคริสต์มาส 3D + บ้านขนมปังขิง + Gingerbread Man + ครูดรีม มุมขวาล่าง
         const rightCorner = document.createElement('div');
         rightCorner.className = 'krudream-right-corner';
         rightCorner.innerHTML = KRUDREAM_AND_VILLAGE_RIGHT_SVG;
-        container.appendChild(rightCorner);
+        stage.appendChild(rightCorner);
 
-        const speechBubble = document.createElement('div');
-        speechBubble.id = 'kd-speech-bubble';
-        speechBubble.className = 'kd-speech-bubble';
-        speechBubble.textContent = 'สู้ ๆ นะเด็ก ๆ ครูดรีมเป็นกำลังใจให้!';
-        container.appendChild(speechBubble);
+        const bubble = document.createElement('div');
+        bubble.id = 'kd-speech-bubble';
+        bubble.className = 'kd-speech-bubble';
+        bubble.textContent = 'Merry Christmas! ขอให้ได้คะแนนเต็มทุกวิชาเลยนะ!';
+        stage.appendChild(bubble);
 
-        const sleighEl = document.createElement('div');
-        sleighEl.id = 'festive-santa-sleigh';
-        sleighEl.title = 'คลิกที่ซานต้าเพื่อโปรยของขวัญ!';
-        sleighEl.innerHTML = ARTISTIC_SANTA_SLEIGH_SVG;
-        container.appendChild(sleighEl);
+        document.body.appendChild(stage);
 
-        document.body.appendChild(container);
+        const physics = new FestivePhysicsEngine(canvas);
+        activePhysicsEngine = physics;
+        const santaFlight = new SantaFlightController(sleigh, physics);
 
-        activePhysicsEngine = startFestivePhysicsEngine(canvas, sleighEl);
-
-        sleighEl.addEventListener('click', (e) => {
-            if (activePhysicsEngine) activePhysicsEngine.triggerSantaClickGiftShower(e);
-        });
-
-        let speechTimeout = null;
-        function showBubbleMessage(text, isLeft = false, durationMs = 3200) {
-            speechBubble.textContent = text;
-            speechBubble.classList.toggle('left-mode', isLeft);
-            speechBubble.classList.add('visible');
-            clearTimeout(speechTimeout);
-            speechTimeout = setTimeout(() => {
-                speechBubble.classList.remove('visible');
-            }, durationMs);
-        }
-
-        // 1. ครูดรีม -> สุ่มท่าทาง 3 แบบทุกครั้งที่กด (กดซ้ำได้ไม่จำกัดรอบ!)
-        const teacherMessages = [
-            'สู้ ๆ นะเด็ก ๆ ครูดรีมเป็นกำลังใจให้!',
-            'ลองกดที่ซานต้าด้านบนดูสิ มีของขวัญหล่นด้วยนะ!',
-            'ตั้งใจอ่านโจทย์ให้ครบทุกข้อนะ!',
-            'สุขสันต์วันคริสต์มาสและปีใหม่จ้า!',
-            'ทำข้อสอบได้เต็มแน่นอน เก่งมาก!'
-        ];
-        const teacherActions = [
-            [
-                { transform: 'translateY(0) scale(1.06, 0.92)' },
-                { transform: 'translateY(-22px) scale(0.95, 1.06)' },
-                { transform: 'translateY(0) scale(1, 1)' }
-            ],
-            [
-                { transform: 'rotate(0deg) scale(1)' },
-                { transform: 'rotate(-8deg) translateY(-10px) scale(1.03)' },
-                { transform: 'rotate(8deg) translateY(-10px) scale(1.03)' },
-                { transform: 'rotate(0deg) scale(1)' }
-            ],
-            [
-                { transform: 'scale(1)' },
-                { transform: 'scale(1.12, 0.9) translateY(2px)' },
-                { transform: 'scale(0.94, 1.1) translateY(-16px)' },
-                { transform: 'scale(1)' }
-            ]
-        ];
-        let msgIdx = 0;
-        let kdActionIdx = 0;
-
-        function triggerTeacherGreeting(triggerBurst = true) {
-            const kdEl = document.getElementById('festiveKruDream');
-            if (kdEl) {
-                const frames = teacherActions[kdActionIdx % teacherActions.length];
-                kdActionIdx++;
-                playRepeatableCharacterAction(kdEl, frames, 650);
-
-                if (triggerBurst && activePhysicsEngine) {
-                    const rect = kdEl.getBoundingClientRect();
-                    activePhysicsEngine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.35, '#fbbf24');
-                }
-            }
-            showBubbleMessage(teacherMessages[msgIdx % teacherMessages.length], false, 3400);
-            msgIdx++;
-        }
-
-        const kdChar = document.getElementById('festiveKruDream');
+        // ผูกคลิกโต้ตอบ: ครูดรีม (สุ่มท่าทางใหม่ทุกครั้งที่กด ไม่มีวันค้าง)
+        const kdChar = document.getElementById('krudreamCharacter');
         if (kdChar) {
-            kdChar.addEventListener('click', () => triggerTeacherGreeting(true));
-            setTimeout(() => triggerTeacherGreeting(false), 2000);
+            kdChar.addEventListener('click', (e) => {
+                e.stopPropagation();
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 15, '#fbbf24');
+                playMultiActionAnimation(kdChar, 'krudream', 'right');
+            });
         }
 
-        // 2. Gingerbread Man -> สลับท่าตีลังกา 360° / กระโดดเต้นส่ายสะโพก (กดซ้ำได้ไม่จำกัด!)
-        const gingerActions = [
-            [
-                { transform: 'translateY(0) rotate(0deg)' },
-                { transform: 'translateY(-40px) rotate(-180deg)' },
-                { transform: 'translateY(0) rotate(-360deg)' }
-            ],
-            [
-                { transform: 'translateY(0) rotate(0deg) scale(1)' },
-                { transform: 'translateY(-18px) rotate(18deg) scale(1.08)' },
-                { transform: 'translateY(-18px) rotate(-18deg) scale(1.08)' },
-                { transform: 'translateY(0) rotate(0deg) scale(1)' }
-            ]
-        ];
-        let gingerActionIdx = 0;
+        // ผูกคลิกโต้ตอบ: มนุษย์ขนมปังขิง
         const gingerChar = document.getElementById('festiveGingerbread');
         if (gingerChar) {
-            gingerChar.addEventListener('click', () => {
-                const frames = gingerActions[gingerActionIdx % gingerActions.length];
-                gingerActionIdx++;
-                playRepeatableCharacterAction(gingerChar, frames, 700);
-                const rect = gingerChar.getBoundingClientRect();
-                if (activePhysicsEngine) {
-                    activePhysicsEngine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.5, '#f59e0b');
-                }
+            gingerChar.addEventListener('click', (e) => {
+                e.stopPropagation();
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 10, '#f59e0b');
+                playMultiActionAnimation(gingerChar, 'gingerbread', 'right');
             });
         }
 
-        // 3. หมีขั้วโลก -> สลับท่ากระโดดดีใจ / หมุนตัวส่ายหัว (กดซ้ำได้ไม่จำกัด!)
-        const bearActions = [
-            [
-                { transform: 'translateY(0) scale(1.08, 0.9)' },
-                { transform: 'translateY(-24px) scale(0.94, 1.08) rotate(-6deg)' },
-                { transform: 'translateY(0) scale(1, 1)' }
-            ],
-            [
-                { transform: 'rotate(0deg) scale(1)' },
-                { transform: 'rotate(-10deg) translateY(-8px)' },
-                { transform: 'rotate(10deg) translateY(-8px)' },
-                { transform: 'rotate(0deg) scale(1)' }
-            ]
-        ];
-        const bearMessages = [
-            'โฮ่ง ๆ! สู้ ๆ นะคนเก่ง!',
-            'อากาศหนาว ๆ แบบนี้ ตั้งใจอ่านโจทย์นะ!',
-            'เย้! วันนี้ต้องได้คะแนนเต็มแน่นอน!'
-        ];
-        let bearActionIdx = 0;
-        const bearChar = document.getElementById('festivePolarBear');
-        if (bearChar) {
-            bearChar.addEventListener('click', () => {
-                const frames = bearActions[bearActionIdx % bearActions.length];
-                showBubbleMessage(bearMessages[bearActionIdx % bearMessages.length], true, 2600);
-                bearActionIdx++;
-                playRepeatableCharacterAction(bearChar, frames, 650);
-                const rect = bearChar.getBoundingClientRect();
-                if (activePhysicsEngine) {
-                    activePhysicsEngine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.4, '#38bdf8');
-                }
+        // ผูกคลิกโต้ตอบ: ต้นคริสต์มาส 3D
+        const treeChar = document.getElementById('festive3DTree');
+        if (treeChar) {
+            treeChar.addEventListener('click', (e) => {
+                e.stopPropagation();
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 25, '#fde047');
+                playMultiActionAnimation(treeChar, 'tree', 'right');
             });
         }
 
-        // 4. ตุ๊กตาหิมะ -> โยกตัวเด้งดึ๋ง + โปรยเกล็ดหิมะประกาย
-        const snowmanChar = document.getElementById('festiveSnowman');
-        if (snowmanChar) {
-            snowmanChar.addEventListener('click', () => {
-                playRepeatableCharacterAction(snowmanChar, [
-                    { transform: 'scale(1)' },
-                    { transform: 'scale(1.12, 0.88) rotate(-6deg)' },
-                    { transform: 'scale(0.95, 1.08) translateY(-14px) rotate(6deg)' },
-                    { transform: 'scale(1)' }
-                ], 620);
-                const rect = snowmanChar.getBoundingClientRect();
-                if (activePhysicsEngine) {
-                    activePhysicsEngine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.4, '#bae6fd');
-                }
+        // ผูกคลิกโต้ตอบ: หมีขั้วโลกมุมซ้ายล่าง
+        const polarBear = document.getElementById('festivePolarBear');
+        if (polarBear) {
+            polarBear.addEventListener('click', (e) => {
+                e.stopPropagation();
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 15, '#38bdf8');
+                playMultiActionAnimation(polarBear, 'polarBear', 'left');
             });
         }
 
-        // 5. ต้นคริสต์มาสมุมขวาล่าง -> เขย่าพุ่มไม้โปรยแสงทอง
-        const cornerTree = document.getElementById('festive3DTree');
-        if (cornerTree) {
-            cornerTree.addEventListener('click', () => {
-                playRepeatableCharacterAction(cornerTree, [
-                    { transform: 'rotate(0deg)' },
-                    { transform: 'rotate(-4deg) scale(1.03)' },
-                    { transform: 'rotate(4deg) scale(1.03)' },
-                    { transform: 'rotate(-2deg)' },
-                    { transform: 'rotate(0deg)' }
-                ], 560);
-                const rect = cornerTree.getBoundingClientRect();
-                if (activePhysicsEngine) {
-                    activePhysicsEngine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.25, '#fde047');
-                }
+        // ผูกคลิกโต้ตอบ: ตุ๊กตาหิมะมุมซ้ายล่าง
+        const snowman = document.getElementById('festiveSnowman');
+        if (snowman) {
+            snowman.addEventListener('click', (e) => {
+                e.stopPropagation();
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 15, '#bae6fd');
+                playMultiActionAnimation(snowman, 'snowman', 'left');
             });
+        }
+
+        // ผูกคลิกโต้ตอบ: กระท่อมน้ำแข็ง Igloo
+        const igloo = document.getElementById('festiveIgloo');
+        if (igloo) {
+            igloo.addEventListener('click', (e) => {
+                e.stopPropagation();
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 15, '#e0f2fe');
+                playMultiActionAnimation(igloo, 'igloo', 'left');
+            });
+        }
+
+        setTimeout(() => {
+            showCharacterBubble('Merry Christmas! ครูดรีมเป็นกำลังใจให้นะ!', 'right');
+        }, 1200);
+
+        resizeHandler = () => {
+            physics.resize();
+            lightsBar.innerHTML = buildFairyLightsSVG();
+        };
+        window.addEventListener('resize', resizeHandler);
+
+        function loop(now) {
+            physics.updateAndDraw();
+            santaFlight.update(now);
+            mainAnimationFrameId = requestAnimationFrame(loop);
+        }
+        mainAnimationFrameId = requestAnimationFrame(loop);
+
+        stage._cleanup = () => {
+            if (mainAnimationFrameId) {
+                cancelAnimationFrame(mainAnimationFrameId);
+                mainAnimationFrameId = null;
+            }
+            santaFlight.destroy();
+            if (resizeHandler) {
+                window.removeEventListener('resize', resizeHandler);
+                resizeHandler = null;
+            }
+            activePhysicsEngine = null;
+            clearTimeout(bubbleTimeout);
+        };
+    }
+
+    function unmountFestiveStage() {
+        const stage = document.getElementById('festive-stage-container');
+        if (stage) {
+            if (typeof stage._cleanup === 'function') stage._cleanup();
+            stage.remove();
         }
     }
 
-    function removeFestiveStage() {
-        if (mainAnimationFrameId) {
-            cancelAnimationFrame(mainAnimationFrameId);
-            mainAnimationFrameId = null;
-        }
-        if (resizeHandler) {
-            window.removeEventListener('resize', resizeHandler);
-            resizeHandler = null;
-        }
-        activePhysicsEngine = null;
-        const container = document.getElementById('festive-stage-container');
-        if (container) container.remove();
-    }
+    function applyTheme(themeName) {
+        const normalized = themeName === 'christmas' ? 'christmas' : 'standard';
+        localStorage.setItem(THEME_CACHE_KEY, normalized);
 
-    function applyGlobalTheme(themeName) {
-        const cleanTheme = themeName === 'christmas' ? 'christmas' : 'default';
-        localStorage.setItem(THEME_CACHE_KEY, cleanTheme);
-
-        if (cleanTheme === 'christmas') {
+        if (normalized === 'christmas') {
             document.documentElement.classList.add('theme-christmas');
-            if (document.body) createFestiveStage();
-            else window.addEventListener('DOMContentLoaded', createFestiveStage, { once: true });
+            mountFestiveStage();
         } else {
             document.documentElement.classList.remove('theme-christmas');
-            removeFestiveStage();
+            unmountFestiveStage();
         }
 
-        window.dispatchEvent(new CustomEvent('globalThemeChanged', { detail: { theme: cleanTheme } }));
+        window.dispatchEvent(new CustomEvent('krudream-theme-changed', { detail: { theme: normalized } }));
     }
 
-    const cachedTheme = localStorage.getItem(THEME_CACHE_KEY) || 'christmas';
-    applyGlobalTheme(cachedTheme);
+    const cachedTheme = localStorage.getItem(THEME_CACHE_KEY) || 'standard';
+    if (cachedTheme === 'christmas') {
+        document.documentElement.classList.add('theme-christmas');
+    }
 
-    async function initGlobalThemeSync() {
-        if (!window.supabase) return;
-        const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    window.addEventListener('DOMContentLoaded', () => {
+        applyTheme(localStorage.getItem(THEME_CACHE_KEY) || 'standard');
+        syncThemeFromDatabase();
+    });
 
+    async function syncThemeFromDatabase() {
         try {
+            if (!window.supabase || typeof window.supabase.createClient !== 'function') return;
+            const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
             const { data } = await client
                 .from('system_settings')
-                .select('value')
-                .eq('key', 'active_theme')
+                .select('setting_value')
+                .eq('setting_key', 'active_theme')
                 .maybeSingle();
 
-            if (data && data.value) {
-                applyGlobalTheme(data.value);
+            if (data && data.setting_value) {
+                applyTheme(data.setting_value);
             }
-        } catch (err) {
-            console.warn('Theme sync load warning:', err);
-        }
 
-        client
-            .channel('global-theme-sync-channel')
-            .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'system_settings', filter: 'key=eq.active_theme' },
-                (payload) => {
-                    const nextTheme = payload.new?.value;
-                    if (nextTheme) {
-                        applyGlobalTheme(nextTheme);
-                        if (window.Swal && !window.location.pathname.includes('admin_themes')) {
-                            const label = nextTheme === 'christmas'
-                                ? 'เปลี่ยนเป็นธีม Christmas & New Year แล้ว'
-                                : 'กลับสู่ธีมมาตรฐาน (Deep Ocean Blue) แล้ว';
-                            Swal.mixin({
-                                toast: true,
-                                position: 'bottom-end',
-                                showConfirmButton: false,
-                                timer: 3000
-                            }).fire({ icon: 'info', title: label });
-                        }
+            client
+                .channel('global-theme-sync')
+                .on('postgres_changes', {
+                    event: '*',
+                    schema: 'public',
+                    table: 'system_settings',
+                    filter: 'setting_key=eq.active_theme'
+                }, (payload) => {
+                    const nextVal = payload.new?.setting_value;
+                    if (nextVal) {
+                        applyTheme(nextVal);
                     }
-                }
-            )
-            .subscribe();
+                })
+                .subscribe();
+        } catch (err) {
+            console.warn('GlobalThemeManager sync info:', err.message);
+        }
     }
 
     window.GlobalThemeManager = {
-        apply: applyGlobalTheme,
-        getCurrent: () => localStorage.getItem(THEME_CACHE_KEY) || 'default',
+        applyTheme,
+        getCurrentTheme: () => localStorage.getItem(THEME_CACHE_KEY) || 'standard',
         spawnSparkle: (x, y, color = '#fde047') => {
-            if (activePhysicsEngine) activePhysicsEngine.spawnSparkleBurst(x, y, color);
-        },
-        showToastGreeting: (msg) => {
-            const bubble = document.getElementById('kd-speech-bubble');
-            if (bubble) {
-                bubble.textContent = msg;
-                bubble.classList.remove('left-mode');
-                bubble.classList.add('visible');
-                setTimeout(() => bubble.classList.remove('visible'), 3200);
+            if (activePhysicsEngine) {
+                activePhysicsEngine.spawnSparkleBurst(x, y, color);
             }
+        },
+        showToastGreeting: (msg, side = 'right') => {
+            showCharacterBubble(msg, side);
         }
     };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initGlobalThemeSync);
-    } else {
-        initGlobalThemeSync();
-    }
 })();
