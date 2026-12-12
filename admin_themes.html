@@ -13,22 +13,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="theme_manager.js"></script>
 
-    <!-- Security Guard -->
-    <script>
-        const SUPABASE_URL_CHECK = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
-        const SUPABASE_KEY_CHECK = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
-        (async function() {
-            const tempClient = window.supabase.createClient(SUPABASE_URL_CHECK, SUPABASE_KEY_CHECK);
-            const { data: { session } } = await tempClient.auth.getSession();
-            if (!session) { window.location.replace('index.html'); return; }
-            const { data: profile } = await tempClient.from('profiles').select('role, email').eq('id', session.user.id).single();
-            const role = String(profile?.role || '').toLowerCase();
-            if (!['admin', 'teacher', 'instructor'].includes(role)) {
-                window.location.replace('index.html');
-            }
-        })();
-    </script>
-
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -44,7 +28,7 @@
         body { font-family: 'Prompt', sans-serif; }
         .glass-nav { background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(3, 105, 161, 0.18); }
         .dark .glass-nav { background: rgba(2, 6, 23, 0.92); border-bottom: 1px solid rgba(30, 58, 138, 0.4); }
-        .hitech-card { background: rgba(255, 255, 255, 0.96); border: 1px solid rgba(186, 230, 253, 0.75); transition: all 0.3s ease; }
+        .hitech-card { background: rgba(255, 255, 255, 0.96); border: 1px solid rgba(186, 230, 253, 0.75); transition: all 0.2s ease; }
         .dark .hitech-card { background: rgba(9, 13, 22, 0.96); border: 1px solid rgba(30, 58, 138, 0.5); }
     </style>
 </head>
@@ -105,7 +89,6 @@
             <!-- Theme 2: Deep Royal Christmas & New Year -->
             <div id="card-theme-christmas" onclick="switchSystemTheme('christmas')" class="hitech-card p-6 rounded-3xl cursor-pointer space-y-4 border-2 hover:border-rose-900 relative overflow-hidden group">
                 <div class="h-40 rounded-2xl bg-gradient-to-r from-rose-950 via-red-900 to-emerald-950 p-5 text-white flex flex-col justify-between relative overflow-hidden border border-amber-400/35">
-                    <!-- Vector ต้นสนขนาดเล็กตกแต่งมุมการ์ดพรีวิว -->
                     <svg viewBox="0 0 80 100" class="w-16 h-20 absolute right-3 bottom-0 opacity-45 pointer-events-none" fill="none">
                         <polygon points="40,12 12,84 68,84" fill="#064e3b" stroke="#fbbf24" stroke-width="1"/>
                         <polygon points="40,4 42,10 48,10.5 43,14 44.5,20 40,16.5 35.5,20 37,14 32,10.5 38,10" fill="#fbbf24"/>
@@ -143,14 +126,45 @@
             document.documentElement.classList.add('dark');
         }
 
+        // Security Guard แบบไม่บล็อกการเรนเดอร์หน้า
+        (async function checkAccess() {
+            try {
+                const { data: { session } } = await supabaseClient.auth.getSession();
+                if (!session) { window.location.replace('index.html'); return; }
+                const { data: profile } = await supabaseClient
+                    .from('profiles')
+                    .select('role')
+                    .eq('id', session.user.id)
+                    .single();
+                const role = String(profile?.role || '').toLowerCase();
+                if (!['admin', 'teacher', 'instructor'].includes(role)) {
+                    window.location.replace('index.html');
+                }
+            } catch (e) {
+                console.warn('Guard check:', e.message);
+            }
+        })();
+
+        function applyLocalThemeFast(themeName) {
+            const normalized = themeName === 'christmas' ? 'christmas' : 'standard';
+            if (window.GlobalThemeManager?.applyTheme) {
+                window.GlobalThemeManager.applyTheme(normalized);
+            } else {
+                document.documentElement.classList.toggle('theme-christmas', normalized === 'christmas');
+                localStorage.setItem('krudream_global_theme', normalized);
+            }
+            updateThemeCardsUI(normalized);
+        }
+
         function updateThemeCardsUI(activeTheme) {
+            const isChristmas = activeTheme === 'christmas';
             const pill = document.getElementById('currentThemePill');
             const badgeDef = document.getElementById('badge-default');
             const badgeXmas = document.getElementById('badge-christmas');
             const cardDef = document.getElementById('card-theme-default');
             const cardXmas = document.getElementById('card-theme-christmas');
 
-            if (activeTheme === 'christmas') {
+            if (isChristmas) {
                 pill.textContent = 'ธีมปัจจุบัน: Christmas & New Year (Deep Festive)';
                 pill.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-red-900/15 text-red-900 dark:text-amber-300 border border-red-900/30';
                 badgeXmas.classList.remove('hidden');
@@ -167,37 +181,39 @@
             }
         }
 
-        window.addEventListener('globalThemeChanged', (e) => {
+        window.addEventListener('krudream-theme-changed', (e) => {
             updateThemeCardsUI(e.detail.theme);
         });
 
         async function switchSystemTheme(themeName) {
-            Swal.fire({ title: 'กำลังอัปเดตธีมทั้งระบบ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            const normalizedTheme = themeName === 'christmas' ? 'christmas' : 'standard';
 
-            const { error } = await supabaseClient
-                .from('system_settings')
-                .upsert({ key: 'active_theme', value: themeName, updated_at: new Date().toISOString() });
+            // 1. เปลี่ยนในเครื่องทันที (ไม่ต้องรอ network)
+            applyLocalThemeFast(normalizedTheme);
 
-            if (error) {
-                Swal.fire({ icon: 'error', title: 'บันทึกไม่สำเร็จ', text: error.message });
-                return;
-            }
-
-            if (window.GlobalThemeManager) {
-                window.GlobalThemeManager.apply(themeName);
-            }
-            updateThemeCardsUI(themeName);
-
+            // 2. แจ้งเตือนสั้น ๆ แบบไม่ค้างนาน
             Swal.fire({
                 icon: 'success',
-                title: themeName === 'christmas' ? 'เปิดใช้งานธีม Christmas & New Year แล้ว' : 'เปลี่ยนเป็นธีมมาตรฐานเรียบร้อยแล้ว',
-                text: 'หน้านักเรียนและทุกหน้าในระบบจะเปลี่ยนธีมตามทันที',
-                timer: 1800,
+                title: normalizedTheme === 'christmas' ? 'เปิดใช้งานธีม Christmas & New Year แล้ว' : 'เปลี่ยนเป็นธีมมาตรฐานเรียบร้อยแล้ว',
+                text: 'กำลังบันทึกและซิงก์ไปยังทุกหน้าในระบบ',
+                timer: 1100,
                 showConfirmButton: false
             });
+
+            // 3. บันทึกลงฐานข้อมูลเบื้องหลัง
+            const { error } = await supabaseClient
+                .from('system_settings')
+                .upsert(
+                    { setting_key: 'active_theme', setting_value: normalizedTheme, updated_at: new Date().toISOString() },
+                    { onConflict: 'setting_key' }
+                );
+
+            if (error) {
+                console.warn('Supabase upsert warning:', error.message);
+            }
         }
 
-        updateThemeCardsUI(localStorage.getItem('krudream_global_theme') || 'christmas');
+        updateThemeCardsUI(localStorage.getItem('krudream_global_theme') || 'standard');
     </script>
 </body>
 </html>
