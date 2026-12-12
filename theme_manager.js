@@ -1,4 +1,4 @@
-// theme_manager.js - ระบบควบคุมธีมเทศกาลทั่วทั้งแพลตฟอร์ม (3D Storybook Art Edition + Multi-Action Interactive + Full Festive Features)
+// theme_manager.js - ระบบควบคุมธีมเทศกาลทั่วทั้งแพลตฟอร์ม (3D Storybook Art Edition + Interactive Mini-Games)
 (function () {
     const SUPABASE_URL = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
@@ -8,6 +8,7 @@
     let mainAnimationFrameId = null;
     let resizeHandler = null;
     let activePhysicsEngine = null;
+    let isSnowballMode = false;
 
     // =========================================================================
     // [FEATURE 4] ระบบเสียงกล่องดนตรี (Web Audio API - No External Audio Files)
@@ -70,16 +71,20 @@
 
         playCharacterNote(characterKey) {
             const melodies = {
-                krudream: [659.25, 659.25, 659.25],           // E5 - E5 - E5 (Jingle Bells)
-                polarBear: [659.25, 783.99, 523.25, 587.33, 659.25], // E5-G5-C5-D5-E5
-                snowman: [698.46, 698.46, 698.46, 659.25],    // F5 - F5 - F5 - E5
-                gingerbread: [783.99, 783.99, 698.46, 587.33, 523.25], // G5-G5-F5-D5-C5
-                tree: [523.25, 659.25, 783.99, 1046.50],      // C5 - E5 - G5 - C6 (Arpeggio)
-                wishStar: [523.25, 659.25, 783.99, 1046.50, 1318.51], // Magical Shooting Star
-                igloo: [440.00, 554.37, 659.25],              // A4 - C#5 - E5
-                santa: [392.00, 523.25, 659.25, 783.99]       // G4 - C5 - E5 - G5 (Ho Ho Ho!)
+                krudream: [659.25, 659.25, 659.25],
+                polarBear: [659.25, 783.99, 523.25, 587.33, 659.25],
+                snowman: [698.46, 698.46, 698.46, 659.25],
+                gingerbread: [783.99, 783.99, 698.46, 587.33, 523.25],
+                gingerHouse: [587.33, 739.99, 880.00],
+                tree: [523.25, 659.25, 783.99, 1046.50],
+                wishStar: [523.25, 659.25, 783.99, 1046.50, 1318.51],
+                igloo: [440.00, 554.37, 659.25],
+                santa: [392.00, 523.25, 659.25, 783.99],
+                giftCatch: [523.25, 659.25, 783.99, 1046.50, 1318.51],
+                snowballHit: [880.00, 587.33],
+                blizzard: [523.25, 659.25, 783.99, 659.25, 783.99, 1046.50]
             };
-            this.playChime(melodies[characterKey] || [659.25, 783.99], 0.085);
+            this.playChime(melodies[characterKey] || [659.25, 783.99], 0.08);
         }
     }
 
@@ -90,7 +95,7 @@
     styleEl.id = 'global-festive-theme-styles';
     styleEl.textContent = `
         /* =========================================================
-1. STANDARD BLUE THEME UPGRADE (Deep Royal & Ocean Navy)
+           1. STANDARD BLUE THEME UPGRADE (Deep Royal & Ocean Navy)
            ========================================================= */
         html:not(.theme-christmas) .standard-banner-bg {
             background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 48%, #0369a1 100%) !important;
@@ -112,7 +117,7 @@
         }
 
         /* =========================================================
-2. FESTIVE STAGE & 3D ART CHARACTER ANIMATIONS
+           2. FESTIVE STAGE & 3D ART CHARACTER ANIMATIONS
            ========================================================= */
         #festive-stage-container {
             position: fixed;
@@ -131,44 +136,104 @@
             transition: opacity 0.35s ease;
         }
 
-        /* ปุ่มควบคุมเสียงกล่องดนตรี (มุมขวาบนใต้แถบไฟ) */
-        .festive-sound-toggle {
+        /* แถบปุ่มควบคุมมุมขวาบน (เสียง + โหมดปาหิมะ) */
+        .festive-controls-bar {
             position: fixed;
             top: 94px;
             right: 14px;
             pointer-events: auto;
-            cursor: pointer;
             z-index: 10000;
             display: inline-flex;
             align-items: center;
-            gap: 5px;
+            gap: 6px;
+        }
+        .festive-pill-btn {
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
             padding: 5px 11px;
             border-radius: 9999px;
             font-size: 11px;
             font-weight: 700;
-            background: rgba(255, 255, 255, 0.9);
+            background: rgba(255, 255, 255, 0.92);
             color: #881337;
             border: 1.5px solid rgba(251, 191, 36, 0.65);
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
             backdrop-filter: blur(6px);
             transition: all 0.2s ease;
         }
-        .festive-sound-toggle:hover {
+        .festive-pill-btn:hover {
             transform: scale(1.05);
             background: #fffbeb;
         }
-        html.dark .festive-sound-toggle {
+        .festive-pill-btn.active-snowball {
+            background: linear-gradient(135deg, #0284c7, #0369a1);
+            color: #ffffff;
+            border-color: #7dd3fc;
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+        }
+        html.dark .festive-pill-btn {
             background: rgba(30, 41, 59, 0.88);
             color: #fde047;
             border-color: rgba(251, 191, 36, 0.45);
         }
+        html.dark .festive-pill-btn.active-snowball {
+            background: linear-gradient(135deg, #0284c7, #0ea5e9);
+            color: #ffffff;
+            border-color: #bae6fd;
+        }
         @media (max-width: 640px) {
-            .festive-sound-toggle {
+            .festive-controls-bar {
                 top: 86px;
                 right: 8px;
-                padding: 4px 9px;
+                gap: 4px;
+            }
+            .festive-pill-btn {
+                padding: 4px 8px;
                 font-size: 10px;
             }
+        }
+
+        /* [FEATURE 2] การ์ดป๊อปอัปคำทำนายเมื่อรับกล่องของขวัญได้ */
+        .festive-fortune-modal {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.88);
+            z-index: 10005;
+            width: min(90vw, 340px);
+            background: linear-gradient(145deg, #fffbeb 0%, #ffffff 55%, #fff1f2 100%);
+            border: 2px solid #fbbf24;
+            border-radius: 22px;
+            padding: 20px 18px;
+            text-align: center;
+            box-shadow: 0 24px 50px -12px rgba(76, 5, 25, 0.45), 0 0 25px rgba(251, 191, 36, 0.4);
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .festive-fortune-modal.show {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translate(-50%, -50%) scale(1);
+        }
+        html.dark .festive-fortune-modal {
+            background: linear-gradient(145deg, #1e293b 0%, #0f172a 60%, #4c0519 100%);
+            color: #f8fafc;
+            border-color: #f59e0b;
+        }
+
+        /* [FEATURE 4] ขอบเกล็ดน้ำแข็ง (Frost Border) เมื่อเอาเมาส์ชี้การ์ดในธีมคริสต์มาส */
+        html.theme-christmas .hitech-card:hover,
+        html.theme-christmas .exam-card-hover:hover {
+            border-color: #7dd3fc !important;
+            box-shadow: 0 14px 32px -10px rgba(14, 116, 144, 0.25), inset 0 0 14px rgba(186, 230, 253, 0.35) !important;
+        }
+        html.dark.theme-christmas .hitech-card:hover,
+        html.dark.theme-christmas .exam-card-hover:hover {
+            border-color: #38bdf8 !important;
+            box-shadow: 0 14px 32px -10px rgba(56, 189, 248, 0.28), inset 0 0 16px rgba(125, 211, 252, 0.2) !important;
         }
 
         /* สายไฟประดับด้านบน (Fairy Lights) */
@@ -197,7 +262,6 @@
             100% { opacity: 1; transform: scale(1.08); }
         }
 
-        /* [FEATURE 5] เอฟเฟกต์แสงไฟหน้าต่างอบอุ่นใน Dark Mode */
         html.dark .warm-window-glow {
             filter: drop-shadow(0 0 7px rgba(251, 191, 36, 0.95));
         }
@@ -227,6 +291,9 @@
             pointer-events: auto;
             cursor: pointer;
             transform-origin: 62px 134px;
+        }
+        .igloo-group.is-open .igloo-door-glow {
+            filter: drop-shadow(0 0 10px rgba(253, 224, 71, 1));
         }
         .igloo-smoke-1 { animation: smokeRise 3.2s ease-out infinite; }
         .igloo-smoke-2 { animation: smokeRise 3.2s ease-out 1.1s infinite; }
@@ -300,7 +367,6 @@
             }
         }
 
-        /* [FEATURE 3] ต้นคริสต์มาส 3D + ระดับความสว่าง (Wish Tree Levels) */
         .corner-tree-group {
             pointer-events: auto;
             cursor: pointer;
@@ -324,6 +390,28 @@
         .tree-light-blink-1 { animation: bulbPulse 1.5s ease-in-out infinite alternate; }
         .tree-light-blink-2 { animation: bulbPulse 1.8s ease-in-out 0.6s infinite alternate; }
         .tree-light-blink-3 { animation: bulbPulse 1.6s ease-in-out 1.2s infinite alternate; }
+
+        /* [FEATURE 6] บ้านขนมปังขิงเปิดประตูได้ */
+        .ginger-house-group {
+            pointer-events: auto;
+            cursor: pointer;
+        }
+        .ginger-door-leaf {
+            transform-origin: 37px 74px;
+            transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .ginger-house-group.door-opened .ginger-door-leaf {
+            transform: scaleX(0.22);
+        }
+        .ginger-kitty-peek {
+            opacity: 0;
+            transform: translateY(8px);
+            transition: all 0.35s ease;
+        }
+        .ginger-house-group.door-opened .ginger-kitty-peek {
+            opacity: 1;
+            transform: translateY(0);
+        }
 
         .krudream-character-root {
             pointer-events: auto;
@@ -431,7 +519,7 @@
         }
 
         /* =========================================================
-           ขบวนกวางเรนเดียร์ 3 ตัวและเลื่อนซานต้า (+ [FEATURE 6] ป้ายแบนเนอร์ลับ)
+           ขบวนกวางเรนเดียร์ 3 ตัวและเลื่อนซานต้า (+ ป้ายแบนเนอร์ลับ)
            ========================================================= */
         #festive-santa-sleigh {
             position: fixed;
@@ -456,7 +544,6 @@
             }
         }
 
-        /* [FEATURE 6] ป้ายแบนเนอร์ลากท้ายขบวนซานต้า */
         .santa-secret-banner {
             position: absolute;
             top: 38px;
@@ -483,7 +570,6 @@
             white-space: nowrap;
             box-shadow: 0 6px 16px rgba(76, 5, 25, 0.4);
         }
-        /* กลับด้านตัวอักษรให้อ่านออกเสมอเมื่อซานต้าบินจากขวาไปซ้าย (scaleX(-1)) */
         #festive-santa-sleigh.flying-left .santa-secret-banner-text {
             display: inline-block;
             transform: scaleX(-1);
@@ -554,7 +640,7 @@
         }
 
         /* =========================================================
-3. CHRISTMAS THEME PALETTE (Deep Crimson & Deep Pine)
+           3. CHRISTMAS THEME PALETTE (Deep Crimson & Deep Pine)
            ========================================================= */
         html.theme-christmas body {
             background-image:
@@ -583,10 +669,6 @@
         }
         html.dark.theme-christmas .hitech-card {
             border-color: rgba(159, 18, 57, 0.32) !important;
-        }
-        html.theme-christmas .exam-card-hover:hover {
-            border-color: #9f1239 !important;
-            box-shadow: 0 15px 35px -10px rgba(127, 29, 29, 0.28) !important;
         }
         html.theme-christmas .festive-accent-badge {
             background: linear-gradient(90deg, #7f1d1d, #92400e) !important;
@@ -822,7 +904,7 @@
                 <path d="M28 60 L28 72 M48 58 L48 70 M68 58 L68 70 M86 60 L86 72" stroke="#7dd3fc" stroke-width="1.2"/>
 
                 <path d="M72 90 C72 62, 114 62, 114 90 Z" fill="url(#iglooTunnel3D)" stroke="#0284c7" stroke-width="1.2"/>
-                <path class="warm-window-glow" d="M80 90 C80 69, 106 69, 106 90 Z" fill="url(#iglooWarmDoor)"/>
+                <path class="warm-window-glow igloo-door-glow" d="M80 90 C80 69, 106 69, 106 90 Z" fill="url(#iglooWarmDoor)"/>
                 <circle cx="93" cy="63" r="5" stroke="#065f46" stroke-width="2.5" fill="none"/>
                 <circle cx="93" cy="58.5" r="1.5" fill="#dc2626"/>
             </g>
@@ -1028,8 +1110,8 @@
                 </g>
             </g>
 
-            <!-- ================= 2. บ้านขนมปังขิง (GINGERBREAD HOUSE) ================= -->
-            <g transform="translate(116, 108)">
+            <!-- ================= 2. บ้านขนมปังขิง (GINGERBREAD HOUSE - เปิดประตูได้) ================= -->
+            <g class="ginger-house-group" id="festiveGingerHouse" transform="translate(116, 108)">
                 <ellipse cx="46" cy="88" rx="44" ry="5.5" fill="rgba(14, 116, 144, 0.22)"/>
 
                 <rect x="64" y="10" width="11" height="18" rx="2" fill="#991b1b" stroke="#ffffff" stroke-width="1.2"/>
@@ -1038,8 +1120,23 @@
                 <rect x="12" y="38" width="68" height="48" rx="4" fill="url(#gingerWall3D)" stroke="#78350f" stroke-width="1.2"/>
                 <path d="M10 85 Q22 81 34 85 Q46 81 58 85 Q70 81 82 85" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none"/>
 
-                <path d="M37 86 L37 62 C37 52, 55 52, 55 62 L55 86 Z" fill="#fef3c7" stroke="#ffffff" stroke-width="2.2"/>
-                <circle cx="50" cy="73" r="1.8" fill="#be123c"/>
+                <!-- โถงด้านในเมื่อประตูเปิด -->
+                <path class="warm-window-glow" d="M37 86 L37 62 C37 52, 55 52, 55 62 L55 86 Z" fill="#fef08a"/>
+                <!-- เจ้าเหมียวคุกกี้แอบมองออกมา -->
+                <g class="ginger-kitty-peek">
+                    <circle cx="46" cy="77" r="6" fill="#d97706"/>
+                    <polygon points="41,73 42,68 45,72" fill="#d97706"/>
+                    <polygon points="51,73 50,68 47,72" fill="#d97706"/>
+                    <circle cx="44" cy="76.5" r="1" fill="#0f172a"/>
+                    <circle cx="48" cy="76.5" r="1" fill="#0f172a"/>
+                    <path d="M45 78.5 Q46 79.5 47 78.5" stroke="#991b1b" stroke-width="1" fill="none"/>
+                </g>
+
+                <!-- บานประตูบ้านขนมปังขิง -->
+                <g class="ginger-door-leaf">
+                    <path d="M37 86 L37 62 C37 52, 55 52, 55 62 L55 86 Z" fill="#fef3c7" stroke="#ffffff" stroke-width="2.2"/>
+                    <circle cx="50" cy="73" r="1.8" fill="#be123c"/>
+                </g>
 
                 <rect class="warm-window-glow" x="18" y="54" width="12" height="12" rx="2" fill="#fde047" stroke="#ffffff" stroke-width="2"/>
                 <line x1="24" y1="54" x2="24" y2="66" stroke="#ffffff" stroke-width="1.3"/>
@@ -1184,6 +1281,39 @@
     `;
 
     // =========================================================================
+    // คลังคำทำนาย & คำอวยพรเล็ก ๆ เมื่อรับกล่องของขวัญซานต้าได้ (FEATURE 2)
+    // =========================================================================
+    const GIFT_FORTUNES = [
+        {
+            title: 'การ์ดดวงดาวแห่งความแม่นยำ 🌟',
+            message: 'ช่วงนี้ดวงการอ่านหนังสือกำลังพุ่ง! เรื่องที่ทบทวนก่อนสอบจะออกตรงจุดแบบไม่คาดคิด'
+        },
+        {
+            title: 'การ์ดสมองปลอดโปร่ง 🧠✨',
+            message: 'ขอให้ทุกโจทย์ที่เจอตีความแตกฉาน คิดเลขไว วิเคราะห์บทความเฉียบคมทุกข้อ!'
+        },
+        {
+            title: 'การ์ดโชคลาภแห่งความพยายาม 🍀',
+            message: 'ความสม่ำเสมอของคุณกำลังผลิดอกออกผล ขอให้คะแนนสอบรอบนี้พุ่งทะลุเป้าที่ตั้งใจไว้!'
+        },
+        {
+            title: 'การ์ดพลังใจจาก KRUDREAM LAND 💖',
+            message: 'เหนื่อยก็พัก เติมพลังแล้วลุยต่อ ครูดรีมและแก๊งขั้วโลกเอาใจช่วยอยู่ตรงนี้เสมอนะ!'
+        },
+        {
+            title: 'การ์ดความสำเร็จที่รออยู่ 🎓🎄',
+            message: 'ขอให้เส้นทางสู่โรงเรียนและคณะในฝันราบรื่น สมหวังดั่งใจปรารถนาทุกประการ!'
+        }
+    ];
+
+    const WISH_STAR_BLESSINGS = [
+        '🌠 ดาวตกแห่งพร: ขอให้ข้อที่อ่านออกสอบตรงเป๊ะทุกข้อ!',
+        '🌠 ดาวตกแห่งพร: ขอให้สมองปลอดโปร่ง ทำข้อสอบทันเวลาสบายๆ!',
+        '🌠 ดาวตกแห่งพร: ขอให้ติดคณะและโรงเรียนในฝันที่ตั้งใจไว้!',
+        '🌠 ดาวตกแห่งพร: ความพยายามไม่เคยทำร้ายใคร สู้ๆ นะคนเก่ง!'
+    ];
+
+    // =========================================================================
     // ระบบสุ่มท่าทางโต้ตอบไม่ซ้ำ (Multi-Action Interactive Animation Engine)
     // =========================================================================
     const ACTION_POOL = {
@@ -1212,18 +1342,7 @@
                 duration: 820
             },
             {
-                text: 'เย้! สู้ๆ นะคนเก่งแห่ง KRUDREAM LAND!',
-                keyframes: [
-                    { transform: 'translateY(0) scale(1)' },
-                    { transform: 'translateY(-22px) scale(1.06)', offset: 0.25 },
-                    { transform: 'translateY(0) scale(1.05, 0.94)', offset: 0.48 },
-                    { transform: 'translateY(-16px) scale(1.04)', offset: 0.72 },
-                    { transform: 'translateY(0) scale(1)' }
-                ],
-                duration: 780
-            },
-            {
-                text: 'หมุนตัวรับพรปีใหม่ 2027 เฮงๆ ปังๆ ตลอดปี!',
+                text: 'หมุนตัวรับพรปีใหม่ เฮงๆ ปังๆ ตลอดปี!',
                 keyframes: [
                     { transform: 'translateY(0) scaleX(1)' },
                     { transform: 'translateY(-18px) scaleX(0.15)', offset: 0.3 },
@@ -1232,17 +1351,6 @@
                     { transform: 'translateY(0) scaleX(1)' }
                 ],
                 duration: 860
-            },
-            {
-                text: 'อย่าลืมสะสม Token ไปแลกรางวัลในร้านค้านะ!',
-                keyframes: [
-                    { transform: 'scale(1, 1)' },
-                    { transform: 'scale(1.12, 0.88)', offset: 0.22 },
-                    { transform: 'scale(0.92, 1.12) translateY(-14px)', offset: 0.52 },
-                    { transform: 'scale(1.04, 0.96)', offset: 0.78 },
-                    { transform: 'scale(1, 1)' }
-                ],
-                duration: 760
             }
         ],
         polarBear: [
@@ -1267,27 +1375,6 @@
                     { transform: 'rotate(0deg)' }
                 ],
                 duration: 780
-            },
-            {
-                text: 'เย้! กระโดดฉลองคริสต์มาส 2 รอบติด!',
-                keyframes: [
-                    { transform: 'translateY(0) scale(1)' },
-                    { transform: 'translateY(-20px) scale(1.05)', offset: 0.25 },
-                    { transform: 'translateY(0) scale(1.06, 0.93)', offset: 0.48 },
-                    { transform: 'translateY(-18px) scale(1.05)', offset: 0.75 },
-                    { transform: 'translateY(0) scale(1)' }
-                ],
-                duration: 780
-            },
-            {
-                text: 'หันซ้ายหันขวา... เจอคนเก่งกำลังอ่านหนังสือ!',
-                keyframes: [
-                    { transform: 'scaleX(1)' },
-                    { transform: 'scaleX(-1) translateY(-10px)', offset: 0.4 },
-                    { transform: 'scaleX(-1)', offset: 0.7 },
-                    { transform: 'scaleX(1)' }
-                ],
-                duration: 820
             }
         ],
         snowman: [
@@ -1311,16 +1398,6 @@
                     { transform: 'translateY(0) scale(1, 1)' }
                 ],
                 duration: 760
-            },
-            {
-                text: 'ขอให้สอบผ่านฉลุยทุกสนามสอบเลยนะครับ!',
-                keyframes: [
-                    { transform: 'scale(1, 1)' },
-                    { transform: 'scale(1.14, 0.86)', offset: 0.25 },
-                    { transform: 'scale(0.9, 1.14) translateY(-12px)', offset: 0.55 },
-                    { transform: 'scale(1, 1)' }
-                ],
-                duration: 750
             }
         ],
         gingerbread: [
@@ -1331,17 +1408,6 @@
                     { transform: 'translateY(-24px) rotate(-14deg)', offset: 0.3 },
                     { transform: 'translateY(-20px) rotate(14deg)', offset: 0.62 },
                     { transform: 'translateY(0) rotate(0deg)' }
-                ],
-                duration: 760
-            },
-            {
-                text: 'ตีลังกาซ้ายขวา รับความหวานวันคริสต์มาส!',
-                keyframes: [
-                    { transform: 'rotate(0deg) scale(1)' },
-                    { transform: 'rotate(-18deg) translateX(-6px) scale(1.06)', offset: 0.25 },
-                    { transform: 'rotate(18deg) translateX(6px) scale(1.06)', offset: 0.55 },
-                    { transform: 'rotate(-8deg)', offset: 0.8 },
-                    { transform: 'rotate(0deg) scale(1)' }
                 ],
                 duration: 760
             },
@@ -1368,16 +1434,6 @@
                     { transform: 'rotate(0deg) scale(1)' }
                 ],
                 duration: 720
-            },
-            {
-                text: 'วิ้งๆ! ไฟคริสต์มาสส่องสว่างนำทางความสำเร็จ!',
-                keyframes: [
-                    { transform: 'scale(1, 1)' },
-                    { transform: 'scale(1.06, 0.95)', offset: 0.22 },
-                    { transform: 'scale(0.96, 1.05) translateY(-8px)', offset: 0.55 },
-                    { transform: 'scale(1, 1)' }
-                ],
-                duration: 720
             }
         ],
         igloo: [
@@ -1394,7 +1450,7 @@
         ],
         santa: [
             {
-                text: 'โฮ่ โฮ่ โฮ่! ซานต้าโปรยของขวัญและพรปีใหม่ให้แล้ว!',
+                text: 'โฮ่ โฮ่ โฮ่! รีบคลิกที่กล่องของขวัญกลางอากาศเพื่อเปิดคำทำนายเลย!',
                 keyframes: [
                     { transform: 'scale(1)' },
                     { transform: 'scale(1.08) rotate(-3deg)', offset: 0.3 },
@@ -1405,14 +1461,6 @@
             }
         ]
     };
-
-    // [FEATURE 3] คำอวยพรพิเศษเมื่อจุดไฟต้นคริสต์มาสครบ 3 ครั้งและเกิดดาวตก
-    const WISH_STAR_BLESSINGS = [
-        '🌠 ดาวตกแห่งพร: ขอให้ข้อที่อ่านออกสอบตรงเป๊ะทุกข้อ!',
-        '🌠 ดาวตกแห่งพร: ขอให้สมองปลอดโปร่ง ทำข้อสอบทันเวลาสบายๆ!',
-        '🌠 ดาวตกแห่งพร: ขอให้ติดคณะและโรงเรียนในฝันที่ตั้งใจไว้!',
-        '🌠 ดาวตกแห่งพร: ความพยายามไม่เคยทำร้ายใคร สู้ๆ นะคนเก่ง!'
-    ];
 
     const lastActionIndexMap = {};
 
@@ -1454,7 +1502,7 @@
         showCharacterBubble(customText || action.text, bubbleSide);
     }
 
-    // 2. Canvas Physics Engine (หิมะตก + แสงเหนือ Dark Mode + ดาวตก + ประกายไฟ + กล่องของขวัญหล่น)
+    // 2. Canvas Physics Engine (หิมะตก + พายุหิมะ + แสงเหนือ + ดาวตก + ปาบอลหิมะ + ละอองดาวเมาส์)
     class FestivePhysicsEngine {
         constructor(canvas) {
             this.canvas = canvas;
@@ -1465,10 +1513,11 @@
 
             this.snowflakes = [];
             this.sparkles = [];
-            this.fallingGifts = [];
-            this.shootingStars = []; // [FEATURE 3]
+            this.shootingStars = [];
+            this.snowballs = []; // [FEATURE 1] บอลหิมะที่ปาออกไป
             this.wind = 0.25;
             this.targetWind = 0.25;
+            this.blizzardUntil = 0; // [FEATURE 5] เวลาสิ้นสุดพายุหิมะ
             this.time = 0;
 
             this.resize();
@@ -1484,7 +1533,7 @@
         }
 
         initSnowflakes() {
-            const count = this.width < 640 ? 48 : 85;
+            const count = this.width < 640 ? 52 : 95;
             this.snowflakes = [];
             for (let i = 0; i < count; i++) {
                 this.snowflakes.push(this.createSnowflake(true));
@@ -1509,9 +1558,47 @@
             };
         }
 
-        spawnSparkleBurst(x, y, color = '#fde047') {
-            for (let i = 0; i < 16; i++) {
-                const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35;
+        // [FEATURE 5] เริ่มพายุหิมะชั่วคราว 5 วินาที
+        triggerBlizzard(durationMs = 5000) {
+            this.blizzardUntil = performance.now() + durationMs;
+            this.targetWind = (Math.random() > 0.5 ? 1 : -1) * 5.2;
+        }
+
+        // [FEATURE 1] ปาบอลหิมะจากขอบล่างไปยังพิกัด (targetX, targetY)
+        throwSnowball(targetX, targetY) {
+            const startX = this.width * 0.5 + (Math.random() - 0.5) * 160;
+            const startY = this.height + 10;
+            const duration = 36; // เฟรม
+            this.snowballs.push({
+                x: startX,
+                y: startY,
+                startX,
+                startY,
+                targetX,
+                targetY,
+                frame: 0,
+                duration,
+                arcHeight: 75 + Math.random() * 45
+            });
+        }
+
+        // [FEATURE 4] ละอองดาวสีทองตามปลายเมาส์
+        spawnCursorTrail(x, y) {
+            this.sparkles.push({
+                x: x + (Math.random() - 0.5) * 8,
+                y: y + (Math.random() - 0.5) * 8,
+                vx: (Math.random() - 0.5) * 0.7,
+                vy: 0.3 + Math.random() * 0.7,
+                life: 0.85,
+                decay: 0.032 + Math.random() * 0.02,
+                size: 1.6 + Math.random() * 2,
+                color: Math.random() > 0.35 ? '#fde047' : '#bae6fd'
+            });
+        }
+
+        spawnSparkleBurst(x, y, color = '#fde047', count = 16) {
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
                 const speed = 1.6 + Math.random() * 3.2;
                 this.sparkles.push({
                     x,
@@ -1526,7 +1613,6 @@
             }
         }
 
-        // [FEATURE 3] สร้างดาวตกขนาดใหญ่พุ่งผ่านท้องฟ้า
         spawnShootingStar() {
             const startX = this.width * (0.65 + Math.random() * 0.3);
             const startY = 40 + Math.random() * 80;
@@ -1538,23 +1624,6 @@
                 length: 120,
                 life: 1.0
             });
-        }
-
-        spawnGiftDrop(x, y) {
-            const colors = ['#9f1239', '#065f46', '#1e3a8a', '#b45309'];
-            for (let i = 0; i < 5; i++) {
-                this.fallingGifts.push({
-                    x: x + (Math.random() - 0.5) * 60,
-                    y: y + 20,
-                    vx: (Math.random() - 0.5) * 2.2,
-                    vy: 1.2 + Math.random() * 1.5,
-                    rotation: (Math.random() - 0.5) * 0.5,
-                    rotSpeed: (Math.random() - 0.5) * 0.05,
-                    size: 14 + Math.random() * 6,
-                    boxColor: colors[i % colors.length],
-                    life: 1.0
-                });
-            }
         }
 
         drawCrystal(ctx, r) {
@@ -1573,7 +1642,6 @@
             ctx.stroke();
         }
 
-        // [FEATURE 5] วาดแสงเหนือ (Aurora Borealis) เมื่อเปิด Dark Mode
         drawAuroraBorealis(ctx) {
             const isDark = document.documentElement.classList.contains('dark');
             if (!isDark) return;
@@ -1642,23 +1710,23 @@
             ctx.clearRect(0, 0, this.width, this.height);
             this.time += 1;
 
-            if (this.time % 240 === 0) {
+            const isBlizzard = performance.now() < this.blizzardUntil;
+            if (!isBlizzard && this.time % 240 === 0) {
                 this.targetWind = (Math.random() - 0.35) * 0.9;
             }
-            this.wind += (this.targetWind - this.wind) * 0.01;
+            this.wind += (this.targetWind - this.wind) * (isBlizzard ? 0.08 : 0.01);
 
-            // [FEATURE 5] วาดแสงเหนือถ้าอยู่ใน Dark Mode
             this.drawAuroraBorealis(ctx);
-
             this.drawBottomSnowDrifts(ctx);
 
-            // วาดเกล็ดหิมะ
+            // วาดเกล็ดหิมะ (เร่งความเร็วถ้าอยู่ในโหมดพายุหิมะ)
+            const speedMultiplier = isBlizzard ? 2.6 : 1.0;
             for (let i = 0; i < this.snowflakes.length; i++) {
                 const f = this.snowflakes[i];
-                f.phase += f.swayFreq;
-                f.rotation += f.rotSpeed;
+                f.phase += f.swayFreq * speedMultiplier;
+                f.rotation += f.rotSpeed * speedMultiplier;
                 f.x += Math.sin(f.phase) * f.swayAmp + this.wind;
-                f.y += f.speedY;
+                f.y += f.speedY * speedMultiplier;
 
                 if (f.y > this.height - 6) {
                     Object.assign(f, this.createSnowflake(false));
@@ -1688,7 +1756,40 @@
                 ctx.restore();
             }
 
-            // [FEATURE 3] วาดดาวตก (Shooting Stars)
+            // [FEATURE 1] วาดลูกบอลหิมะที่พุ่งออกไป
+            for (let i = this.snowballs.length - 1; i >= 0; i--) {
+                const sb = this.snowballs[i];
+                sb.frame += 1;
+                const t = sb.frame / sb.duration;
+
+                if (t >= 1) {
+                    // แตกกระจายเป็นเกล็ดหิมะตรงเป้าหมาย
+                    this.spawnSparkleBurst(sb.targetX, sb.targetY, '#ffffff', 18);
+                    this.spawnSparkleBurst(sb.targetX, sb.targetY, '#bae6fd', 10);
+                    checkSnowballHitCharacter(sb.targetX, sb.targetY);
+                    this.snowballs.splice(i, 1);
+                    continue;
+                }
+
+                const curX = sb.startX + (sb.targetX - sb.startX) * t;
+                const linearY = sb.startY + (sb.targetY - sb.startY) * t;
+                const arcOffset = Math.sin(t * Math.PI) * sb.arcHeight;
+                const curY = linearY - arcOffset;
+                const radius = 14 * (1 - t * 0.55); // เล็กลงตามระยะทาง (3D Depth)
+
+                ctx.save();
+                const ballGrad = ctx.createRadialGradient(curX - radius * 0.3, curY - radius * 0.3, 1, curX, curY, radius);
+                ballGrad.addColorStop(0, '#ffffff');
+                ballGrad.addColorStop(0.7, '#e0f2fe');
+                ballGrad.addColorStop(1, '#7dd3fc');
+                ctx.fillStyle = ballGrad;
+                ctx.beginPath();
+                ctx.arc(curX, curY, radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // วาดดาวตก
             for (let i = this.shootingStars.length - 1; i >= 0; i--) {
                 const st = this.shootingStars[i];
                 st.x += st.vx;
@@ -1737,36 +1838,12 @@
                 ctx.restore();
             }
 
-            // วาดกล่องของขวัญที่หล่นจากเลื่อนซานต้า
-            for (let i = this.fallingGifts.length - 1; i >= 0; i--) {
-                const g = this.fallingGifts[i];
-                g.x += g.vx;
-                g.y += g.vy;
-                g.vy += 0.05;
-                g.rotation += g.rotSpeed;
-                if (g.y > this.height - 14) {
-                    this.spawnSparkleBurst(g.x, this.height - 14, '#fde047');
-                    this.fallingGifts.splice(i, 1);
-                    continue;
-                }
-                ctx.save();
-                ctx.translate(g.x, g.y);
-                ctx.rotate(g.rotation);
-                const s = g.size;
-                ctx.fillStyle = g.boxColor;
-                ctx.fillRect(-s / 2, -s / 2, s, s);
-                ctx.fillStyle = '#fde047';
-                ctx.fillRect(-s * 0.12, -s / 2, s * 0.24, s);
-                ctx.fillRect(-s / 2, -s * 0.12, s, s * 0.24);
-                ctx.restore();
-            }
-
             // วาดประกายไฟ (Sparkles)
             for (let i = this.sparkles.length - 1; i >= 0; i--) {
                 const s = this.sparkles[i];
                 s.x += s.vx;
                 s.y += s.vy;
-                s.vy += 0.04;
+                s.vy += 0.03;
                 s.life -= s.decay;
 
                 if (s.life <= 0) {
@@ -1785,11 +1862,130 @@
         }
     }
 
-    // 3. ตัวควบคุมการบินของขบวนกวางเรนเดียร์ & ซานต้า (+ แก้บั๊กวาร์ป + [FEATURE 6] ป้ายแบนเนอร์ลับ)
+    // [FEATURE 1] ตรวจสอบว่าบอลหิมะปาโดนตัวละครไหนหรือไม่
+    function checkSnowballHitCharacter(x, y) {
+        const targets = [
+            { id: 'krudreamCharacter', key: 'krudream', side: 'right', msg: 'อุ๊ย! เย็นจี๊ดเลย! ปาแม่นมากคนเก่ง!' },
+            { id: 'festivePolarBear', key: 'polarBear', side: 'left', msg: 'โฮ่ง! หมีขั้วโลกชอบหิมะที่สุดเลย!' },
+            { id: 'festiveSnowman', key: 'snowman', side: 'left', msg: 'เย้! ตัวผมใหญ่ขึ้นอีกนิดแล้วครับ!' },
+            { id: 'festiveGingerbread', key: 'gingerbread', side: 'right', msg: 'ว้าย! คุกกี้เปียกหิมะหมดแล้ว!' }
+        ];
+
+        for (const t of targets) {
+            const el = document.getElementById(t.id);
+            if (!el) continue;
+            const rect = el.getBoundingClientRect();
+            if (x >= rect.left - 12 && x <= rect.right + 12 && y >= rect.top - 12 && y <= rect.bottom + 12) {
+                soundEngine.playCharacterNote('snowballHit');
+                playMultiActionAnimation(el, t.key, t.side, t.msg);
+                return;
+            }
+        }
+    }
+
+    // [FEATURE 2] กล่องของขวัญ DOM ที่คลิกเก็บกลางอากาศได้ + แจกคำทำนาย/คำอวยพร
+    function spawnCatchableGifts(startX, startY, stageEl) {
+        const boxColors = [
+            { bg: '#9f1239', ribbon: '#fde047' },
+            { bg: '#065f46', ribbon: '#fbbf24' },
+            { bg: '#1e3a8a', ribbon: '#fef08a' },
+            { bg: '#b45309', ribbon: '#ffffff' }
+        ];
+
+        for (let i = 0; i < 4; i++) {
+            const palette = boxColors[i % boxColors.length];
+            const giftBtn = document.createElement('button');
+            giftBtn.type = 'button';
+            giftBtn.title = 'คลิกเพื่อเปิดคำทำนายจากซานต้า!';
+            giftBtn.style.cssText = `
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 34px;
+                height: 34px;
+                pointer-events: auto;
+                cursor: pointer;
+                z-index: 10002;
+                border: none;
+                background: transparent;
+                padding: 0;
+                will-change: transform;
+            `;
+            giftBtn.innerHTML = `
+                <svg viewBox="0 0 36 36" width="100%" height="100%">
+                    <rect x="4" y="10" width="28" height="22" rx="4" fill="${palette.bg}" stroke="${palette.ribbon}" stroke-width="1.5"/>
+                    <rect x="2" y="7" width="32" height="6" rx="2" fill="${palette.bg}" stroke="${palette.ribbon}" stroke-width="1.5"/>
+                    <rect x="16" y="7" width="4" height="25" fill="${palette.ribbon}"/>
+                    <path d="M18 7 C13 1, 8 4, 14 7 M18 7 C23 1, 28 4, 22 7" stroke="${palette.ribbon}" stroke-width="2" fill="none"/>
+                </svg>
+            `;
+            stageEl.appendChild(giftBtn);
+
+            let gx = startX + (Math.random() - 0.5) * 90;
+            let gy = startY + 15;
+            let vx = (Math.random() - 0.5) * 1.8;
+            let vy = 1.1 + Math.random() * 0.9;
+            let rot = (Math.random() - 0.5) * 20;
+            let rotSpeed = (Math.random() - 0.5) * 2.5;
+            let alive = true;
+
+            giftBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!alive) return;
+                alive = false;
+                giftBtn.remove();
+
+                soundEngine.playCharacterNote('giftCatch');
+                if (activePhysicsEngine) {
+                    activePhysicsEngine.spawnSparkleBurst(e.clientX, e.clientY, '#fde047', 22);
+                }
+                showGiftFortuneCard();
+            });
+
+            function fallStep() {
+                if (!alive) return;
+                gx += vx;
+                gy += vy;
+                vy += 0.025;
+                rot += rotSpeed;
+
+                if (gy > window.innerHeight - 25) {
+                    alive = false;
+                    if (activePhysicsEngine) {
+                        activePhysicsEngine.spawnSparkleBurst(gx + 17, window.innerHeight - 16, '#fde047', 10);
+                    }
+                    giftBtn.remove();
+                    return;
+                }
+
+                giftBtn.style.transform = `translate3d(${gx.toFixed(1)}px, ${gy.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg)`;
+                requestAnimationFrame(fallStep);
+            }
+            requestAnimationFrame(fallStep);
+        }
+    }
+
+    let fortuneAutoCloseTimer = null;
+    function showGiftFortuneCard() {
+        const modal = document.getElementById('festive-fortune-modal');
+        if (!modal) return;
+        const fortune = GIFT_FORTUNES[Math.floor(Math.random() * GIFT_FORTUNES.length)];
+        modal.querySelector('.fortune-title').textContent = fortune.title;
+        modal.querySelector('.fortune-msg').textContent = fortune.message;
+        modal.classList.add('show');
+
+        clearTimeout(fortuneAutoCloseTimer);
+        fortuneAutoCloseTimer = setTimeout(() => {
+            modal.classList.remove('show');
+        }, 5500);
+    }
+
+    // 3. ตัวควบคุมการบินของขบวนกวางเรนเดียร์ & ซานต้า
     class SantaFlightController {
-        constructor(sleighEl, physicsEngine) {
+        constructor(sleighEl, physicsEngine, stageEl) {
             this.el = sleighEl;
             this.physics = physicsEngine;
+            this.stage = stageEl;
             this.isFlying = false;
             this.startTime = 0;
             this.duration = 20000;
@@ -1805,10 +2001,11 @@
                 const cx = rect.left + rect.width * 0.35;
                 const cy = rect.top + rect.height * 0.65;
                 if (this.physics) {
-                    this.physics.spawnGiftDrop(cx, cy);
                     this.physics.spawnSparkleBurst(cx, cy, '#fde047');
                 }
-                // เล่นแอนิเมชันที่ชั้นใน เพื่อไม่ให้ไปทับ transform พิกัดบินของกล่องนอก
+                if (this.stage) {
+                    spawnCatchableGifts(cx, cy, this.stage);
+                }
                 const innerWrapper = this.el.querySelector('.santa-action-wrapper');
                 playMultiActionAnimation(innerWrapper, 'santa', 'right');
             });
@@ -1823,13 +2020,19 @@
             }, delayMs);
         }
 
-        // [FEATURE 6] สุ่มข้อความป้ายแบนเนอร์พิเศษท้ายเลื่อนซานต้า
+        forceFlyNow() {
+            if (!this.isFlying) {
+                clearTimeout(this.nextFlightTimer);
+                this.startFlight();
+            }
+        }
+
         pickSecretBannerMessage() {
             const hour = new Date().getHours();
             const messages = [
                 '🎄 KRUDREAM LAND ส่งความสุขให้คนเก่ง!',
                 '✨ ขอให้สอบติดคณะในฝันทุกคนนะ!',
-                '🎁 คลิกที่ซานต้าเพื่อโปรยของขวัญเลย!'
+                '🎁 คลิกซานต้าแล้วรับกล่องคำทำนายเลย!'
             ];
             if (hour >= 0 && hour < 5) {
                 messages.push('🌙 ดึกแล้วอย่าลืมพักผ่อนนะคนเก่ง!');
@@ -1853,7 +2056,6 @@
                 this.el.classList.remove('flying-left');
             }
 
-            // [FEATURE 6] โอกาส 35% ที่ซานต้าจะลากป้ายแบนเนอร์ข้อความพิเศษมาด้วย
             const bannerEl = this.el.querySelector('.santa-secret-banner');
             const bannerTextEl = this.el.querySelector('.santa-secret-banner-text');
             if (bannerEl && bannerTextEl) {
@@ -1985,10 +2187,32 @@
         lightsBar.innerHTML = buildFairyLightsSVG();
         stage.appendChild(lightsBar);
 
-        // [FEATURE 4] ปุ่มเปิด/ปิดเสียงกล่องดนตรี
+        // แถบปุ่มควบคุม (ปุ่มเสียง + ปุ่มโหมดปาหิมะ)
+        const controlsBar = document.createElement('div');
+        controlsBar.className = 'festive-controls-bar';
+
+        const snowballBtn = document.createElement('button');
+        snowballBtn.type = 'button';
+        snowballBtn.className = 'festive-pill-btn';
+        snowballBtn.title = 'เปิด/ปิดโหมดปาบอลหิมะบนหน้าจอ';
+        snowballBtn.innerHTML = '❄️ ปาหิมะ: ปิด';
+        snowballBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            isSnowballMode = !isSnowballMode;
+            snowballBtn.classList.toggle('active-snowball', isSnowballMode);
+            snowballBtn.innerHTML = isSnowballMode ? '❄️ ปาหิมะ: เปิด' : '❄️ ปาหิมะ: ปิด';
+            showCharacterBubble(
+                isSnowballMode
+                    ? '❄️ เปิดโหมดปาหิมะแล้ว! คลิกที่ว่างหรือปาใส่ตัวละครได้เลย!'
+                    : 'ปิดโหมดปาหิมะเรียบร้อยจ้า',
+                'right'
+            );
+        });
+        controlsBar.appendChild(snowballBtn);
+
         const soundBtn = document.createElement('button');
         soundBtn.type = 'button';
-        soundBtn.className = 'festive-sound-toggle';
+        soundBtn.className = 'festive-pill-btn';
         soundBtn.title = 'เปิด/ปิดเสียงกระดิ่งคริสต์มาส';
         soundBtn.innerHTML = soundEngine.enabled ? '🔔 เสียง: เปิด' : '🔕 เสียง: ปิด';
         soundBtn.addEventListener('click', (e) => {
@@ -1996,12 +2220,31 @@
             const isNowOn = soundEngine.toggle();
             soundBtn.innerHTML = isNowOn ? '🔔 เสียง: เปิด' : '🔕 เสียง: ปิด';
         });
-        stage.appendChild(soundBtn);
+        controlsBar.appendChild(soundBtn);
+        stage.appendChild(controlsBar);
 
-        // เลื่อนซานต้า (แยกชั้นนอกพิกัดบิน + ชั้นในแอนิเมชัน + ป้ายแบนเนอร์ลับ)
+        // [FEATURE 2] การ์ดป๊อปอัปคำทำนายจากกล่องของขวัญ
+        const fortuneModal = document.createElement('div');
+        fortuneModal.id = 'festive-fortune-modal';
+        fortuneModal.className = 'festive-fortune-modal';
+        fortuneModal.innerHTML = `
+            <div style="font-size: 32px; margin-bottom: 6px;">🎁✨</div>
+            <div class="fortune-title" style="font-weight: 800; font-size: 15px; color: #b45309; margin-bottom: 8px;"></div>
+            <div class="fortune-msg" style="font-size: 13px; line-height: 1.55; margin-bottom: 14px;"></div>
+            <button type="button" class="close-fortune-btn" style="background: linear-gradient(135deg, #be123c, #047857); color: #fff; border: none; border-radius: 9999px; padding: 6px 18px; font-size: 12px; font-weight: 700; cursor: pointer;">
+                รับคำอวยพร 💖
+            </button>
+        `;
+        fortuneModal.querySelector('.close-fortune-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            fortuneModal.classList.remove('show');
+        });
+        stage.appendChild(fortuneModal);
+
+        // เลื่อนซานต้า
         const sleigh = document.createElement('div');
         sleigh.id = 'festive-santa-sleigh';
-        sleigh.title = 'คลิกที่ซานต้าเพื่อโปรยของขวัญ!';
+        sleigh.title = 'คลิกที่ซานต้าเพื่อโปรยกล่องคำทำนาย!';
         sleigh.innerHTML = `
             <div class="santa-action-wrapper" style="width:100%; height:100%; transform-origin: center; position: relative;">
                 <div class="santa-secret-banner" style="display: none;">
@@ -2037,7 +2280,7 @@
 
         const physics = new FestivePhysicsEngine(canvas);
         activePhysicsEngine = physics;
-        const santaFlight = new SantaFlightController(sleigh, physics);
+        const santaFlight = new SantaFlightController(sleigh, physics, stage);
 
         // ผูกคลิกโต้ตอบ: ครูดรีม
         const kdChar = document.getElementById('krudreamCharacter');
@@ -2061,7 +2304,24 @@
             });
         }
 
-        // [FEATURE 3] ผูกคลิกโต้ตอบ: ต้นคริสต์มาส 3D (จุดไฟ 3 ระดับ + ดาวตกอวยพร)
+        // [FEATURE 6] ผูกคลิกโต้ตอบ: บ้านขนมปังขิง (เปิด/ปิดประตู + เจ้าเหมียวคุกกี้)
+        const gingerHouse = document.getElementById('festiveGingerHouse');
+        if (gingerHouse) {
+            gingerHouse.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const isOpened = gingerHouse.classList.toggle('door-opened');
+                soundEngine.playCharacterNote('gingerHouse');
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 15, '#fde047');
+                showCharacterBubble(
+                    isOpened
+                        ? 'เมี๊ยว~ ยินดีต้อนรับสู่บ้านขนมปังขิงอันแสนอบอุ่น!'
+                        : 'ปิดประตูกันลมหนาวเรียบร้อย~',
+                    'right'
+                );
+            });
+        }
+
+        // ผูกคลิกโต้ตอบ: ต้นคริสต์มาส 3D (จุดไฟ 3 ระดับ + ดาวตกอวยพร)
         const treeChar = document.getElementById('festive3DTree');
         let treeClickCount = 0;
         if (treeChar) {
@@ -2082,7 +2342,6 @@
                     physics.spawnSparkleBurst(e.clientX, e.clientY - 30, '#38bdf8');
                     playMultiActionAnimation(treeChar, 'tree', 'right', '🌟 สว่างไสวระดับที่ 2! อีกครั้งเดียวดาวตกจะมาแล้ว!');
                 } else {
-                    // ครบ 3 ครั้ง: ดาวตกพุ่งผ่านหน้าจอ + พรพิเศษ
                     soundEngine.playCharacterNote('wishStar');
                     physics.spawnShootingStar();
                     physics.spawnSparkleBurst(e.clientX, e.clientY - 35, '#ffffff');
@@ -2114,16 +2373,71 @@
             });
         }
 
-        // ผูกคลิกโต้ตอบ: กระท่อมน้ำแข็ง Igloo
+        // [FEATURE 6] ผูกคลิกโต้ตอบ: กระท่อมน้ำแข็ง Igloo (เปิดไฟอุ่น)
         const igloo = document.getElementById('festiveIgloo');
         if (igloo) {
             igloo.addEventListener('click', (e) => {
                 e.stopPropagation();
+                igloo.classList.toggle('is-open');
                 soundEngine.playCharacterNote('igloo');
                 physics.spawnSparkleBurst(e.clientX, e.clientY - 15, '#e0f2fe');
                 playMultiActionAnimation(igloo, 'igloo', 'left');
             });
         }
+
+        // [FEATURE 1] ผูกเหตุการณ์ปาบอลหิมะเมื่อเปิดโหมดปาหิมะ
+        const documentClickHandler = (e) => {
+            if (!isSnowballMode) return;
+            // ไม่ทำงานถ้ากดปุ่ม ลิงก์ หรือช่องพิมพ์ข้อความ
+            if (e.target.closest('button, a, input, textarea, select')) return;
+            physics.throwSnowball(e.clientX, e.clientY);
+        };
+        document.addEventListener('click', documentClickHandler);
+
+        // [FEATURE 4] ละอองดาวตามปลายเมาส์ (Throttle เพื่อความลื่นไหล)
+        let lastTrailTime = 0;
+        const mouseMoveHandler = (e) => {
+            const now = performance.now();
+            if (now - lastTrailTime > 45) {
+                lastTrailTime = now;
+                physics.spawnCursorTrail(e.clientX, e.clientY);
+            }
+        };
+        window.addEventListener('mousemove', mouseMoveHandler, { passive: true });
+
+        // [FEATURE 5] พายุหิมะลับเมื่อพิมพ์ "snow" หรือ "ho" หรือเขย่ามือถือ
+        let keyBuffer = '';
+        const activateSecretBlizzard = () => {
+            physics.triggerBlizzard(5000);
+            soundEngine.playCharacterNote('blizzard');
+            santaFlight.forceFlyNow();
+            showCharacterBubble('🌨️ พายุหิมะมหัศจรรย์มาแล้ว! ซานต้ากำลังบินมา!', 'right');
+        };
+
+        const keyDownHandler = (e) => {
+            const tag = (e.target.tagName || '').toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return;
+            if (e.key && e.key.length === 1) {
+                keyBuffer = (keyBuffer + e.key.toLowerCase()).slice(-8);
+                if (keyBuffer.endsWith('snow') || keyBuffer.endsWith('hoho')) {
+                    keyBuffer = '';
+                    activateSecretBlizzard();
+                }
+            }
+        };
+        window.addEventListener('keydown', keyDownHandler);
+
+        let lastShakeTime = 0;
+        const deviceMotionHandler = (e) => {
+            const acc = e.accelerationIncludingGravity;
+            if (!acc) return;
+            const totalForce = Math.abs(acc.x || 0) + Math.abs(acc.y || 0) + Math.abs(acc.z || 0);
+            if (totalForce > 36 && performance.now() - lastShakeTime > 6000) {
+                lastShakeTime = performance.now();
+                activateSecretBlizzard();
+            }
+        };
+        window.addEventListener('devicemotion', deviceMotionHandler);
 
         setTimeout(() => {
             showCharacterBubble('Merry Christmas! ครูดรีมเป็นกำลังใจให้นะ!', 'right');
@@ -2152,8 +2466,14 @@
                 window.removeEventListener('resize', resizeHandler);
                 resizeHandler = null;
             }
+            document.removeEventListener('click', documentClickHandler);
+            window.removeEventListener('mousemove', mouseMoveHandler);
+            window.removeEventListener('keydown', keyDownHandler);
+            window.removeEventListener('devicemotion', deviceMotionHandler);
             activePhysicsEngine = null;
+            isSnowballMode = false;
             clearTimeout(bubbleTimeout);
+            clearTimeout(fortuneAutoCloseTimer);
         };
     }
 
