@@ -1,14 +1,13 @@
-// theme_manager.js - ระบบควบคุมธีมเทศกาลทั่วทั้งแพลตฟอร์ม (Cinematic Vector Edition - No Emoji)
+// theme_manager.js - ระบบควบคุมธีมเทศกาลทั่วทั้งแพลตฟอร์ม (Organic & Bouncy Edition - No Emoji)
 (function () {
     const SUPABASE_URL = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
     const THEME_CACHE_KEY = 'krudream_global_theme';
 
-    let snowAnimationFrameId = null;
-    let snowResizeHandler = null;
-    let isStormMode = false;
+    let mainAnimationFrameId = null;
+    let resizeHandler = null;
 
-    // 1. ฉีด CSS สำหรับธีม Christmas (โทนแดงเข้ม-เขียวเข้ม-ทอง) และ Standard Blue (โทนน้ำเงินลึกมีมิติ)
+    // 1. ฉีด CSS สำหรับธีม Christmas และ Standard Blue
     const styleEl = document.createElement('style');
     styleEl.id = 'global-festive-theme-styles';
     styleEl.textContent = `
@@ -35,7 +34,7 @@
         }
 
         /* =========================================================
-           2. FESTIVE STAGE (Canvas Snow Pile, Fairy Lights, Ornaments & Santa)
+           2. FESTIVE STAGE (Canvas Physics, Bouncy Snowman & Sleigh)
            ========================================================= */
         #festive-stage-container {
             position: fixed;
@@ -45,7 +44,7 @@
             overflow: hidden;
         }
 
-        #festive-snow-canvas {
+        #festive-physics-canvas {
             position: absolute;
             inset: 0;
             width: 100%;
@@ -59,7 +58,7 @@
             top: 64px;
             left: 0;
             width: 100%;
-            height: 28px;
+            height: 26px;
             pointer-events: none;
             z-index: 9997;
             overflow: hidden;
@@ -69,159 +68,157 @@
                 top: 72px;
             }
         }
-        .bulb-glow-gold { animation: bulbPulse 2.2s ease-in-out infinite alternate; }
-        .bulb-glow-crimson { animation: bulbPulse 2.6s ease-in-out 0.6s infinite alternate; }
-        .bulb-glow-emerald { animation: bulbPulse 2.4s ease-in-out 1.2s infinite alternate; }
-        .bulb-glow-ice { animation: bulbPulse 2.8s ease-in-out 1.8s infinite alternate; }
+        .bulb-glow-gold { animation: bulbPulse 2.4s ease-in-out infinite alternate; }
+        .bulb-glow-crimson { animation: bulbPulse 2.8s ease-in-out 0.6s infinite alternate; }
+        .bulb-glow-emerald { animation: bulbPulse 2.6s ease-in-out 1.2s infinite alternate; }
+        .bulb-glow-ice { animation: bulbPulse 3.0s ease-in-out 1.8s infinite alternate; }
 
         @keyframes bulbPulse {
-            0% { opacity: 0.45; transform: scale(0.92); }
-            100% { opacity: 1; transform: scale(1.08); }
+            0% { opacity: 0.4; transform: scale(0.9); }
+            100% { opacity: 0.95; transform: scale(1.06); }
         }
 
-        /* ของตกแต่งกิ่งสนและลูกบอลมุมล่างซ้าย-ขวา */
-        .festive-corner-left {
+        /* ตุ๊กตาหิมะดึ๋งดั๋งมุมซ้ายล่าง */
+        .festive-snowman-wrapper {
             position: fixed;
-            bottom: 0;
-            left: -6px;
-            width: 135px;
-            height: 110px;
+            bottom: 8px;
+            left: 18px;
+            width: 105px;
+            height: 120px;
             pointer-events: none;
             z-index: 9999;
+            transform-origin: bottom center;
+            animation: snowmanSquashBounce 3.6s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
         }
+        @media (max-width: 640px) {
+            .festive-snowman-wrapper {
+                width: 76px;
+                height: 88px;
+                left: 8px;
+                bottom: 6px;
+            }
+        }
+        @keyframes snowmanSquashBounce {
+            0%, 100% { transform: translateY(0) scale(1, 1) rotate(-2deg); }
+            25% { transform: translateY(2px) scale(1.05, 0.95) rotate(0deg); }
+            50% { transform: translateY(-7px) scale(0.96, 1.04) rotate(3deg); }
+            75% { transform: translateY(1px) scale(1.03, 0.97) rotate(-1deg); }
+        }
+        .snowman-wave-arm {
+            transform-origin: 68px 66px;
+            animation: snowmanWave 1.8s ease-in-out infinite alternate;
+        }
+        @keyframes snowmanWave {
+            0% { transform: rotate(-12deg); }
+            100% { transform: rotate(18deg); }
+        }
+        .snowman-scarf-tail {
+            transform-origin: 42px 52px;
+            animation: scarfFlutter 2.2s ease-in-out infinite alternate;
+        }
+        @keyframes scarfFlutter {
+            0% { transform: rotate(-4deg) skewX(-3deg); }
+            100% { transform: rotate(6deg) skewX(4deg); }
+        }
+
+        /* ของตกแต่งกิ่งสนและลูกบอลมุมขวาล่าง */
         .festive-corner-right {
             position: fixed;
             bottom: 0;
             right: -6px;
-            width: 135px;
-            height: 110px;
+            width: 125px;
+            height: 100px;
             pointer-events: none;
             z-index: 9999;
             transform: scaleX(-1);
         }
         @media (max-width: 640px) {
-            .festive-corner-left, .festive-corner-right {
-                width: 90px;
-                height: 75px;
+            .festive-corner-right {
+                width: 82px;
+                height: 68px;
                 opacity: 0.85;
             }
         }
         .ornament-swing {
             transform-origin: top center;
-            animation: ornamentSwing 3.8s ease-in-out infinite alternate;
+            animation: ornamentSwing 3.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
         }
         @keyframes ornamentSwing {
-            0% { transform: rotate(-5deg); }
-            100% { transform: rotate(5deg); }
+            0% { transform: rotate(-7deg); }
+            100% { transform: rotate(7deg); }
         }
 
-        /* ขบวนกวางเรนเดียร์ 3 ตัวและเลื่อนซานต้าบินผ่าน */
-        .reindeer-sleigh-flight {
+        /* ขบวนกวางเรนเดียร์และเลื่อนซานต้า (ตำแหน่งควบคุมผ่าน JS Trajectory Engine) */
+        #festive-santa-sleigh {
             position: fixed;
-            top: 82px;
-            left: -520px;
-            width: 470px;
-            height: 110px;
+            top: 0;
+            left: 0;
+            width: 440px;
+            height: 115px;
             pointer-events: none;
             z-index: 9999;
-            filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.42));
-            animation: sleighFlyAcross 24s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+            will-change: transform, opacity;
+            filter: drop-shadow(0 12px 20px rgba(15, 23, 42, 0.35));
+            opacity: 0;
         }
         @media (max-width: 640px) {
-            .reindeer-sleigh-flight {
-                width: 310px;
-                height: 74px;
-                top: 72px;
+            #festive-santa-sleigh {
+                width: 290px;
+                height: 76px;
             }
         }
-        .reindeer-sleigh-flight.fast-summon {
-            animation: sleighSummonOnce 9s cubic-bezier(0.25, 0.8, 0.25, 1) forwards !important;
+
+        /* อนิเมชันขากวางและตัวกวางกระโจนเป็นธรรมชาติ (ไม่แข็งทื่อ) */
+        .reindeer-body-1 {
+            transform-origin: center;
+            animation: deerFloat 0.65s cubic-bezier(0.42, 0, 0.58, 1) infinite alternate;
+        }
+        .reindeer-body-2 {
+            transform-origin: center;
+            animation: deerFloat 0.65s cubic-bezier(0.42, 0, 0.58, 1) 0.2s infinite alternate;
+        }
+        .reindeer-body-3 {
+            transform-origin: center;
+            animation: deerFloat 0.65s cubic-bezier(0.42, 0, 0.58, 1) 0.4s infinite alternate;
+        }
+        @keyframes deerFloat {
+            0% { transform: translateY(2px) rotate(-4deg); }
+            100% { transform: translateY(-6px) rotate(4deg); }
         }
 
-        /* อนิเมชันขากวางวิ่งกระโจน */
-        .reindeer-gallop-1 {
-            transform-origin: center;
-            animation: reindeerGallop 0.55s ease-in-out infinite alternate;
+        .deer-front-legs {
+            transform-origin: 38px 34px;
+            animation: frontLegKick 0.65s ease-in-out infinite alternate;
         }
-        .reindeer-gallop-2 {
-            transform-origin: center;
-            animation: reindeerGallop 0.55s ease-in-out 0.18s infinite alternate;
+        .deer-back-legs {
+            transform-origin: 18px 34px;
+            animation: backLegKick 0.65s ease-in-out infinite alternate;
         }
-        .reindeer-gallop-3 {
-            transform-origin: center;
-            animation: reindeerGallop 0.55s ease-in-out 0.36s infinite alternate;
+        @keyframes frontLegKick {
+            0% { transform: rotate(22deg); }
+            100% { transform: rotate(-28deg); }
         }
-        @keyframes reindeerGallop {
-            0% { transform: translateY(0px) rotate(-3deg); }
-            100% { transform: translateY(-5px) rotate(3deg); }
+        @keyframes backLegKick {
+            0% { transform: rotate(-24deg); }
+            100% { transform: rotate(26deg); }
         }
 
-        /* ละอองดาวท้ายเลื่อนซานต้า */
+        /* ซานต้าโยกตัวตามจังหวะเลื่อน */
+        .santa-bounce-motion {
+            transform-origin: 68px 48px;
+            animation: santaBob 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) infinite alternate;
+        }
+        @keyframes santaBob {
+            0% { transform: translateY(0px) rotate(-2deg); }
+            100% { transform: translateY(-3.5px) rotate(2.5deg); }
+        }
+
         .stardust-twinkle {
             animation: starTwinkle 1.1s ease-in-out infinite alternate;
         }
         @keyframes starTwinkle {
-            0% { opacity: 0.25; transform: scale(0.7); }
+            0% { opacity: 0.25; transform: scale(0.75); }
             100% { opacity: 1; transform: scale(1.25); }
-        }
-
-        @keyframes sleighFlyAcross {
-            0% {
-                transform: translateX(0) translateY(0px) rotate(-2deg);
-                opacity: 0;
-            }
-            5% { opacity: 1; }
-            25% { transform: translateX(35vw) translateY(-16px) rotate(-3deg); }
-            50% { transform: translateX(75vw) translateY(8px) rotate(1.5deg); }
-            75% { transform: translateX(112vw) translateY(-12px) rotate(-2deg); opacity: 1; }
-            93% { opacity: 0; }
-            100% {
-                transform: translateX(calc(100vw + 560px)) translateY(0px) rotate(0deg);
-                opacity: 0;
-            }
-        }
-
-        @keyframes sleighSummonOnce {
-            0% {
-                left: -500px;
-                transform: translateY(15px) rotate(-4deg);
-                opacity: 0;
-            }
-            10% { opacity: 1; }
-            50% {
-                transform: translateY(-18px) rotate(-1deg);
-            }
-            90% { opacity: 1; }
-            100% {
-                left: calc(100vw + 520px);
-                transform: translateY(0px) rotate(2deg);
-                opacity: 0;
-            }
-        }
-
-        /* ปุ่มควบคุมเอฟเฟกต์เทศกาลแบบลอยตัว (มุมขวาล่าง เหนือกองหิมะ) */
-        #festive-control-dock {
-            position: fixed;
-            bottom: 34px;
-            right: 16px;
-            z-index: 10000;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            pointer-events: auto;
-        }
-        .festive-dock-btn {
-            background: rgba(76, 5, 25, 0.88);
-            backdrop-filter: blur(10px);
-            color: #fef3c7;
-            border: 1px solid rgba(251, 191, 36, 0.45);
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-            transition: all 0.2s ease;
-        }
-        .festive-dock-btn:hover {
-            background: rgba(127, 29, 29, 0.96);
-            transform: translateY(-2px);
-            border-color: #fcd34d;
         }
 
         /* =========================================================
@@ -289,184 +286,281 @@
     document.head.appendChild(styleEl);
 
     // =========================================================================
-    // CUSTOM VECTOR SVG: ขบวนซานต้าและกวางเรนเดียร์ 3 ตัว (Cinematic Edition)
+    // CUSTOM VECTOR SVG 1: ขบวนซานต้า & กวางเรนเดียร์ (งานวาดละเอียด มีมิติ)
     // =========================================================================
-    const CINEMATIC_SANTA_SLEIGH_SVG = `
-        <svg viewBox="0 0 540 125" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
+    const ARTISTIC_SANTA_SLEIGH_SVG = `
+        <svg viewBox="0 0 560 135" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
-                <linearGradient id="sleighBodyGrad" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stop-color="#991b1b"/>
-                    <stop offset="55%" stop-color="#7f1d1d"/>
-                    <stop offset="100%" stop-color="#450a0a"/>
+                <linearGradient id="sleighRichRed" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#be123c"/>
+                    <stop offset="45%" stop-color="#881337"/>
+                    <stop offset="100%" stop-color="#4c0519"/>
                 </linearGradient>
-                <linearGradient id="goldTrimGrad" x1="0" y1="0" x2="1" y2="0">
+                <linearGradient id="sleighInnerVelvet" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#450a0a"/>
+                    <stop offset="100%" stop-color="#7f1d1d"/>
+                </linearGradient>
+                <linearGradient id="luxuryGold" x1="0" y1="0" x2="1" y2="0">
                     <stop offset="0%" stop-color="#b45309"/>
-                    <stop offset="40%" stop-color="#fde047"/>
-                    <stop offset="75%" stop-color="#f59e0b"/>
+                    <stop offset="35%" stop-color="#fef08a"/>
+                    <stop offset="70%" stop-color="#f59e0b"/>
                     <stop offset="100%" stop-color="#92400e"/>
                 </linearGradient>
-                <linearGradient id="deerBodyGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#a16207"/>
-                    <stop offset="50%" stop-color="#78350f"/>
+                <linearGradient id="reindeerCoat" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#b45309"/>
+                    <stop offset="55%" stop-color="#78350f"/>
                     <stop offset="100%" stop-color="#451a03"/>
                 </linearGradient>
-                <radialGradient id="rudolphNoseGlow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stop-color="#fca5a5" stop-opacity="1"/>
-                    <stop offset="45%" stop-color="#ef4444" stop-opacity="0.85"/>
-                    <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+                <radialGradient id="rudolphNoseAura" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+                    <stop offset="30%" stop-color="#f87171" stop-opacity="0.95"/>
+                    <stop offset="70%" stop-color="#dc2626" stop-opacity="0.45"/>
+                    <stop offset="100%" stop-color="#dc2626" stop-opacity="0"/>
                 </radialGradient>
-                <linearGradient id="magicTrailGrad" x1="0" y1="0" x2="1" y2="0">
+                <linearGradient id="auroraTrail" x1="0" y1="0" x2="1" y2="0">
                     <stop offset="0%" stop-color="#fbbf24" stop-opacity="0"/>
-                    <stop offset="65%" stop-color="#fde047" stop-opacity="0.35"/>
-                    <stop offset="100%" stop-color="#fef9c3" stop-opacity="0.75"/>
+                    <stop offset="50%" stop-color="#fde047" stop-opacity="0.28"/>
+                    <stop offset="100%" stop-color="#fef9c3" stop-opacity="0.72"/>
                 </linearGradient>
             </defs>
 
-            <!-- หางแสงเวทมนตร์สีทองพาดยาวด้านหลังเลื่อน -->
-            <path d="M4 86 Q60 72 115 84 L115 92 Q60 84 4 94 Z" fill="url(#magicTrailGrad)"/>
-            <path d="M18 72 Q68 62 112 72" stroke="#fde047" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.75"/>
+            <!-- หางแสงเวทมนตร์พริ้วไหวท้ายเลื่อน -->
+            <path d="M2 92 Q58 76 116 90 L116 99 Q58 88 2 102 Z" fill="url(#auroraTrail)"/>
+            <path d="M16 76 Q66 64 114 76" stroke="#fde047" stroke-width="1.3" stroke-dasharray="5 5" opacity="0.7"/>
 
-            <!-- ละอองดาวระยิบระยับท้ายเลื่อน -->
             <g class="stardust-twinkle">
-                <polygon points="24,66 26,71 31,72 27,75 28,80 24,77 20,80 21,75 17,72 22,71" fill="#fde047"/>
+                <polygon points="22,68 24,73 29,74 25,77 26,82 22,79 18,82 19,77 15,74 20,73" fill="#fde047"/>
                 <circle cx="44" cy="60" r="2.2" fill="#fef08a"/>
-                <circle cx="56" cy="94" r="2.5" fill="#f59e0b"/>
-                <polygon points="72,54 73.5,58 78,58.5 74.5,61 75.5,65 72,62.5 68.5,65 69.5,61 66,58.5 70.5,58" fill="#fef9c3"/>
-                <circle cx="88" cy="98" r="1.8" fill="#fde047"/>
+                <circle cx="58" cy="102" r="2.4" fill="#f59e0b"/>
+                <polygon points="76,56 77.5,60 82,60.5 78.5,63 79.5,67 76,64.5 72.5,67 73.5,63 70,60.5 74.5,60" fill="#fef9c3"/>
             </g>
 
             <!-- ================= เลื่อนซานต้า & ซานตาคลอส ================= -->
             <g transform="translate(86, 18)">
-                <!-- ถุงของขวัญใบใหญ่สีเขียวสน + กล่องของขวัญ -->
-                <path d="M22 52 C14 34, 30 22, 46 28 C58 32, 58 48, 50 56 Z" fill="#064e3b" stroke="#34d399" stroke-width="1.1"/>
-                <path d="M28 29 Q38 35 46 28" stroke="#fbbf24" stroke-width="1.8" fill="none"/>
-                <!-- กล่องของขวัญสีทองโผล่จากถุง -->
-                <rect x="26" y="20" width="12" height="11" rx="1.5" fill="#b45309" stroke="#fde047" stroke-width="0.9" transform="rotate(-12 26 20)"/>
-                <line x1="31" y1="19" x2="33" y2="30" stroke="#fef08a" stroke-width="1.2"/>
+                <!-- ถุงของขวัญใบโตสีเขียวมรกตเข้ม + กล่องของขวัญ -->
+                <path d="M20 56 C10 36, 28 20, 48 27 C62 32, 62 50, 52 60 Z" fill="#064e3b" stroke="#34d399" stroke-width="1"/>
+                <path d="M26 28 Q38 35 48 27" stroke="#fbbf24" stroke-width="2" fill="none"/>
+                <!-- กล่องของขวัญสีทองและแดงโผล่พ้นปากถุง -->
+                <g transform="rotate(-14 28 22)">
+                    <rect x="22" y="16" width="14" height="13" rx="2" fill="#b45309" stroke="#fde047" stroke-width="1"/>
+                    <line x1="29" y1="16" x2="29" y2="29" stroke="#fef08a" stroke-width="1.6"/>
+                    <line x1="22" y1="22" x2="36" y2="22" stroke="#fef08a" stroke-width="1.6"/>
+                </g>
+                <g transform="rotate(10 42 20)">
+                    <rect x="37" y="14" width="12" height="11" rx="2" fill="#991b1b" stroke="#fca5a5" stroke-width="0.9"/>
+                    <line x1="43" y1="14" x2="43" y2="25" stroke="#fde047" stroke-width="1.4"/>
+                </g>
 
-                <!-- ตัวซานตาคลอส -->
-                <!-- เสื้อคลุมแดงเข้ม -->
-                <path d="M52 54 C50 38, 60 30, 72 32 C82 34, 86 44, 82 54 Z" fill="#7f1d1d" stroke="#fca5a5" stroke-width="0.6"/>
-                <!-- เข็มขัดดำหัวเข็มขัดทอง -->
-                <path d="M52 46 Q68 49 83 45" stroke="#0f172a" stroke-width="3.5"/>
-                <rect x="65" y="44" width="6" height="5" rx="1" stroke="#fbbf24" stroke-width="1.3" fill="none"/>
-                <!-- ใบหน้าซานต้า -->
-                <circle cx="68" cy="24" r="6.5" fill="#fed7aa"/>
-                <!-- แว่นตากลมเล็ก -->
-                <circle cx="71" cy="23" r="1.6" stroke="#fbbf24" stroke-width="0.7" fill="none"/>
-                <!-- เคราขาวฟู -->
-                <path d="M62 25 C62 35, 76 36, 76 25 C73 27, 66 27, 62 25 Z" fill="#f8fafc"/>
-                <!-- หมวกซานต้าพริ้วไปด้านหลัง -->
-                <path d="M61 20 C62 10, 72 9, 75 18 C67 16, 54 14, 48 19 C52 21, 57 20, 61 20 Z" fill="#881337"/>
-                <rect x="60" y="18" width="16" height="3.5" rx="1.7" fill="#f8fafc"/>
-                <circle cx="47" cy="19.5" r="2.6" fill="#f8fafc"/>
-                <!-- แขนซานต้าถือบังเหียน -->
-                <path d="M74 36 L88 39" stroke="#7f1d1d" stroke-width="4.5" stroke-linecap="round"/>
-                <circle cx="89" cy="39" r="2.6" fill="#f8fafc"/>
+                <!-- ตัวซานตาคลอส (ขยับโยกเบา ๆ) -->
+                <g class="santa-bounce-motion">
+                    <!-- ชุดคลุมแดงเบอร์กันดี + ขอบขนเฟอร์ขาว -->
+                    <path d="M52 58 C50 38, 61 29, 75 31 C86 33, 90 45, 85 58 Z" fill="#881337" stroke="#fda4af" stroke-width="0.7"/>
+                    <path d="M68 32 L68 58" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round"/>
+                    <!-- เข็มขัดหนังสีดำหัวเข็มขัดทอง -->
+                    <path d="M52 48 Q69 52 86 47" stroke="#0f172a" stroke-width="4"/>
+                    <rect x="65" y="45.5" width="7" height="6" rx="1.2" stroke="#fbbf24" stroke-width="1.5" fill="#1e293b"/>
+                    <!-- ศีรษะและแก้มแดงระเรื่อ -->
+                    <circle cx="70" cy="23" r="7.2" fill="#fed7aa"/>
+                    <circle cx="73.5" cy="24" r="1.6" fill="#fb7185" opacity="0.65"/>
+                    <!-- แว่นตากลมสีทอง -->
+                    <circle cx="73" cy="21.5" r="1.8" stroke="#fbbf24" stroke-width="0.85" fill="rgba(255,255,255,0.25)"/>
+                    <!-- เคราขาวฟูนุ่มเป็นลอน -->
+                    <path d="M62 24 C61 36, 79 38, 79 24 C76 27, 66 27, 62 24 Z" fill="#ffffff"/>
+                    <path d="M64 26 Q70 33 77 26" stroke="#e2e8f0" stroke-width="1" fill="none"/>
+                    <!-- หมวกซานต้าพริ้วไปด้านหลัง -->
+                    <path d="M62 18 C63 8, 74 7, 78 16 C69 14, 53 12, 46 18 C51 20, 57 19, 62 18 Z" fill="#9f1239"/>
+                    <rect x="61" y="16.5" width="18" height="4" rx="2" fill="#ffffff"/>
+                    <circle cx="45" cy="18.5" r="3" fill="#ffffff"/>
+                    <!-- แขนซานต้ายกถือบังเหียน -->
+                    <path d="M77 37 Q86 35 93 40" stroke="#881337" stroke-width="5" stroke-linecap="round" fill="none"/>
+                    <circle cx="94" cy="40" r="3" fill="#ffffff"/>
+                </g>
 
-                <!-- โครงสร้างเลื่อน (Sleigh Chassis) -->
-                <path d="M12 46 C18 46, 22 56, 36 56 L78 56 C90 56, 98 42, 106 38 L112 43 C104 56, 94 68, 76 68 L30 68 C16 68, 8 58, 6 48 Z" fill="url(#sleighBodyGrad)" stroke="url(#goldTrimGrad)" stroke-width="1.8"/>
-                <!-- ลวดลายทองข้างเลื่อน -->
-                <path d="M26 61 Q54 65 86 58" stroke="#fde047" stroke-width="1.2" fill="none" opacity="0.85"/>
-                <!-- รางสกีสีทองโค้งด้านล่าง -->
-                <path d="M8 76 L96 76 C108 76, 116 68, 114 60 C113 57, 109 57, 108 60" stroke="url(#goldTrimGrad)" stroke-width="3" stroke-linecap="round" fill="none"/>
-                <line x1="34" y1="68" x2="34" y2="76" stroke="#fbbf24" stroke-width="2.4"/>
-                <line x1="74" y1="68" x2="74" y2="76" stroke="#fbbf24" stroke-width="2.4"/>
+                <!-- ตัวเลื่อนซานต้าทรงคลาสสิก (Sleigh Body) -->
+                <path d="M16 48 L96 48 L88 64 L24 64 Z" fill="url(#sleighInnerVelvet)"/>
+                <path d="M10 46 C18 46, 22 58, 38 58 L82 58 C95 58, 104 41, 113 36 L120 42 C111 58, 99 72, 80 72 L30 72 C14 72, 6 60, 4 49 Z" fill="url(#sleighRichRed)" stroke="url(#luxuryGold)" stroke-width="2"/>
+                <!-- ลวดลายเถาวัลย์ทองข้างเลื่อน -->
+                <path d="M24 64 Q46 69 68 62 T102 52" stroke="#fde047" stroke-width="1.4" fill="none" opacity="0.9"/>
+                <!-- รางสกีทองโค้งสง่า -->
+                <path d="M6 82 L102 82 C115 82, 124 73, 122 63 C121 59, 116 59, 115 63" stroke="url(#luxuryGold)" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+                <path d="M34 72 L31 82 M76 72 L79 82" stroke="#fbbf24" stroke-width="2.6" stroke-linecap="round"/>
             </g>
 
-            <!-- สายบังเหียนสีทองเชื่อมจากมือซานต้าไปยังกวางทั้ง 3 ตัว -->
-            <path d="M175 57 Q225 65 268 50" stroke="#fbbf24" stroke-width="1.1" stroke-dasharray="3 2" opacity="0.85"/>
-            <path d="M268 50 Q315 58 358 44" stroke="#fbbf24" stroke-width="1.1" stroke-dasharray="3 2" opacity="0.85"/>
-            <path d="M358 44 Q405 52 448 38" stroke="#fbbf24" stroke-width="1.1" stroke-dasharray="3 2" opacity="0.85"/>
+            <!-- สายบังเหียนทองโค้งเชื่อมซานต้ากับกวางทั้ง 3 ตัว -->
+            <path d="M180 58 Q232 68 278 52" stroke="#fde047" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.85"/>
+            <path d="M278 52 Q328 62 374 46" stroke="#fde047" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.85"/>
+            <path d="M374 46 Q424 56 470 40" stroke="#fde047" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.85"/>
 
             <!-- ================= กวางเรนเดียร์ตัวที่ 3 (แถวหลัง) ================= -->
-            <g class="reindeer-gallop-3" transform="translate(238, 22)">
-                <ellipse cx="28" cy="30" rx="15" ry="7.5" fill="url(#deerBodyGrad)"/>
-                <path d="M13 28 L7 24 L11 31 Z" fill="#fef3c7"/>
-                <path d="M38 26 L46 14 L53 16 L45 30 Z" fill="url(#deerBodyGrad)"/>
-                <ellipse cx="51" cy="14" rx="6.5" ry="4" fill="url(#deerBodyGrad)"/>
-                <path d="M47 11 L43 1 M44 6 L40 4 M50 11 L52 1 M51 5 L55 3" stroke="#fcd34d" stroke-width="1.5" stroke-linecap="round"/>
-                <path d="M18 35 L9 47 M23 36 L18 49 M35 35 L46 45 M39 33 L51 40" stroke="#451a03" stroke-width="2.5" stroke-linecap="round"/>
-                <line x1="39" y1="24" x2="46" y2="28" stroke="#065f46" stroke-width="3"/>
-                <circle cx="44" cy="28" r="2" fill="#fbbf24"/>
+            <g class="reindeer-body-3" transform="translate(248, 22)">
+                <ellipse cx="28" cy="30" rx="16" ry="8" fill="url(#reindeerCoat)"/>
+                <ellipse cx="27" cy="33" rx="11" ry="4" fill="#d97706" opacity="0.45"/>
+                <path d="M12 28 L5 23 L10 31 Z" fill="#fef3c7"/>
+                <path d="M38 26 L47 13 L54 15 L45 30 Z" fill="url(#reindeerCoat)"/>
+                <ellipse cx="52" cy="14" rx="7" ry="4.5" fill="url(#reindeerCoat)"/>
+                <circle cx="53.5" cy="13" r="1.1" fill="#0f172a"/>
+                <path d="M48 10 L44 0 M45 5 L40 3 M51 10 L54 0 M52 5 L57 3" stroke="#fcd34d" stroke-width="1.6" stroke-linecap="round"/>
+                <g class="deer-back-legs">
+                    <path d="M18 35 L9 49 M22 36 L16 51" stroke="#451a03" stroke-width="2.7" stroke-linecap="round"/>
+                </g>
+                <g class="deer-front-legs">
+                    <path d="M36 35 L47 47 M40 33 L52 42" stroke="#451a03" stroke-width="2.7" stroke-linecap="round"/>
+                </g>
+                <line x1="39" y1="24" x2="47" y2="28" stroke="#065f46" stroke-width="3.2"/>
+                <circle cx="45" cy="28.5" r="2.3" fill="#fbbf24"/>
             </g>
 
             <!-- ================= กวางเรนเดียร์ตัวที่ 2 (แถวกลาง) ================= -->
-            <g class="reindeer-gallop-2" transform="translate(328, 16)">
-                <ellipse cx="28" cy="30" rx="15.5" ry="7.8" fill="url(#deerBodyGrad)"/>
-                <path d="M13 28 L7 24 L11 31 Z" fill="#fef3c7"/>
-                <path d="M38 26 L46 14 L53 16 L45 30 Z" fill="url(#deerBodyGrad)"/>
-                <ellipse cx="51" cy="14" rx="6.5" ry="4" fill="url(#deerBodyGrad)"/>
-                <path d="M47 11 L43 1 M44 6 L40 4 M50 11 L52 1 M51 5 L55 3" stroke="#fcd34d" stroke-width="1.5" stroke-linecap="round"/>
-                <path d="M18 35 L8 47 M23 36 L17 49 M35 35 L47 45 M39 33 L52 40" stroke="#451a03" stroke-width="2.5" stroke-linecap="round"/>
-                <line x1="39" y1="24" x2="46" y2="28" stroke="#991b1b" stroke-width="3"/>
-                <circle cx="44" cy="28" r="2" fill="#fbbf24"/>
+            <g class="reindeer-body-2" transform="translate(344, 16)">
+                <ellipse cx="28" cy="30" rx="16.5" ry="8.2" fill="url(#reindeerCoat)"/>
+                <ellipse cx="27" cy="33" rx="11.5" ry="4.2" fill="#d97706" opacity="0.45"/>
+                <path d="M12 28 L5 23 L10 31 Z" fill="#fef3c7"/>
+                <path d="M38 26 L47 13 L54 15 L45 30 Z" fill="url(#reindeerCoat)"/>
+                <ellipse cx="52" cy="14" rx="7" ry="4.5" fill="url(#reindeerCoat)"/>
+                <circle cx="53.5" cy="13" r="1.1" fill="#0f172a"/>
+                <path d="M48 10 L44 0 M45 5 L40 3 M51 10 L54 0 M52 5 L57 3" stroke="#fcd34d" stroke-width="1.6" stroke-linecap="round"/>
+                <g class="deer-back-legs">
+                    <path d="M18 35 L9 49 M22 36 L16 51" stroke="#451a03" stroke-width="2.7" stroke-linecap="round"/>
+                </g>
+                <g class="deer-front-legs">
+                    <path d="M36 35 L47 47 M40 33 L52 42" stroke="#451a03" stroke-width="2.7" stroke-linecap="round"/>
+                </g>
+                <line x1="39" y1="24" x2="47" y2="28" stroke="#991b1b" stroke-width="3.2"/>
+                <circle cx="45" cy="28.5" r="2.3" fill="#fbbf24"/>
             </g>
 
             <!-- ================= กวางเรนเดียร์ตัวนำหน้า (RUDOLPH) ================= -->
-            <g class="reindeer-gallop-1" transform="translate(418, 10)">
-                <ellipse cx="28" cy="30" rx="16" ry="8" fill="url(#deerBodyGrad)"/>
-                <path d="M13 28 L6 24 L11 31 Z" fill="#fef3c7"/>
-                <path d="M38 26 L47 13 L54 15 L45 30 Z" fill="url(#deerBodyGrad)"/>
-                <ellipse cx="52" cy="14" rx="6.8" ry="4.2" fill="url(#deerBodyGrad)"/>
-                <!-- เขากวางสีทองสง่า -->
-                <path d="M48 10 L44 0 M45 5 L40 3 M51 10 L54 0 M52 5 L57 3" stroke="#fde047" stroke-width="1.6" stroke-linecap="round"/>
-                <!-- รัศมีจมูกแดงเรืองแสง -->
-                <circle cx="58.5" cy="14.5" r="9" fill="url(#rudolphNoseGlow)"/>
-                <circle cx="58.5" cy="14.5" r="2.6" fill="#ef4444"/>
-                <circle cx="57.8" cy="13.8" r="0.9" fill="#ffffff"/>
-                <!-- ขากวางท่ากระโจน -->
-                <path d="M18 35 L8 48 M23 36 L17 50 M35 35 L48 46 M39 33 L53 41" stroke="#451a03" stroke-width="2.6" stroke-linecap="round"/>
-                <!-- ปลอกคอและกระดิ่งทอง -->
-                <line x1="39" y1="24" x2="47" y2="28" stroke="#7f1d1d" stroke-width="3.2"/>
-                <circle cx="45" cy="28.5" r="2.4" fill="#fde047"/>
+            <g class="reindeer-body-1" transform="translate(440, 10)">
+                <ellipse cx="28" cy="30" rx="17" ry="8.5" fill="url(#reindeerCoat)"/>
+                <ellipse cx="27" cy="33.5" rx="12" ry="4.5" fill="#d97706" opacity="0.5"/>
+                <path d="M11 28 L4 23 L9 31 Z" fill="#fef3c7"/>
+                <path d="M39 26 L48 12 L56 14 L46 30 Z" fill="url(#reindeerCoat)"/>
+                <ellipse cx="53" cy="14" rx="7.4" ry="4.8" fill="url(#reindeerCoat)"/>
+                <circle cx="54.5" cy="12.8" r="1.2" fill="#0f172a"/>
+                <!-- เขากวางสีทองอร่าม -->
+                <path d="M49 10 L44 -1 M46 5 L40 3 M52 10 L55 -1 M53 5 L59 3" stroke="#fde047" stroke-width="1.8" stroke-linecap="round"/>
+                <!-- จมูกแดงเรืองแสง -->
+                <circle cx="60.5" cy="14.5" r="10.5" fill="url(#rudolphNoseAura)"/>
+                <circle cx="60.5" cy="14.5" r="2.8" fill="#ef4444"/>
+                <circle cx="59.6" cy="13.7" r="1" fill="#ffffff"/>
+                <g class="deer-back-legs">
+                    <path d="M18 35 L8 50 M22 36 L16 52" stroke="#451a03" stroke-width="2.8" stroke-linecap="round"/>
+                </g>
+                <g class="deer-front-legs">
+                    <path d="M37 35 L49 48 M41 33 L54 43" stroke="#451a03" stroke-width="2.8" stroke-linecap="round"/>
+                </g>
+                <line x1="40" y1="24" x2="48" y2="28" stroke="#7f1d1d" stroke-width="3.5"/>
+                <circle cx="46" cy="29" r="2.6" fill="#fde047"/>
             </g>
         </svg>
     `;
 
     // =========================================================================
-    // CUSTOM VECTOR SVG: สายไฟประดับด้านบน (Fairy Lights)
+    // CUSTOM VECTOR SVG 2: ตุ๊กตาหิมะดึ๋งดั๋ง (Bouncy Snowman - No Emoji)
     // =========================================================================
-    const FAIRY_LIGHTS_SVG = `
-        <svg viewBox="0 0 1200 32" preserveAspectRatio="none" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-            <path d="M0,2 Q150,24 300,4 Q450,24 600,4 Q750,24 900,4 Q1050,24 1200,2" stroke="#1e293b" stroke-width="1.6" fill="none" opacity="0.65"/>
-            <!-- หลอดไฟประดับสลับสี -->
-            <g class="bulb-glow-gold"><rect x="72" y="9" width="4" height="4" fill="#334155"/><ellipse cx="74" cy="17" rx="3.2" ry="5.5" fill="#fbbf24"/></g>
-            <g class="bulb-glow-crimson"><rect x="148" y="13" width="4" height="4" fill="#334155"/><ellipse cx="150" cy="21" rx="3.2" ry="5.5" fill="#be123c"/></g>
-            <g class="bulb-glow-emerald"><rect x="224" y="9" width="4" height="4" fill="#334155"/><ellipse cx="226" cy="17" rx="3.2" ry="5.5" fill="#059669"/></g>
-            <g class="bulb-glow-ice"><rect x="372" y="9" width="4" height="4" fill="#334155"/><ellipse cx="374" cy="17" rx="3.2" ry="5.5" fill="#38bdf8"/></g>
-            <g class="bulb-glow-gold"><rect x="448" y="13" width="4" height="4" fill="#334155"/><ellipse cx="450" cy="21" rx="3.2" ry="5.5" fill="#fbbf24"/></g>
-            <g class="bulb-glow-crimson"><rect x="524" y="9" width="4" height="4" fill="#334155"/><ellipse cx="526" cy="17" rx="3.2" ry="5.5" fill="#be123c"/></g>
-            <g class="bulb-glow-emerald"><rect x="672" y="9" width="4" height="4" fill="#334155"/><ellipse cx="674" cy="17" rx="3.2" ry="5.5" fill="#059669"/></g>
-            <g class="bulb-glow-ice"><rect x="748" y="13" width="4" height="4" fill="#334155"/><ellipse cx="750" cy="21" rx="3.2" ry="5.5" fill="#38bdf8"/></g>
-            <g class="bulb-glow-gold"><rect x="824" y="9" width="4" height="4" fill="#334155"/><ellipse cx="826" cy="17" rx="3.2" ry="5.5" fill="#fbbf24"/></g>
-            <g class="bulb-glow-crimson"><rect x="972" y="9" width="4" height="4" fill="#334155"/><ellipse cx="974" cy="17" rx="3.2" ry="5.5" fill="#be123c"/></g>
-            <g class="bulb-glow-emerald"><rect x="1048" y="13" width="4" height="4" fill="#334155"/><ellipse cx="1050" cy="21" rx="3.2" ry="5.5" fill="#059669"/></g>
-            <g class="bulb-glow-ice"><rect x="1124" y="9" width="4" height="4" fill="#334155"/><ellipse cx="1126" cy="17" rx="3.2" ry="5.5" fill="#38bdf8"/></g>
+    const BOUNCY_SNOWMAN_SVG = `
+        <svg viewBox="0 0 120 135" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <radialGradient id="snowBallGrad" cx="38%" cy="32%" r="65%">
+                    <stop offset="0%" stop-color="#ffffff"/>
+                    <stop offset="70%" stop-color="#f1f5f9"/>
+                    <stop offset="100%" stop-color="#cbd5e1"/>
+                </radialGradient>
+            </defs>
+
+            <!-- เงาใต้ตัวตุ๊กตาหิมะ -->
+            <ellipse cx="56" cy="126" rx="32" ry="6" fill="rgba(15, 23, 42, 0.16)"/>
+
+            <!-- แขนกิ่งไม้ซ้าย -->
+            <path d="M34 72 L14 58 M21 63 L15 52 M24 65 L14 67" stroke="#78350f" stroke-width="2.8" stroke-linecap="round"/>
+            <!-- แขนกิ่งไม้ขวา (โบกมือทักทาย) -->
+            <g class="snowman-wave-arm">
+                <path d="M76 72 L98 54 M88 62 L92 49 M91 60 L102 60" stroke="#78350f" stroke-width="2.8" stroke-linecap="round"/>
+            </g>
+
+            <!-- ลำตัวส่วนล่าง -->
+            <circle cx="56" cy="98" r="27" fill="url(#snowBallGrad)" stroke="#e2e8f0" stroke-width="1"/>
+            <!-- ลำตัวส่วนกลาง -->
+            <circle cx="56" cy="67" r="20" fill="url(#snowBallGrad)" stroke="#e2e8f0" stroke-width="1"/>
+            <!-- กระดุมถ่านหิน -->
+            <circle cx="56" cy="61" r="2.3" fill="#1e293b"/>
+            <circle cx="56" cy="70" r="2.3" fill="#1e293b"/>
+            <circle cx="56" cy="79" r="2.3" fill="#1e293b"/>
+
+            <!-- ผ้าพันคอสีแดงเบอร์กันดี + ปลายผ้าพริ้ว -->
+            <g class="snowman-scarf-tail">
+                <path d="M40 50 L31 68 L39 70 L46 53 Z" fill="#991b1b"/>
+                <line x1="32" y1="67" x2="31" y2="71" stroke="#fde047" stroke-width="1.2"/>
+                <line x1="36" y1="68" x2="35" y2="72" stroke="#fde047" stroke-width="1.2"/>
+            </g>
+            <rect x="38" y="46" width="36" height="7.5" rx="3.7" fill="#be123c" stroke="#fda4af" stroke-width="0.6"/>
+            <line x1="45" y1="46" x2="45" y2="53.5" stroke="#fde047" stroke-width="1.3"/>
+            <line x1="65" y1="46" x2="65" y2="53.5" stroke="#fde047" stroke-width="1.3"/>
+
+            <!-- ส่วนหัว -->
+            <circle cx="56" cy="34" r="15.5" fill="url(#snowBallGrad)" stroke="#e2e8f0" stroke-width="1"/>
+            <!-- ดวงตาและแก้มชมพู -->
+            <circle cx="51" cy="30" r="2" fill="#0f172a"/>
+            <circle cx="51.6" cy="29.4" r="0.6" fill="#ffffff"/>
+            <circle cx="62" cy="30" r="2" fill="#0f172a"/>
+            <circle cx="62.6" cy="29.4" r="0.6" fill="#ffffff"/>
+            <circle cx="47" cy="35" r="2.2" fill="#fb7185" opacity="0.55"/>
+            <circle cx="66" cy="35" r="2.2" fill="#fb7185" opacity="0.55"/>
+            <!-- จมูกแครอท -->
+            <polygon points="56,32 69,34.5 56,36.5" fill="#f97316"/>
+            <!-- รอยยิ้มจุดถ่านหิน -->
+            <circle cx="51" cy="40" r="1.1" fill="#1e293b"/>
+            <circle cx="54.5" cy="41.5" r="1.1" fill="#1e293b"/>
+            <circle cx="58.5" cy="41.5" r="1.1" fill="#1e293b"/>
+            <circle cx="62" cy="40" r="1.1" fill="#1e293b"/>
+
+            <!-- หมวกทรงสูงสีดำคาดแถบแดงทอง -->
+            <g transform="rotate(-6 56 18)">
+                <ellipse cx="56" cy="20" rx="18" ry="4" fill="#1e293b"/>
+                <rect x="44" y="4" width="24" height="16" rx="2" fill="#0f172a"/>
+                <rect x="44" y="15" width="24" height="3.5" fill="#be123c"/>
+                <circle cx="63" cy="16.5" r="2.2" fill="#fbbf24"/>
+            </g>
         </svg>
     `;
 
     // =========================================================================
-    // CUSTOM VECTOR SVG: กิ่งสนฮอลลี่และลูกบอลประดับมุมจอด้านล่าง
+    // CUSTOM VECTOR SVG 3: สายไฟประดับด้านบน (Fairy Lights)
+    // =========================================================================
+    const FAIRY_LIGHTS_SVG = `
+        <svg viewBox="0 0 1200 32" preserveAspectRatio="none" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+            <path d="M0,2 Q150,22 300,4 Q450,22 600,4 Q750,22 900,4 Q1050,22 1200,2" stroke="#1e293b" stroke-width="1.5" fill="none" opacity="0.55"/>
+            <g class="bulb-glow-gold"><rect x="90" y="9" width="4" height="4" fill="#334155"/><ellipse cx="92" cy="17" rx="3" ry="5" fill="#fbbf24"/></g>
+            <g class="bulb-glow-crimson"><rect x="180" y="12" width="4" height="4" fill="#334155"/><ellipse cx="182" cy="20" rx="3" ry="5" fill="#be123c"/></g>
+            <g class="bulb-glow-emerald"><rect x="270" y="7" width="4" height="4" fill="#334155"/><ellipse cx="272" cy="15" rx="3" ry="5" fill="#059669"/></g>
+            <g class="bulb-glow-ice"><rect x="390" y="9" width="4" height="4" fill="#334155"/><ellipse cx="392" cy="17" rx="3" ry="5" fill="#38bdf8"/></g>
+            <g class="bulb-glow-gold"><rect x="480" y="12" width="4" height="4" fill="#334155"/><ellipse cx="482" cy="20" rx="3" ry="5" fill="#fbbf24"/></g>
+            <g class="bulb-glow-crimson"><rect x="570" y="7" width="4" height="4" fill="#334155"/><ellipse cx="572" cy="15" rx="3" ry="5" fill="#be123c"/></g>
+            <g class="bulb-glow-emerald"><rect x="690" y="9" width="4" height="4" fill="#334155"/><ellipse cx="692" cy="17" rx="3" ry="5" fill="#059669"/></g>
+            <g class="bulb-glow-ice"><rect x="780" y="12" width="4" height="4" fill="#334155"/><ellipse cx="782" cy="20" rx="3" ry="5" fill="#38bdf8"/></g>
+            <g class="bulb-glow-gold"><rect x="870" y="7" width="4" height="4" fill="#334155"/><ellipse cx="872" cy="15" rx="3" ry="5" fill="#fbbf24"/></g>
+            <g class="bulb-glow-crimson"><rect x="990" y="9" width="4" height="4" fill="#334155"/><ellipse cx="992" cy="17" rx="3" ry="5" fill="#be123c"/></g>
+            <g class="bulb-glow-emerald"><rect x="1080" y="12" width="4" height="4" fill="#334155"/><ellipse cx="1082" cy="20" rx="3" ry="5" fill="#059669"/></g>
+        </svg>
+    `;
+
+    // =========================================================================
+    // CUSTOM VECTOR SVG 4: กิ่งสนฮอลลี่และลูกบอลประดับมุมขวาล่าง
     // =========================================================================
     const CORNER_PINE_ORNAMENT_SVG = `
         <svg viewBox="0 0 150 120" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <!-- กิ่งสนสีเขียวเข้ม -->
             <path d="M0 120 Q35 72 95 62 Q52 92 22 120 Z" fill="#064e3b"/>
             <path d="M0 95 Q28 45 78 32 Q42 64 12 105 Z" fill="#047857"/>
             <path d="M0 120 Q55 96 125 98 Q74 114 35 120 Z" fill="#022c22"/>
-            <!-- ผลเบอร์รี่ฮอลลี่สีแดงเข้ม -->
             <circle cx="38" cy="76" r="4" fill="#991b1b"/>
             <circle cx="45" cy="72" r="3.5" fill="#be123c"/>
             <circle cx="43" cy="80" r="3.5" fill="#7f1d1d"/>
-            <!-- ลูกบอลประดับสีทองแกว่งไกว -->
             <g class="ornament-swing" style="transform-origin: 76px 64px;">
                 <line x1="76" y1="64" x2="76" y2="75" stroke="#fde047" stroke-width="1.2"/>
                 <rect x="73.5" y="74" width="5" height="3" rx="1" fill="#fbbf24"/>
                 <circle cx="76" cy="85" r="8.5" fill="#881337" stroke="#fbbf24" stroke-width="1"/>
                 <path d="M68 85 Q76 89 84 85" stroke="#fde047" stroke-width="1" fill="none"/>
             </g>
-            <!-- ลูกบอลทองลูกเล็ก -->
             <g class="ornament-swing" style="transform-origin: 54px 42px; animation-delay: 0.8s;">
                 <line x1="54" y1="42" x2="54" y2="50" stroke="#fde047" stroke-width="1"/>
                 <circle cx="54" cy="56" r="6" fill="#d97706" stroke="#fef08a" stroke-width="0.8"/>
@@ -475,72 +569,225 @@
     `;
 
     // =========================================================================
-    // HTML5 CANVAS: ระบบหิมะตก + กองหิมะสะสมด้านล่างหน้าจอ (Snow Accumulation)
+    // HTML5 CANVAS + TRAJECTORY PHYSICS ENGINE
+    // 1. หิมะตกแบบนุ่มนวล (ปริมาณพอดี ไม่รกจอ) + กองหิมะสะสมด้านล่าง
+    // 2. เส้นทางซานต้าบินแบบสุ่มหลายระดับ (โฉบเฉี่ยว/โค้งคลื่น/เฉียงขึ้นลง)
+    // 3. กล่องของขวัญหล่นจากเลื่อนซานต้า + เด้งดึ๋งบนกองหิมะ
     // =========================================================================
-    function startSnowAndPileEngine(canvas) {
+    function startFestivePhysicsEngine(canvas, sleighEl) {
         const ctx = canvas.getContext('2d');
         let width = (canvas.width = window.innerWidth);
         let height = (canvas.height = window.innerHeight);
 
-        // อาเรย์เก็บความสูงของกองหิมะตามแนวแกน X (แบ่งเป็นคอลัมน์ละ 4px เพื่อความเนียน)
+        // --- A. กองหิมะด้านล่าง ---
         const colStep = 4;
         let numCols = Math.ceil(width / colStep) + 2;
         let snowPile = new Float32Array(numCols);
-
-        // เริ่มต้นให้มีเนินหิมะบาง ๆ ประมาณ 6-12px ดูสวยงามทันที
         for (let i = 0; i < numCols; i++) {
-            snowPile[i] = 7 + Math.sin(i * 0.08) * 3.5 + Math.cos(i * 0.03) * 2.5;
+            snowPile[i] = 6 + Math.sin(i * 0.07) * 2.8 + Math.cos(i * 0.03) * 2;
         }
+        const maxPileHeight = 28; // เนินหิมะกำลังน่ารัก ไม่สูงบังปุ่ม
 
-        const maxPileHeight = 36; // จำกัดความสูงสูงสุดไม่ให้บังปุ่มด้านล่าง
-
-        function resetCanvasSize() {
+        resizeHandler = () => {
             const oldPile = snowPile;
             width = canvas.width = window.innerWidth;
             height = canvas.height = window.innerHeight;
             const nextCols = Math.ceil(width / colStep) + 2;
             const nextPile = new Float32Array(nextCols);
             for (let i = 0; i < nextCols; i++) {
-                nextPile[i] = oldPile[i] !== undefined ? oldPile[i] : 8;
+                nextPile[i] = oldPile[i] !== undefined ? oldPile[i] : 7;
             }
             numCols = nextCols;
             snowPile = nextPile;
-        }
+        };
+        window.addEventListener('resize', resizeHandler);
 
-        snowResizeHandler = resetCanvasSize;
-        window.addEventListener('resize', snowResizeHandler);
-
-        // สร้างเม็ดหิมะ (ผสมทั้งแบบเกล็ดคริสตัลและละอองหิมะกลมฟุ้ง)
-        const baseCount = width < 640 ? 55 : 110;
+        // --- B. เกล็ดหิมะ (ปรับจำนวนให้เบาลง สบายตา ไม่รกจอ) ---
+        const flakeCount = width < 640 ? 28 : 52;
         const flakes = [];
 
         function createFlake(startTop = false) {
             return {
                 x: Math.random() * width,
-                y: startTop ? -10 - Math.random() * 40 : Math.random() * height,
-                radius: Math.random() * 2.8 + 1.4,
-                speedY: Math.random() * 1.1 + 0.55,
-                driftX: (Math.random() - 0.5) * 0.6,
+                y: startTop ? -10 - Math.random() * 50 : Math.random() * height,
+                radius: Math.random() * 2.2 + 1.2,
+                speedY: Math.random() * 0.75 + 0.4,
+                driftX: (Math.random() - 0.5) * 0.45,
                 swingAngle: Math.random() * Math.PI * 2,
-                swingSpeed: Math.random() * 0.025 + 0.01,
-                opacity: Math.random() * 0.55 + 0.35,
-                isCrystal: Math.random() > 0.72
+                swingSpeed: Math.random() * 0.02 + 0.008,
+                opacity: Math.random() * 0.5 + 0.3,
+                isCrystal: Math.random() > 0.78
             };
         }
+        for (let i = 0; i < flakeCount; i++) flakes.push(createFlake(false));
 
-        for (let i = 0; i < baseCount; i++) {
-            flakes.push(createFlake(false));
+        // --- C. กล่องของขวัญหล่นจากเลื่อนและกระเด้ง (Bouncing Gift Boxes) ---
+        const giftPalettes = [
+            { box: '#991b1b', ribbon: '#fde047' }, // แดงเข้ม-โบว์ทอง
+            { box: '#065f46', ribbon: '#fbbf24' }, // เขียวมรกต-โบว์ทอง
+            { box: '#b45309', ribbon: '#ffffff' }, // ทองอำพัน-โบว์ขาว
+            { box: '#1e3a8a', ribbon: '#fde047' }  // น้ำเงินรอยัล-โบว์ทอง
+        ];
+        const fallingGifts = [];
+
+        function spawnGiftBox(x, y) {
+            const palette = giftPalettes[Math.floor(Math.random() * giftPalettes.length)];
+            fallingGifts.push({
+                x: x,
+                y: y,
+                vx: (Math.random() - 0.3) * 1.4,
+                vy: 0.6,
+                gravity: 0.14,
+                size: width < 640 ? 15 : 20,
+                angle: (Math.random() - 0.5) * 0.4,
+                vAngle: (Math.random() - 0.5) * 0.05,
+                bounceCount: 0,
+                maxBounces: 3,
+                life: 1.0,
+                settled: false,
+                palette: palette
+            });
         }
 
-        // ฟังก์ชันเกลี่ยกองหิมะให้โค้งมนเป็นธรรมชาติ (Snow Smoothing)
-        function smoothSnowPile() {
-            for (let i = 1; i < numCols - 1; i++) {
-                const avg = (snowPile[i - 1] + snowPile[i] * 2 + snowPile[i + 1]) / 4;
-                snowPile[i] = avg;
-                // ค่อย ๆ ละลายเล็กน้อยเมื่อสูงใกล้เพดานสูงสุด
-                if (snowPile[i] > maxPileHeight) {
-                    snowPile[i] -= 0.02;
+        function drawGiftBox(g) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, g.life);
+            ctx.translate(g.x, g.y);
+            ctx.rotate(g.angle);
+
+            const s = g.size;
+            const half = s / 2;
+
+            // เงาอ่อน ๆ
+            ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
+            ctx.shadowBlur = 6;
+            ctx.shadowOffsetY = 3;
+
+            // ตัวกล่อง
+            ctx.fillStyle = g.palette.box;
+            ctx.beginPath();
+            ctx.roundRect(-half, -half, s, s, 3);
+            ctx.fill();
+
+            // ฝาปิดกล่องด้านบน
+            ctx.fillRect(-half - 1.5, -half - 2, s + 3, 4.5);
+
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetY = 0;
+
+            // ริบบิ้นแนวตั้งและแนวนอน
+            ctx.fillStyle = g.palette.ribbon;
+            ctx.fillRect(-2, -half - 2, 4, s + 2);
+            ctx.fillRect(-half, -2, s, 3.5);
+
+            // โบว์ด้านบน
+            ctx.beginPath();
+            ctx.ellipse(-3.5, -half - 4, 4, 2.2, -0.4, 0, Math.PI * 2);
+            ctx.ellipse(3.5, -half - 4, 4, 2.2, 0.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // --- D. ระบบควบคุมการบินของซานต้า (Multi-Path Dynamic Flight) ---
+        let flightState = {
+            active: false,
+            cooldownTimer: 60, // เริ่มบินครั้งแรกหลังโหลดหน้า 1 วินาที
+            progress: 0,
+            duration: 950, // จำนวนเฟรมต่อ 1 รอบบิน (~15 วินาที)
+            startY: 120,
+            endY: 160,
+            waveAmp: 35,
+            waveFreq: 2.5,
+            giftsDroppedInRun: 0,
+            nextDropProgress: 0.3
+        };
+
+        function launchNewSleighFlight() {
+            const minSafeY = 75;
+            const maxSafeY = Math.max(200, height * 0.62); // บินได้ตั้งแต่ด้านบนลงมาถึงกลาง-ล่างจอ!
+
+            // สุ่มรูปแบบเส้นทางบิน 3 สไตล์
+            const pattern = Math.floor(Math.random() * 3);
+            if (pattern === 0) {
+                // สไตล์ 1: โฉบเฉี่ยวจากบนลงล่างกลางจอแล้วเชิดหัวขึ้น
+                flightState.startY = minSafeY + Math.random() * 60;
+                flightState.endY = maxSafeY * (0.75 + Math.random() * 0.25);
+                flightState.waveAmp = 45;
+                flightState.waveFreq = 2.2;
+            } else if (pattern === 1) {
+                // สไตล์ 2: บินไต่ระดับจากกลางจอขึ้นไปด้านบน
+                flightState.startY = maxSafeY * (0.8 + Math.random() * 0.2);
+                flightState.endY = minSafeY + Math.random() * 70;
+                flightState.waveAmp = 35;
+                flightState.waveFreq = 2.0;
+            } else {
+                // สไตล์ 3: บินสลาลมเป็นคลื่นกลางหน้าจอ
+                const midY = (minSafeY + maxSafeY) * 0.5;
+                flightState.startY = midY + (Math.random() - 0.5) * 80;
+                flightState.endY = midY + (Math.random() - 0.5) * 80;
+                flightState.waveAmp = 55;
+                flightState.waveFreq = 3.0;
+            }
+
+            flightState.active = true;
+            flightState.progress = 0;
+            flightState.duration = width < 640 ? 720 : 980;
+            flightState.giftsDroppedInRun = 0;
+            flightState.nextDropProgress = 0.22 + Math.random() * 0.2;
+            sleighEl.style.opacity = '1';
+        }
+
+        function updateSleighFlight() {
+            if (!flightState.active) {
+                flightState.cooldownTimer--;
+                if (flightState.cooldownTimer <= 0) {
+                    launchNewSleighFlight();
                 }
+                return;
+            }
+
+            flightState.progress += 1 / flightState.duration;
+            const t = flightState.progress;
+
+            if (t >= 1) {
+                flightState.active = false;
+                sleighEl.style.opacity = '0';
+                // เว้นช่วง 6-10 วินาทีแล้วบินโฉบมาใหม่
+                flightState.cooldownTimer = 360 + Math.floor(Math.random() * 240);
+                return;
+            }
+
+            const sleighWidth = width < 640 ? 290 : 440;
+            const startX = -sleighWidth - 40;
+            const endX = width + 60;
+
+            const currentX = startX + (endX - startX) * t;
+            const linearY = flightState.startY + (flightState.endY - flightState.startY) * t;
+            const waveY = Math.sin(t * Math.PI * flightState.waveFreq) * flightState.waveAmp;
+            const currentY = linearY + waveY;
+
+            // คำนวณมุมเอียงของเลื่อนตามทิศทางการขึ้น-ลงจริง ๆ (Pitch Angle)
+            const dySlope = (flightState.endY - flightState.startY) +
+                Math.cos(t * Math.PI * flightState.waveFreq) * flightState.waveAmp * Math.PI * flightState.waveFreq;
+            const dxSlope = (endX - startX);
+            const pitchRad = Math.atan2(dySlope, dxSlope);
+            const pitchDeg = Math.max(-18, Math.min(18, (pitchRad * 180) / Math.PI));
+
+            sleighEl.style.transform = `translate3d(${currentX}px, ${currentY}px, 0) rotate(${pitchDeg}deg)`;
+
+            // จังหวะปล่อยกล่องของขวัญจากท้ายเลื่อนซานต้า (สูงสุด 2 กล่องต่อรอบบิน)
+            if (
+                flightState.giftsDroppedInRun < 2 &&
+                t >= flightState.nextDropProgress &&
+                currentX > 80 &&
+                currentX < width - 120
+            ) {
+                const dropX = currentX + sleighWidth * 0.24;
+                const dropY = currentY + (width < 640 ? 45 : 68);
+                spawnGiftBox(dropX, dropY);
+                flightState.giftsDroppedInRun++;
+                flightState.nextDropProgress = t + 0.26 + Math.random() * 0.18;
             }
         }
 
@@ -548,8 +795,8 @@
             ctx.save();
             ctx.translate(x, y);
             ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
-            ctx.lineWidth = 1.1;
-            const arm = r * 1.65;
+            ctx.lineWidth = 1;
+            const arm = r * 1.6;
             ctx.beginPath();
             ctx.moveTo(-arm, 0);
             ctx.lineTo(arm, 0);
@@ -563,21 +810,19 @@
             ctx.restore();
         }
 
+        // --- E. Main Render Loop ---
         function animate() {
             ctx.clearRect(0, 0, width, height);
 
-            // ปรับจำนวนเม็ดหิมะตามโหมดพายุหิมะ
-            const targetFlakeCount = isStormMode ? baseCount * 2 : baseCount;
-            while (flakes.length < targetFlakeCount) flakes.push(createFlake(true));
-            if (flakes.length > targetFlakeCount) flakes.pop();
+            // 1. อัปเดตตำแหน่งการบินของซานต้า
+            updateSleighFlight();
 
-            // 1. วาดและอัปเดตเม็ดหิมะ
+            // 2. วาดและอัปเดตเกล็ดหิมะ
             for (let i = 0; i < flakes.length; i++) {
                 const f = flakes[i];
                 f.swingAngle += f.swingSpeed;
-                const windBoost = isStormMode ? 1.8 : 0;
-                f.x += Math.sin(f.swingAngle) * 0.65 + f.driftX + windBoost;
-                f.y += f.speedY * (isStormMode ? 1.75 : 1);
+                f.x += Math.sin(f.swingAngle) * 0.5 + f.driftX;
+                f.y += f.speedY;
 
                 if (f.x > width + 10) f.x = -10;
                 if (f.x < -10) f.x = width + 10;
@@ -585,15 +830,13 @@
                 const colIdx = Math.max(0, Math.min(numCols - 1, Math.floor(f.x / colStep)));
                 const groundY = height - snowPile[colIdx];
 
-                // เมื่อหิมะตกกระทบถึงพื้นด้านล่าง -> เพิ่มความสูงกองหิมะตรงจุดนั้น!
                 if (f.y >= groundY) {
                     if (snowPile[colIdx] < maxPileHeight) {
-                        const deposit = f.radius * 0.22;
+                        const deposit = f.radius * 0.16;
                         snowPile[colIdx] += deposit;
-                        if (colIdx > 0) snowPile[colIdx - 1] += deposit * 0.6;
-                        if (colIdx < numCols - 1) snowPile[colIdx + 1] += deposit * 0.6;
+                        if (colIdx > 0) snowPile[colIdx - 1] += deposit * 0.5;
+                        if (colIdx < numCols - 1) snowPile[colIdx + 1] += deposit * 0.5;
                     }
-                    // รีเซ็ตเม็ดหิมะกลับไปด้านบน
                     Object.assign(f, createFlake(true));
                     continue;
                 }
@@ -608,50 +851,77 @@
                 }
             }
 
-            // เกลี่ยเนินหิมะให้นุ่มเนียน
-            smoothSnowPile();
+            // เกลี่ยเนินหิมะให้นุ่มนวล
+            for (let i = 1; i < numCols - 1; i++) {
+                snowPile[i] = (snowPile[i - 1] + snowPile[i] * 2 + snowPile[i + 1]) / 4;
+                if (snowPile[i] > maxPileHeight) snowPile[i] -= 0.015;
+            }
 
-            // 2. วาดกองหิมะที่ทับถมอยู่ด้านล่างหน้าจอ
+            // 3. วาดและอัปเดตกล่องของขวัญที่หล่นและกระเด้งบนหิมะ
+            for (let i = fallingGifts.length - 1; i >= 0; i--) {
+                const g = fallingGifts[i];
+                const colIdx = Math.max(0, Math.min(numCols - 1, Math.floor(g.x / colStep)));
+                const groundY = height - snowPile[colIdx] - g.size * 0.35;
+
+                if (!g.settled) {
+                    g.vy += g.gravity;
+                    g.x += g.vx;
+                    g.y += g.vy;
+                    g.angle += g.vAngle;
+
+                    // ชนกองหิมะด้านล่าง -> กระเด้งดึ๋ง (Elastic Bounce)
+                    if (g.y >= groundY) {
+                        g.y = groundY;
+                        if (g.bounceCount < g.maxBounces) {
+                            g.vy = -g.vy * 0.48; // เด้งกลับขึ้นไป ~48%
+                            g.vx *= 0.65;
+                            g.vAngle = (Math.random() - 0.5) * 0.08;
+                            g.bounceCount++;
+                            // ทำให้หิมะยุบตัวเป็นแอ่งเล็ก ๆ ตรงจุดที่กล่องตก
+                            snowPile[colIdx] = Math.max(4, snowPile[colIdx] - 2.5);
+                        } else {
+                            g.settled = true;
+                            g.angle = (Math.random() - 0.5) * 0.25;
+                        }
+                    }
+                } else {
+                    // เมื่อหยุดนิ่งบนกองหิมะแล้ว ค่อย ๆ จางหายไปหลังผ่านไปครู่หนึ่ง
+                    g.life -= 0.0045;
+                }
+
+                drawGiftBox(g);
+
+                if (g.life <= 0) {
+                    fallingGifts.splice(i, 1);
+                }
+            }
+
+            // 4. วาดกองหิมะที่ทับถมด้านล่างสุดของหน้าจอ
             ctx.save();
             ctx.beginPath();
             ctx.moveTo(0, height);
             for (let i = 0; i < numCols; i++) {
-                const px = i * colStep;
-                const py = height - snowPile[i];
-                ctx.lineTo(px, py);
+                ctx.lineTo(i * colStep, height - snowPile[i]);
             }
             ctx.lineTo(width, height);
             ctx.closePath();
 
             const pileGradient = ctx.createLinearGradient(0, height - maxPileHeight, 0, height);
-            pileGradient.addColorStop(0, 'rgba(255, 255, 255, 0.94)');
-            pileGradient.addColorStop(0.55, 'rgba(241, 245, 249, 0.92)');
+            pileGradient.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+            pileGradient.addColorStop(0.6, 'rgba(241, 245, 249, 0.92)');
             pileGradient.addColorStop(1, 'rgba(224, 242, 254, 0.96)');
 
-            ctx.shadowColor = 'rgba(14, 165, 233, 0.25)';
-            ctx.shadowBlur = 10;
+            ctx.shadowColor = 'rgba(14, 165, 233, 0.2)';
+            ctx.shadowBlur = 8;
             ctx.shadowOffsetY = -2;
             ctx.fillStyle = pileGradient;
             ctx.fill();
             ctx.restore();
 
-            snowAnimationFrameId = requestAnimationFrame(animate);
+            mainAnimationFrameId = requestAnimationFrame(animate);
         }
 
         animate();
-
-        // คืนฟังก์ชันสำหรับกดปุ่มเรียกพายุหิมะ / เติมหิมะ
-        return {
-            triggerBlizzard: () => {
-                isStormMode = true;
-                setTimeout(() => { isStormMode = false; }, 5500);
-            },
-            clearPile: () => {
-                for (let i = 0; i < numCols; i++) {
-                    snowPile[i] = 6 + Math.sin(i * 0.08) * 2.5;
-                }
-            }
-        };
     }
 
     function createFestiveStage() {
@@ -660,9 +930,9 @@
         const container = document.createElement('div');
         container.id = 'festive-stage-container';
 
-        // 1. Canvas หิมะตกและกองหิมะด้านล่าง
+        // 1. Canvas ระบบหิมะตก + กองหิมะ + กล่องของขวัญกระเด้ง
         const canvas = document.createElement('canvas');
-        canvas.id = 'festive-snow-canvas';
+        canvas.id = 'festive-physics-canvas';
         container.appendChild(canvas);
 
         // 2. สายไฟประดับด้านบน
@@ -671,86 +941,40 @@
         fairyLights.innerHTML = FAIRY_LIGHTS_SVG;
         container.appendChild(fairyLights);
 
-        // 3. ของตกแต่งมุมล่างซ้ายและขวา
-        const cornerLeft = document.createElement('div');
-        cornerLeft.className = 'festive-corner-left';
-        cornerLeft.innerHTML = CORNER_PINE_ORNAMENT_SVG;
-        container.appendChild(cornerLeft);
+        // 3. ตุ๊กตาหิมะดึ๋งดั๋งมุมซ้ายล่าง
+        const snowmanEl = document.createElement('div');
+        snowmanEl.className = 'festive-snowman-wrapper';
+        snowmanEl.innerHTML = BOUNCY_SNOWMAN_SVG;
+        container.appendChild(snowmanEl);
 
+        // 4. กิ่งสนและลูกบอลแกว่งไกวที่มุมขวาล่าง
         const cornerRight = document.createElement('div');
         cornerRight.className = 'festive-corner-right';
         cornerRight.innerHTML = CORNER_PINE_ORNAMENT_SVG;
         container.appendChild(cornerRight);
 
-        // 4. ขบวนกวางเรนเดียร์ 3 ตัวและเลื่อนซานต้าบินผ่าน
+        // 5. ขบวนกวางเรนเดียร์ 3 ตัวและเลื่อนซานต้า
         const sleighEl = document.createElement('div');
         sleighEl.id = 'festive-santa-sleigh';
-        sleighEl.className = 'reindeer-sleigh-flight';
-        sleighEl.innerHTML = CINEMATIC_SANTA_SLEIGH_SVG;
+        sleighEl.innerHTML = ARTISTIC_SANTA_SLEIGH_SVG;
         container.appendChild(sleighEl);
 
         document.body.appendChild(container);
 
-        const snowController = startSnowAndPileEngine(canvas);
-
-        // 5. สร้างปุ่มควบคุมเอฟเฟกต์ขนาดกะทัดรัดมุมขวาล่าง (ไม่มีอิโมจิ ใช้ FontAwesome / Vector)
-        const dock = document.createElement('div');
-        dock.id = 'festive-control-dock';
-        dock.innerHTML = `
-            <button type="button" id="btnSummonSanta" class="festive-dock-btn px-2.5 py-1.5 rounded-xl text-[10px] font-bold flex items-center gap-1.5" title="เรียกขบวนซานต้าบินผ่าน">
-                <i class="fas fa-sleigh text-amber-300"></i>
-                <span class="hidden sm:inline">เรียกซานต้า</span>
-            </button>
-            <button type="button" id="btnSnowStorm" class="festive-dock-btn px-2.5 py-1.5 rounded-xl text-[10px] font-bold flex items-center gap-1.5" title="โปรยหิมะเพิ่ม">
-                <i class="fas fa-snowflake text-sky-300"></i>
-                <span class="hidden sm:inline">โปรยหิมะ</span>
-            </button>
-            <button type="button" id="btnToggleFx" class="festive-dock-btn w-7 h-7 rounded-xl text-[10px] font-bold flex items-center justify-center" title="ซ่อน/แสดงเอฟเฟกต์">
-                <i class="fas fa-eye-slash"></i>
-            </button>
-        `;
-        document.body.appendChild(dock);
-
-        // Event ปุ่มเรียกซานต้า
-        document.getElementById('btnSummonSanta').addEventListener('click', () => {
-            const el = document.getElementById('festive-santa-sleigh');
-            if (!el) return;
-            el.classList.remove('fast-summon');
-            void el.offsetWidth; // Force reflow
-            el.classList.add('fast-summon');
-            setTimeout(() => {
-                el.classList.remove('fast-summon');
-            }, 9100);
-        });
-
-        // Event ปุ่มโปรยหิมะ
-        document.getElementById('btnSnowStorm').addEventListener('click', () => {
-            if (snowController) snowController.triggerBlizzard();
-        });
-
-        // Event ปุ่มซ่อน/แสดงเอฟเฟกต์ (เผื่อนักเรียนอยากปิดชั่วคราวตอนสอบ)
-        let fxHidden = false;
-        document.getElementById('btnToggleFx').addEventListener('click', (e) => {
-            fxHidden = !fxHidden;
-            container.style.display = fxHidden ? 'none' : 'block';
-            e.currentTarget.innerHTML = fxHidden ? '<i class="fas fa-eye"></i>' : '<i class="fas fa-eye-slash"></i>';
-            e.currentTarget.title = fxHidden ? 'แสดงเอฟเฟกต์เทศกาล' : 'ซ่อนเอฟเฟกต์เทศกาล';
-        });
+        startFestivePhysicsEngine(canvas, sleighEl);
     }
 
     function removeFestiveStage() {
-        if (snowAnimationFrameId) {
-            cancelAnimationFrame(snowAnimationFrameId);
-            snowAnimationFrameId = null;
+        if (mainAnimationFrameId) {
+            cancelAnimationFrame(mainAnimationFrameId);
+            mainAnimationFrameId = null;
         }
-        if (snowResizeHandler) {
-            window.removeEventListener('resize', snowResizeHandler);
-            snowResizeHandler = null;
+        if (resizeHandler) {
+            window.removeEventListener('resize', resizeHandler);
+            resizeHandler = null;
         }
         const container = document.getElementById('festive-stage-container');
         if (container) container.remove();
-        const dock = document.getElementById('festive-control-dock');
-        if (dock) dock.remove();
     }
 
     function applyGlobalTheme(themeName) {
