@@ -42,8 +42,8 @@
     <script>
         window.MathJax = {
             tex: {
-                inlineMath: [['$', '$'], ['\\(', '\\)']],
-                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                inlineMath: [['$', '$'], ['\(', '\)']],
+                displayMath: [['$$', '$$'], ['\[', '\]']],
                 processEscapes: true
             },
             svg: { fontCache: 'global' },
@@ -621,7 +621,9 @@
     <script>
         const SUPABASE_URL = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
         const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
-        const mySupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        const mySupabase = (window.supabase && typeof window.supabase.createClient === 'function')
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+            : (window.mySupabase || window.sb || null);
 
         const CHART_FONT_FAMILY = "'Prompt', sans-serif";
 
@@ -655,6 +657,7 @@
         let scatterChartInstance = null;
         let analyticsRealtimeChannel = null;
         let liveTimerInterval = null;
+        let studentReportRegistry = {};
 
         function typesetMathElements(containerEl = null) {
             if (!window.MathJax || typeof window.MathJax.typesetPromise !== 'function') return Promise.resolve();
@@ -811,9 +814,9 @@
 
         function escapeJsSingleQuote(text) {
             return String(text ?? '')
-                .replace(/\\/g, '\\\\')
-                .replace(/'/g, "\\'")
-                .replace(/</g, '\\x3c');
+                .replace(/\\/g, '\\')
+                .replace(/'/g, "\'")
+                .replace(/</g, '\x3c');
         }
 
         function protectMathBeforeMarkdown(rawText) {
@@ -845,7 +848,7 @@
             const str = String(rawText);
             if (!str.trim()) return '';
             const { protectedText, mathTokens } = protectMathBeforeMarkdown(str);
-            let html = escapeHtml(protectedText).replace(/\n/g, '<br>');
+            let html = escapeHtml(protectedText).replace(/\\/g, '<br>');
             if (window.marked) {
                 try {
                     if (typeof window.marked.parse === 'function') {
@@ -2002,6 +2005,11 @@
                 return;
             }
 
+            if (!mySupabase) {
+                Swal.fire('ไม่สามารถเชื่อมต่อฐานข้อมูลได้', 'ไม่พบ Supabase client ในหน้านี้', 'error');
+                return;
+            }
+
             Swal.fire({ title: 'กำลังโหลดสถิติ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
             let examNotFound = false;
@@ -2014,7 +2022,7 @@
                     activeCourseIds = extractExamCourseIds(currentExam, courseId);
 
                     const [qRes, attRes, profRes, coursesData] = await Promise.all([
-                        mySupabase.from('questions').select('*').eq('exam_id', examId).order('question_number', { ascending: true }),
+                        mySupabase.from('questions').select('*').eq('exam_id', examId),
                         mySupabase.from('exam_attempts').select('*').eq('exam_id', examId),
                         mySupabase.from('profiles').select('*'),
                         loadCourseInfo(activeCourseIds)
@@ -2095,6 +2103,7 @@
         }
 
         function setupRealtimeSubscription() {
+            if (!mySupabase) return;
             try {
                 if (analyticsRealtimeChannel) {
                     mySupabase.removeChannel(analyticsRealtimeChannel);
@@ -2412,7 +2421,7 @@
 
         function renderDifficultyChart() {
             const canvasEl = document.getElementById('questionDifficultyChart');
-            if (!canvasEl) return;
+            if (!canvasEl || !window.Chart) return;
             const ctx = canvasEl.getContext('2d');
             const metric = document.getElementById('diffMetricSelect')?.value || 'incorrect';
             const titleEl = document.getElementById('diffChartTitle');
@@ -2534,7 +2543,7 @@
 
         function renderCategoryMasteryChart() {
             const canvasEl = document.getElementById('categoryMasteryChart');
-            if (!canvasEl) return;
+            if (!canvasEl || !window.Chart) return;
             const ctx = canvasEl.getContext('2d');
             const { gridColor, tickColor } = getChartThemeColors();
 
@@ -2633,7 +2642,7 @@
             const canvasEl = document.getElementById('distractorChart');
             const selEl = document.getElementById('distractorQuestionSelect');
             const previewEl = document.getElementById('distractorQuestionPreview');
-            if (!canvasEl || !selEl) return;
+            if (!canvasEl || !selEl || !window.Chart) return;
             const { gridColor, tickColor } = getChartThemeColors();
 
             const sortedQs = sortQuestionsInOrder(activeQuestions);
@@ -2821,7 +2830,7 @@
 
         function renderScoreSpreadChart() {
             const canvasEl = document.getElementById('scoreSpreadChart');
-            if (!canvasEl) return;
+            if (!canvasEl || !window.Chart) return;
             const ctx = canvasEl.getContext('2d');
             const metric = document.getElementById('spreadMetricSelect')?.value || 'raw';
             const unitText = (document.getElementById('attemptModeSelect')?.value === 'first_attempt') ? 'คน' : 'ครั้ง';
@@ -2933,7 +2942,7 @@
 
         function renderScoreDistributionChart(scores, maxScore) {
             const canvasEl = document.getElementById('scoreDistChart');
-            if (!canvasEl) return;
+            if (!canvasEl || !window.Chart) return;
             const ctx = canvasEl.getContext('2d');
             const { tickColor } = getChartThemeColors();
             const isDark = document.documentElement.classList.contains('dark');
@@ -2986,7 +2995,7 @@
 
         function renderTimeSpentChart() {
             const canvasEl = document.getElementById('timeSpentChart');
-            if (!canvasEl) return;
+            if (!canvasEl || !window.Chart) return;
             const ctx = canvasEl.getContext('2d');
             const unitText = (document.getElementById('attemptModeSelect')?.value === 'first_attempt') ? 'คน' : 'ครั้ง';
             const { gridColor, tickColor } = getChartThemeColors();
@@ -3054,7 +3063,7 @@
 
         function renderScoreTimeScatterChart() {
             const canvasEl = document.getElementById('scoreTimeScatterChart');
-            if (!canvasEl) return;
+            if (!canvasEl || !window.Chart) return;
             const ctx = canvasEl.getContext('2d');
             const { gridColor, tickColor } = getChartThemeColors();
 
@@ -3544,9 +3553,15 @@
             reportWin.document.close();
         }
 
+        function downloadStudentReportByKey(reportKey) {
+            const payload = studentReportRegistry[String(reportKey)];
+            if (!payload) return;
+            downloadStudentReport(payload.studentName, payload.studentIdCode, payload.score, payload.maxScore, payload.categoryStats);
+        }
+
         function downloadStudentReport(studentName, studentIdCode, score, maxScore, categoryStats) {
             const hasCriteria = currentExam && currentExam.enable_grading_criteria && Array.isArray(currentExam.grading_criteria) && currentExam.grading_criteria.length > 0;
-            const categoryRows = Object.entries(categoryStats).map(([cat, stat]) => {
+            const categoryRows = Object.entries(categoryStats || {}).map(([cat, stat]) => {
                 const pct = stat.total > 0 ? ((stat.correct / stat.total) * 100).toFixed(1) : '0.0';
                 const evalLevel = evaluateCategoryCriteria(cat, parseFloat(pct));
                 return `
@@ -3885,10 +3900,16 @@
             const isDark = document.documentElement.classList.contains('dark');
             const totalPct = maxScore > 0 ? ((score / maxScore) * 100).toFixed(1) : '0.0';
 
-            const encodedAttId = encodeURIComponent(String(att.id));
-            const encodedStudentName = encodeURIComponent(displayLabel);
-            const encodedStudentCode = encodeURIComponent(studentIdCode);
-            const encodedCatStats = encodeURIComponent(JSON.stringify(categoryStats));
+            const reportKey = `${att.id}_${Date.now()}`;
+            studentReportRegistry[reportKey] = {
+                studentName: displayLabel,
+                studentIdCode,
+                score: Number(score),
+                maxScore: Number(maxScore),
+                categoryStats
+            };
+            const safeAttIdJs = escapeJsSingleQuote(att.id);
+            const safeReportKeyJs = escapeJsSingleQuote(reportKey);
 
             Swal.fire({
                 title: `กระดาษคำตอบและเฉลยรายข้อ${attemptNumber > 0 ? ` (ครั้งที่ ${attemptNumber})` : ''}`,
@@ -3910,10 +3931,10 @@
                             <div class="grid grid-cols-1 gap-2">${categorySummaryHtml}</div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                            <button type="button" onclick="goToGradingCenter(decodeURIComponent('${encodedAttId}'))" class="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 cursor-pointer">
+                            <button type="button" onclick="goToGradingCenter('${safeAttIdJs}')" class="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 cursor-pointer">
                                 <i class="fas fa-pen-nib"></i> แก้ไขคะแนน / ตรวจอัตนัยของคนนี้
                             </button>
-                            <button type="button" onclick="downloadStudentReport(decodeURIComponent('${encodedStudentName}'), decodeURIComponent('${encodedStudentCode}'), ${Number(score)}, ${Number(maxScore)}, JSON.parse(decodeURIComponent('${encodedCatStats}')))" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 cursor-pointer">
+                            <button type="button" onclick="downloadStudentReportByKey('${safeReportKeyJs}')" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 cursor-pointer">
                                 <i class="fas fa-file-pdf"></i> พิมพ์รายงานผลการสอบรายบุคคล (PDF)
                             </button>
                         </div>
