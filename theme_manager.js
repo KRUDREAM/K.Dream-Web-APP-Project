@@ -1,4 +1,4 @@
-// theme_manager.js - ระบบควบคุมธีมเทศกาลทั่วทั้งแพลตฟอร์ม (3D Storybook Art Edition - No Emoji)
+// theme_manager.js - ระบบควบคุมธีมเทศกาลทั่วทั้งแพลตฟอร์ม (3D Storybook Art Edition + Multi-Action Interactive)
 (function () {
     const SUPABASE_URL = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
@@ -6,6 +6,7 @@
 
     let mainAnimationFrameId = null;
     let resizeHandler = null;
+    let activePhysicsEngine = null;
 
     // 1. ฉีด CSS สำหรับธีม Christmas และ Standard Blue
     const styleEl = document.createElement('style');
@@ -50,6 +51,7 @@
             width: 100%;
             height: 100%;
             display: block;
+            transition: opacity 0.35s ease;
         }
 
         /* สายไฟประดับด้านบน (Fairy Lights) */
@@ -99,6 +101,11 @@
             }
         }
 
+        .igloo-group {
+            pointer-events: auto;
+            cursor: pointer;
+            transform-origin: 62px 134px;
+        }
         .igloo-smoke-1 { animation: smokeRise 3.2s ease-out infinite; }
         .igloo-smoke-2 { animation: smokeRise 3.2s ease-out 1.1s infinite; }
         .igloo-smoke-3 { animation: smokeRise 3.2s ease-out 2.2s infinite; }
@@ -108,26 +115,20 @@
             100% { opacity: 0; transform: translate(12px, -28px) scale(1.5); }
         }
 
-        /* หมีขั้วโลก (แนบพื้น + กดกระโดดได้) */
+        /* หมีขั้วโลก (แนบพื้น + กดกระโดดได้ซ้ำไม่จำกัดรอบ) */
         .polar-bear-group {
             pointer-events: auto;
             cursor: pointer;
             transform-origin: 162px 132px;
             animation: polarBearGroundedIdle 3.2s ease-in-out infinite alternate;
         }
-        .polar-bear-group.bear-happy-jump {
-            animation: polarBearJump 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+        .polar-bear-group.is-interacting {
+            animation: none !important;
         }
         @keyframes polarBearGroundedIdle {
             0% { transform: rotate(-1.5deg) scaleY(1); }
             50% { transform: rotate(1deg) scaleY(0.975); }
             100% { transform: rotate(-0.8deg) scaleY(1.015); }
-        }
-        @keyframes polarBearJump {
-            0% { transform: translateY(0) scale(1.06, 0.92); }
-            45% { transform: translateY(-22px) scale(0.95, 1.06) rotate(-5deg); }
-            75% { transform: translateY(1px) scale(1.04, 0.96); }
-            100% { transform: translateY(0) scale(1, 1); }
         }
         .polar-bear-head {
             transform-origin: 162px 92px;
@@ -138,10 +139,15 @@
             100% { transform: rotate(5deg); }
         }
 
-        /* ตุ๊กตาหิมะ (แนบพื้น + โยกตัว) */
+        /* ตุ๊กตาหิมะ (แนบพื้น + กดโต้ตอบได้) */
         .snowman-group {
+            pointer-events: auto;
+            cursor: pointer;
             transform-origin: 232px 132px;
             animation: snowmanGroundedSway 3.2s ease-in-out infinite alternate;
+        }
+        .snowman-group.is-interacting {
+            animation: none !important;
         }
         @keyframes snowmanGroundedSway {
             0% { transform: rotate(-3deg) scaleY(0.99); }
@@ -155,7 +161,6 @@
 
         /* =========================================================
            ZONE B: ต้นคริสต์มาส 3D + บ้านขนมปังขิง + Gingerbread Man + ครูดรีม
-           (วางแนบสนิทกับพื้นหิมะ bottom: 0 ไม่ลอย!)
            ========================================================= */
         .krudream-right-corner {
             position: fixed;
@@ -175,7 +180,12 @@
             }
         }
 
-        /* ดาวและไฟบนต้นคริสต์มาส 3D */
+        /* ต้นคริสต์มาส 3D มุมขวาล่าง (คลิกเขย่าโปรยดาวได้) */
+        .corner-tree-group {
+            pointer-events: auto;
+            cursor: pointer;
+            transform-origin: 64px 196px;
+        }
         .tree-star-glow {
             transform-origin: 64px 28px;
             animation: treeStarPulse 1.8s ease-in-out infinite alternate;
@@ -188,24 +198,19 @@
         .tree-light-blink-2 { animation: bulbPulse 1.8s ease-in-out 0.6s infinite alternate; }
         .tree-light-blink-3 { animation: bulbPulse 1.6s ease-in-out 1.2s infinite alternate; }
 
-        /* ตัวครูดรีม (ยืนติดพื้นหิมะ หายใจยืดตัวนุ่มนวล ไม่ลอย) */
+        /* ตัวครูดรีม (ยืนติดพื้นหิมะ + คลิกซ้ำได้ทุกครั้งด้วย Web Animations API) */
         .krudream-character-root {
             pointer-events: auto;
             cursor: pointer;
             transform-origin: 325px 195px;
             animation: characterGroundedBreathing 2.8s ease-in-out infinite alternate;
         }
-        .krudream-character-root.teacher-cheer {
-            animation: teacherHappyHop 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+        .krudream-character-root.is-interacting {
+            animation: none !important;
         }
         @keyframes characterGroundedBreathing {
             0% { transform: scale(1.01, 0.985); }
             100% { transform: scale(0.99, 1.015); }
-        }
-        @keyframes teacherHappyHop {
-            0% { transform: translateY(0) scale(1.05, 0.94); }
-            45% { transform: translateY(-18px) scale(0.96, 1.05); }
-            100% { transform: translateY(0) scale(1, 1); }
         }
 
         /* ชิ้นส่วนเคลื่อนไหวแยกของครูดรีม */
@@ -242,7 +247,7 @@
             100% { transform: rotate(18deg); }
         }
 
-        /* กล่องคำพูดทักทายของครูดรีม */
+        /* กล่องคำพูดทักทายของตัวละคร */
         .kd-speech-bubble {
             position: fixed;
             bottom: 196px;
@@ -266,6 +271,13 @@
             opacity: 1;
             transform: translateY(0) scale(1);
         }
+        .kd-speech-bubble.left-mode {
+            right: auto;
+            left: 22px;
+            border-radius: 16px 16px 16px 4px;
+            color: #0369a1;
+            border-color: #38bdf8;
+        }
         @media (max-width: 640px) {
             .kd-speech-bubble {
                 bottom: 126px;
@@ -273,27 +285,26 @@
                 font-size: 10px;
                 padding: 6px 10px;
             }
+            .kd-speech-bubble.left-mode {
+                right: auto;
+                left: 10px;
+            }
         }
 
-        /* มนุษย์ขนมปังขิง (ยืนบนพื้นหิมะ โยกตัว + คลิกตีลังกาได้) */
+        /* มนุษย์ขนมปังขิง (ยืนบนพื้นหิมะ + คลิกซ้ำได้ทุกครั้ง) */
         .gingerbread-group {
             pointer-events: auto;
             cursor: pointer;
-            transform-origin: 244px 195px;
+            transform-origin: 244px 165px;
             animation: gingerGroundedDance 1.6s ease-in-out infinite alternate;
         }
-        .gingerbread-group.ginger-flip {
-            animation: gingerBackflip 0.75s cubic-bezier(0.25, 1, 0.5, 1) !important;
+        .gingerbread-group.is-interacting {
+            animation: none !important;
         }
         @keyframes gingerGroundedDance {
             0% { transform: rotate(-5deg) scaleY(0.98); }
             50% { transform: rotate(0deg) scaleY(1.03); }
             100% { transform: rotate(5deg) scaleY(0.98); }
-        }
-        @keyframes gingerBackflip {
-            0% { transform: translateY(0) rotate(0deg); }
-            50% { transform: translateY(-38px) rotate(-180deg); }
-            100% { transform: translateY(0) rotate(-360deg); }
         }
 
         /* =========================================================
@@ -625,35 +636,29 @@
                 </linearGradient>
             </defs>
 
-            <!-- ================= 1. กระท่อมน้ำแข็ง 3D (IGLOO - แนบพื้นหิมะ) ================= -->
-            <g transform="translate(6, 44)">
-                <!-- เงาฐาน Igloo ฝังในหิมะ -->
+            <!-- ================= 1. กระท่อมน้ำแข็ง 3D (IGLOO) ================= -->
+            <g class="igloo-group" id="festiveIgloo" transform="translate(6, 44)">
                 <ellipse cx="62" cy="90" rx="58" ry="7" fill="rgba(14, 116, 144, 0.22)"/>
 
-                <!-- ปล่องควันน้ำแข็ง + ควันไฟอุ่น ๆ -->
                 <rect x="44" y="8" width="11" height="12" rx="2" fill="#e0f2fe" stroke="#7dd3fc" stroke-width="1.2"/>
                 <circle class="igloo-smoke-1" cx="49" cy="4" r="3.5" fill="rgba(255,255,255,0.88)"/>
                 <circle class="igloo-smoke-2" cx="51" cy="2" r="4.5" fill="rgba(241,245,249,0.78)"/>
                 <circle class="igloo-smoke-3" cx="48" cy="3" r="4" fill="rgba(224,242,254,0.68)"/>
 
-                <!-- โดมหลัก 3D -->
                 <path d="M10 90 C10 38, 102 38, 102 90 Z" fill="url(#iglooDome3D)" stroke="#38bdf8" stroke-width="1.2"/>
-                <!-- ไฮไลต์แสงสะท้อนโค้งบนโดม -->
                 <path d="M22 52 Q42 40 66 44" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" fill="none" opacity="0.85"/>
-                <!-- เส้นรอยต่อก้อนน้ำแข็ง -->
                 <path d="M22 60 Q56 54 90 60" stroke="#7dd3fc" stroke-width="1.2" fill="none"/>
                 <path d="M13 74 Q56 68 99 74" stroke="#7dd3fc" stroke-width="1.2" fill="none"/>
                 <path d="M36 46 L36 58 M56 44 L56 56 M76 46 L76 58" stroke="#7dd3fc" stroke-width="1.2"/>
                 <path d="M28 60 L28 72 M48 58 L48 70 M68 58 L68 70 M86 60 L86 72" stroke="#7dd3fc" stroke-width="1.2"/>
 
-                <!-- อุโมงค์ทางเข้า + แสงไฟอุ่น -->
                 <path d="M72 90 C72 62, 114 62, 114 90 Z" fill="url(#iglooTunnel3D)" stroke="#0284c7" stroke-width="1.2"/>
                 <path d="M80 90 C80 69, 106 69, 106 90 Z" fill="url(#iglooWarmDoor)"/>
                 <circle cx="93" cy="63" r="5" stroke="#065f46" stroke-width="2.5" fill="none"/>
                 <circle cx="93" cy="58.5" r="1.5" fill="#dc2626"/>
             </g>
 
-            <!-- ================= 2. หมีขั้วโลก 3D (POLAR BEAR - แนบพื้นหิมะ) ================= -->
+            <!-- ================= 2. หมีขั้วโลก 3D (POLAR BEAR) ================= -->
             <g class="polar-bear-group" id="festivePolarBear">
                 <ellipse cx="162" cy="134" rx="23" ry="5" fill="rgba(14, 116, 144, 0.22)"/>
                 <rect x="146" y="112" width="11" height="20" rx="5.5" fill="url(#snow3DFur)" stroke="#cbd5e1" stroke-width="0.8"/>
@@ -663,7 +668,6 @@
                 <ellipse cx="142" cy="100" rx="5.5" ry="11.5" transform="rotate(18 142 100)" fill="url(#snow3DFur)" stroke="#cbd5e1" stroke-width="0.8"/>
                 <ellipse cx="182" cy="100" rx="5.5" ry="11.5" transform="rotate(-18 182 100)" fill="url(#snow3DFur)" stroke="#cbd5e1" stroke-width="0.8"/>
 
-                <!-- ผ้าพันคอ 3D -->
                 <path d="M146 84 Q162 90 178 84 L180 90 Q162 96 144 90 Z" fill="url(#emeraldScarf3D)"/>
                 <path d="M168 89 L173 103 L179 101 L174 87 Z" fill="#047857"/>
                 <line x1="173" y1="101" x2="178" y2="99" stroke="#fbbf24" stroke-width="1.3"/>
@@ -687,8 +691,8 @@
                 </g>
             </g>
 
-            <!-- ================= 3. ตุ๊กตาหิมะ 3D (SNOWMAN - แนบพื้นหิมะ) ================= -->
-            <g class="snowman-group">
+            <!-- ================= 3. ตุ๊กตาหิมะ 3D (SNOWMAN) ================= -->
+            <g class="snowman-group" id="festiveSnowman">
                 <ellipse cx="232" cy="134" rx="19" ry="4.5" fill="rgba(14, 116, 144, 0.22)"/>
                 <path d="M216 94 L202 84" stroke="#78350f" stroke-width="2.3" stroke-linecap="round"/>
                 <g class="snowman-arm-wave">
@@ -713,12 +717,10 @@
 
     // =========================================================================
     // CUSTOM VECTOR SVG 3: ต้นคริสต์มาส 3D + บ้านขนมปังขิง + Gingerbread Man + ครูดรีม Art 3D
-    // (ทุกตัววางแนบสนิทกับพื้นหิมะ y = 195..198 ไม่มีลอย!)
     // =========================================================================
     const KRUDREAM_AND_VILLAGE_RIGHT_SVG = `
         <svg viewBox="0 0 400 205" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
-                <!-- 3D Gradients สำหรับต้นคริสต์มาส -->
                 <linearGradient id="treeTier3D_1" x1="0.2" y1="0" x2="0.85" y2="1">
                     <stop offset="0%" stop-color="#34d399"/>
                     <stop offset="40%" stop-color="#059669"/>
@@ -754,7 +756,6 @@
                     <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
                 </radialGradient>
 
-                <!-- 3D Gradients สำหรับบ้านขนมปังขิง & Gingerbread Man -->
                 <linearGradient id="gingerWall3D" x1="0" y1="0" x2="1" y2="1">
                     <stop offset="0%" stop-color="#d97706"/>
                     <stop offset="55%" stop-color="#b45309"/>
@@ -770,7 +771,6 @@
                     <stop offset="100%" stop-color="#78350f"/>
                 </radialGradient>
 
-                <!-- 3D Art Gradients สำหรับครูดรีม -->
                 <radialGradient id="kdFace3D" cx="38%" cy="32%" r="70%">
                     <stop offset="0%" stop-color="#fff7ed"/>
                     <stop offset="55%" stop-color="#ffedd5"/>
@@ -794,16 +794,13 @@
                 </linearGradient>
             </defs>
 
-            <!-- ================= 1. ต้นคริสต์มาส 3D ทรงพุ่มหรูหรา (แนบพื้น y=196) ================= -->
-            <g id="festive3DTree">
-                <!-- เงาใต้ต้นคริสต์มาสบนพื้นหิมะ -->
+            <!-- ================= 1. ต้นคริสต์มาส 3D ทรงพุ่มหรูหรา ================= -->
+            <g class="corner-tree-group" id="festive3DTree">
                 <ellipse cx="64" cy="196" rx="46" ry="6.5" fill="rgba(14, 116, 144, 0.25)"/>
 
-                <!-- ลำต้นไม้ 3D -->
                 <rect x="55" y="168" width="18" height="27" rx="3" fill="#451a03"/>
                 <rect x="57" y="168" width="6" height="27" fill="#78350f"/>
 
-                <!-- กล่องของขวัญ 3D วางโคนต้นไม้ -->
                 <g transform="translate(26, 178)">
                     <rect x="0" y="0" width="20" height="17" rx="2.5" fill="#991b1b"/>
                     <rect x="8" y="0" width="4" height="17" fill="#fde047"/>
@@ -815,30 +812,23 @@
                     <rect x="0" y="5.5" width="17" height="3" fill="#fbbf24"/>
                 </g>
 
-                <!-- ชั้นที่ 4 (ฐานล่างสุด - โค้งนูน 3 มิติ) -->
                 <path d="M64 102 C44 128, 22 152, 14 170 C36 178, 92 178, 114 170 C106 152, 84 128, 64 102 Z" fill="url(#treeTier3D_2)"/>
-                <!-- หิมะเกาะขอบใบชั้นที่ 4 -->
                 <path d="M14 170 Q32 176 48 171 Q64 178 80 171 Q96 176 114 170" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round" fill="none" opacity="0.9"/>
 
-                <!-- ชั้นที่ 3 -->
                 <path d="M64 76 C46 98, 28 120, 21 138 C42 146, 86 146, 107 138 C100 120, 82 98, 64 76 Z" fill="url(#treeTier3D_1)"/>
                 <path d="M21 138 Q38 144 52 139 Q64 145 76 139 Q90 144 107 138" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.92"/>
 
-                <!-- ชั้นที่ 2 -->
                 <path d="M64 52 C50 70, 35 88, 29 104 C47 111, 81 111, 99 104 C93 88, 78 70, 64 52 Z" fill="url(#treeTier3D_2)"/>
                 <path d="M29 104 Q45 109 64 106 Q83 109 99 104" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" fill="none" opacity="0.95"/>
 
-                <!-- ชั้นที่ 1 (ยอดพุ่ม) -->
                 <path d="M64 30 C54 44, 43 58, 38 72 C52 78, 76 78, 90 72 C85 58, 74 44, 64 30 Z" fill="url(#treeTier3D_1)"/>
                 <path d="M38 72 Q52 77 64 74 Q76 77 90 72" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" fill="none"/>
 
-                <!-- ริบบิ้นทองพันรอบต้นคริสต์มาสแบบ 3D -->
                 <path d="M44 64 Q64 74 84 62" stroke="#fde047" stroke-width="2.2" fill="none" opacity="0.85"/>
                 <path d="M32 98 Q64 114 96 96" stroke="#fde047" stroke-width="2.5" fill="none" opacity="0.85"/>
                 <path d="M22 134 Q64 154 106 132" stroke="#fde047" stroke-width="2.8" fill="none" opacity="0.85"/>
                 <path d="M16 164 Q64 182 112 162" stroke="#fde047" stroke-width="3" fill="none" opacity="0.85"/>
 
-                <!-- ลูกบอลประดับ 3D เงาวาว (Glossy Ornaments) -->
                 <circle cx="52" cy="64" r="4.2" fill="url(#ornamentRed3D)"/>
                 <circle cx="75" cy="68" r="3.8" fill="url(#ornamentGold3D)"/>
                 <circle cx="42" cy="96" r="4.8" fill="url(#ornamentGold3D)"/>
@@ -853,7 +843,6 @@
                 <circle cx="74" cy="161" r="5.8" fill="url(#ornamentGold3D)"/>
                 <circle cx="98" cy="158" r="5.5" fill="url(#ornamentRed3D)"/>
 
-                <!-- ดวงไฟกะพริบบนต้นไม้ -->
                 <circle class="tree-light-blink-1" cx="62" cy="52" r="2.2" fill="#fef08a"/>
                 <circle class="tree-light-blink-2" cx="53" cy="84" r="2.4" fill="#38bdf8"/>
                 <circle class="tree-light-blink-3" cx="76" cy="86" r="2.4" fill="#fda4af"/>
@@ -864,32 +853,25 @@
                 <circle class="tree-light-blink-2" cx="63" cy="146" r="2.6" fill="#fef08a"/>
                 <circle class="tree-light-blink-3" cx="86" cy="149" r="2.6" fill="#38bdf8"/>
 
-                <!-- ดาวทอง 3D เรืองแสงบนยอดต้นคริสต์มาส -->
                 <g class="tree-star-glow">
                     <circle cx="64" cy="24" r="14" fill="url(#starHalo3D)"/>
                     <polygon points="64,11 67.5,19 76,20 69.5,25.5 71.5,34 64,29.5 56.5,34 58.5,25.5 52,20 60.5,19" fill="#fde047" stroke="#f59e0b" stroke-width="1"/>
                 </g>
             </g>
 
-            <!-- ================= 2. บ้านขนมปังขิง (GINGERBREAD HOUSE - แนบพื้น y=196) ================= -->
+            <!-- ================= 2. บ้านขนมปังขิง (GINGERBREAD HOUSE) ================= -->
             <g transform="translate(116, 108)">
-                <!-- เงาฐานบ้านขนมปังขิง -->
                 <ellipse cx="46" cy="88" rx="44" ry="5.5" fill="rgba(14, 116, 144, 0.22)"/>
 
-                <!-- ปล่องไฟแคนดี้เคน -->
                 <rect x="64" y="10" width="11" height="18" rx="2" fill="#991b1b" stroke="#ffffff" stroke-width="1.2"/>
                 <path d="M62 10 Q69 5 77 10" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none"/>
 
-                <!-- ตัวบ้านขนมปังขิง -->
                 <rect x="12" y="38" width="68" height="48" rx="4" fill="url(#gingerWall3D)" stroke="#78350f" stroke-width="1.2"/>
-                <!-- ไอซิ่งสีขาวขอบล่างติดพื้นหิมะ -->
                 <path d="M10 85 Q22 81 34 85 Q46 81 58 85 Q70 81 82 85" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none"/>
 
-                <!-- ประตูโค้งคุกกี้ + แสงไฟอบอุ่นด้านใน -->
                 <path d="M37 86 L37 62 C37 52, 55 52, 55 62 L55 86 Z" fill="#fef08a" stroke="#ffffff" stroke-width="2.5"/>
                 <circle cx="50" cy="72" r="2" fill="#dc2626"/>
 
-                <!-- หน้าต่างกลมด้านซ้ายและขวา -->
                 <circle cx="24" cy="62" r="6.5" fill="#fde047" stroke="#ffffff" stroke-width="2"/>
                 <line x1="24" y1="55.5" x2="24" y2="68.5" stroke="#ffffff" stroke-width="1.4"/>
                 <line x1="17.5" y1="62" x2="30.5" y2="62" stroke="#ffffff" stroke-width="1.4"/>
@@ -898,41 +880,31 @@
                 <line x1="68" y1="55.5" x2="68" y2="68.5" stroke="#ffffff" stroke-width="1.4"/>
                 <line x1="61.5" y1="62" x2="74.5" y2="62" stroke="#ffffff" stroke-width="1.4"/>
 
-                <!-- หลังคาจั่วเคลือบน้ำตาลไอซิ่งหนาฟู -->
                 <polygon points="46,12 4,42 88,42" fill="url(#gingerRoof3D)"/>
                 <path d="M4 42 L46 12 L88 42" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                <!-- หยดน้ำตาลไอซิ่งย้อยตามชายคา -->
                 <path d="M10 43 Q14 50 18 43 Q24 51 30 43 Q38 49 46 43 Q54 51 62 43 Q70 49 76 43 Q81 50 85 43" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none"/>
-                <!-- ลูกกวาดสีสันประดับหน้าจั่ว -->
                 <circle cx="46" cy="26" r="4.5" fill="#10b981" stroke="#ffffff" stroke-width="1.5"/>
                 <circle cx="33" cy="34" r="3" fill="#fbbf24"/>
                 <circle cx="59" cy="34" r="3" fill="#f43f5e"/>
             </g>
 
-            <!-- ================= 3. GINGERBREAD MAN 3D (ยืนบนพื้นหิมะ y=195) ================= -->
+            <!-- ================= 3. GINGERBREAD MAN 3D ================= -->
             <g class="gingerbread-group" id="festiveGingerbread">
-                <!-- เงาใต้เท้าฝังในหิมะ -->
                 <ellipse cx="244" cy="196" rx="19" ry="4.5" fill="rgba(14, 116, 144, 0.24)"/>
-                <!-- ขาซ้าย-ขวา (วางถึง y=195) -->
                 <path d="M236 171 L229 191 C228 195, 234 197, 236 193 L242 175" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
                 <path d="M252 171 L259 191 C260 195, 254 197, 252 193 L246 175" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
-                <!-- แขนซ้าย-ขวา -->
                 <path d="M230 151 L215 141 C212 139, 210 145, 214 147 L229 158" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
                 <path d="M258 151 L273 140 C276 138, 278 144, 274 146 L259 158" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
-                <!-- ลำตัว -->
                 <rect x="230" y="144" width="28" height="31" rx="12" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
-                <!-- ลายน้ำตาลไอซิ่ง -->
                 <path d="M217 142 Q219 146 216 148" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
                 <path d="M271 141 Q269 145 272 147" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
                 <path d="M230 187 Q234 185 236 188" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
                 <path d="M252 188 Q254 185 258 187" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
-                <!-- หูกระต่าย + กระดุม -->
                 <polygon points="244,146 238,143 238,149" fill="#dc2626"/>
                 <polygon points="244,146 250,143 250,149" fill="#dc2626"/>
                 <circle cx="244" cy="146" r="1.8" fill="#fbbf24"/>
                 <circle cx="244" cy="155" r="2.4" fill="#ef4444"/>
                 <circle cx="244" cy="164" r="2.4" fill="#10b981"/>
-                <!-- หัวขนมปังขิง -->
                 <circle cx="244" cy="130" r="15.5" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="1"/>
                 <path d="M232 122 Q236 126 240 122 Q244 126 248 122 Q252 126 256 122" stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none"/>
                 <circle cx="239" cy="129" r="2.1" fill="#ffffff"/>
@@ -944,68 +916,52 @@
                 <path d="M239 135 Q244 140 249 135" stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none"/>
             </g>
 
-            <!-- ================= 4. ครูดรีม ART 3D เต็มตัว (ยืนบนพื้นหิมะ y=196) ================= -->
+            <!-- ================= 4. ครูดรีม ART 3D เต็มตัว ================= -->
             <g class="krudream-character-root" id="festiveKruDream">
-                <!-- เงาใต้เท้าครูดรีมฝังในหิมะ -->
                 <ellipse cx="326" cy="197" rx="30" ry="6" fill="rgba(14, 116, 144, 0.25)"/>
 
-                <!-- ขาและรองเท้าบูทฤดูหนาว 3D (ยืนติดพื้น y=196) -->
                 <rect x="312" y="164" width="10" height="24" rx="4.5" fill="url(#kdFace3D)"/>
                 <rect x="331" y="164" width="10" height="24" rx="4.5" fill="url(#kdFace3D)"/>
-                <!-- บูทซ้าย -->
                 <path d="M306 184 L323 184 L323 195 C323 197.5, 304 197.5, 304 193 C304 189, 306 186, 306 184 Z" fill="#9f1239"/>
                 <rect x="309" y="180" width="14" height="4.5" rx="2.2" fill="#ffffff"/>
-                <!-- บูทขวา -->
                 <path d="M330 184 L347 184 C347 186, 349 189, 349 193 C349 197.5, 330 197.5, 330 195 Z" fill="#9f1239"/>
                 <rect x="330" y="180" width="14" height="4.5" rx="2.2" fill="#ffffff"/>
 
-                <!-- แขนขวาครูดรีม (ยกโบกมือทักทายตลอดเวลา!) -->
                 <g class="kd-waving-arm">
                     <path d="M308 114 L288 91 L297 85 L312 109 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
                     <circle cx="291" cy="86" r="5.5" fill="url(#kdFace3D)"/>
                     <path d="M288 82 L286 76 M291 81 L291 75 M294 82 L295 76" stroke="#fed7aa" stroke-width="2.1" stroke-linecap="round"/>
                 </g>
 
-                <!-- แขนซ้ายครูดรีม -->
                 <path d="M344 114 L359 137 L350 142 L340 120 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
                 <circle cx="355" cy="141" r="5" fill="url(#kdFace3D)"/>
 
-                <!-- กระโปรง + เสื้อด้านในสีเขียวมรกต + เสื้อกาวน์คุณครูสีขาว 3D -->
                 <path d="M308 148 L344 148 L351 168 L301 168 Z" fill="#1e3a8a"/>
                 <path d="M312 106 L340 106 L342 149 L310 149 Z" fill="url(#kdInnerTeal3D)"/>
                 <path d="M306 106 L320 106 L319 164 L300 164 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
                 <path d="M332 106 L346 106 L352 164 L333 164 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
                 <polygon points="314,106 322,122 311,119" fill="#e2e8f0"/>
                 <polygon points="338,106 330,122 341,119" fill="#e2e8f0"/>
-                <!-- เข็มกลัดโบว์คริสต์มาสบนปกเสื้อ -->
                 <circle cx="338" cy="126" r="2.8" fill="#be123c"/>
                 <circle cx="338" cy="126" r="1.1" fill="#fde047"/>
 
-                <!-- ส่วนศีรษะและผมหางม้า 3D Art -->
                 <g class="kd-head-group">
-                    <!-- ผมหางม้า 3D มีไฮไลต์เงาเส้นผม -->
                     <g class="kd-ponytail-hair">
                         <path d="M347 54 C374 49, 386 83, 370 112 C363 123, 349 123, 345 113 C356 105, 359 83, 346 67 Z" fill="url(#kdHair3D)"/>
                         <path d="M360 60 C372 72, 372 94, 363 107" stroke="#9a5b34" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.7"/>
                         <ellipse cx="348" cy="57" rx="4.5" ry="7" transform="rotate(-20 348 57)" fill="#be123c" stroke="#fbbf24" stroke-width="1.1"/>
                     </g>
 
-                    <!-- โครงหน้า Chibi 3D Soft-Shading -->
                     <path d="M300 68 C300 43, 352 43, 352 68 C352 93, 339 104, 326 104 C313 104, 300 93, 300 68 Z" fill="url(#kdFace3D)"/>
 
-                    <!-- ผมหน้าม้าและเงาไฮไลต์โค้งบนศีรษะ -->
                     <path d="M298 70 C296 41, 354 41, 354 70 C351 61, 347 56, 343 61 L339 55 L335 62 L330 55 L326 62 L322 55 L317 62 L313 55 L309 61 C305 56, 301 61, 298 70 Z" fill="url(#kdHair3D)"/>
-                    <!-- แถบเงาสะท้อนบนเส้นผม (Anime/3D Hair Gloss Ring) -->
                     <path d="M308 49 Q326 43 344 49" stroke="#9a5b34" stroke-width="2.5" stroke-linecap="round" fill="none" opacity="0.65"/>
-                    <!-- ปอยผมข้างแก้ม -->
                     <path d="M299 66 C297 79, 300 88, 305 91 C302 82, 302 73, 303 67 Z" fill="url(#kdHair3D)"/>
                     <path d="M353 66 C355 79, 352 88, 347 91 C350 82, 350 73, 349 67 Z" fill="url(#kdHair3D)"/>
 
-                    <!-- คิ้ว -->
                     <path d="M308 66 Q314 62.5 320 66" stroke="#3e1c0a" stroke-width="2.3" stroke-linecap="round" fill="none"/>
                     <path d="M332 66 Q338 62.5 344 66" stroke="#3e1c0a" stroke-width="2.3" stroke-linecap="round" fill="none"/>
 
-                    <!-- ดวงตาขวา 3D ไล่เฉดสีน้ำตาลอำพัน + ประกายตาคู่ -->
                     <ellipse cx="314" cy="76" rx="5.2" ry="6" fill="#271005"/>
                     <ellipse cx="314" cy="77.5" rx="3.8" ry="3.5" fill="#78350f"/>
                     <circle cx="314" cy="76" r="2.4" fill="#1c0a02"/>
@@ -1013,16 +969,13 @@
                     <circle cx="316.2" cy="78.2" r="1" fill="#ffffff"/>
                     <path d="M308.5 72.5 L306 70" stroke="#271005" stroke-width="1.6" stroke-linecap="round"/>
 
-                    <!-- ดวงตาซ้ายขยิบตา (Wink) -->
                     <path d="M332 76 Q338 70.5 344 76" stroke="#271005" stroke-width="2.6" stroke-linecap="round" fill="none"/>
                     <path d="M344 76 L347 73.5" stroke="#271005" stroke-width="1.6" stroke-linecap="round"/>
 
-                    <!-- แก้มชมพูและปากยิ้ม -->
                     <ellipse cx="307" cy="84" rx="4.8" ry="2.8" fill="#fb7185" opacity="0.55"/>
                     <ellipse cx="345" cy="84" rx="4.8" ry="2.8" fill="#fb7185" opacity="0.55"/>
                     <path d="M320 88 Q326 93 332 88" stroke="#be123c" stroke-width="2.2" stroke-linecap="round" fill="none"/>
 
-                    <!-- หมวกซานต้า 3D บนศีรษะครูดรีม -->
                     <g transform="translate(304, 24) rotate(-14)">
                         <path d="M6 24 C8 7, 28 5, 34 22 C24 19, 7 17, -4 25 C0 27, 4 25, 6 24 Z" fill="#be123c"/>
                         <rect x="4" y="21" width="30" height="6" rx="3" fill="#ffffff"/>
@@ -1061,7 +1014,6 @@
         let width = (canvas.width = window.innerWidth);
         let height = (canvas.height = window.innerHeight);
 
-        // --- A. กองหิมะด้านล่าง (ปรับระดับความสูงให้รับกับฐานตัวละครพอดี ไม่ลอย!) ---
         const colStep = 4;
         let numCols = Math.ceil(width / colStep) + 2;
         let snowPile = new Float32Array(numCols);
@@ -1084,7 +1036,6 @@
         };
         window.addEventListener('resize', resizeHandler);
 
-        // --- B. เกล็ดหิมะนุ่มนวลสบายตา ---
         const flakeCount = width < 640 ? 26 : 48;
         const flakes = [];
 
@@ -1103,7 +1054,6 @@
         }
         for (let i = 0; i < flakeCount; i++) flakes.push(createFlake(false));
 
-        // --- C. กล่องของขวัญหล่นจากเลื่อน + เอฟเฟกต์ประกายดาว ---
         const giftPalettes = [
             { box: '#991b1b', ribbon: '#fde047' },
             { box: '#065f46', ribbon: '#fbbf24' },
@@ -1133,15 +1083,15 @@
         }
 
         function spawnSparkleBurst(cx, cy, color = '#fbbf24') {
-            for (let i = 0; i < 16; i++) {
-                const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.3;
-                const speed = 1.8 + Math.random() * 2.8;
+            for (let i = 0; i < 18; i++) {
+                const angle = (Math.PI * 2 * i) / 18 + (Math.random() - 0.5) * 0.3;
+                const speed = 1.8 + Math.random() * 3.0;
                 burstParticles.push({
                     x: cx,
                     y: cy,
                     vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed - 1.2,
-                    size: 2.5 + Math.random() * 2.5,
+                    vy: Math.sin(angle) * speed - 1.3,
+                    size: 2.5 + Math.random() * 2.6,
                     life: 1.0,
                     color: i % 2 === 0 ? color : '#ffffff'
                 });
@@ -1182,7 +1132,6 @@
             ctx.restore();
         }
 
-        // --- D. เส้นทางบินซานต้าหลายระดับ (Multi-Path Dynamic Flight) ---
         let flightState = {
             active: false,
             cooldownTimer: 45,
@@ -1280,7 +1229,6 @@
             }
         }
 
-        // ฟังก์ชันเมื่อผู้ใช้กดคลิก/แตะที่ขบวนซานต้า -> โปรยของขวัญชุดใหญ่ 3 กล่อง!
         function triggerSantaClickGiftShower(e) {
             if (!flightState.active) return;
             const sleighWidth = width < 640 ? 295 : 455;
@@ -1315,13 +1263,11 @@
             ctx.restore();
         }
 
-        // --- E. Main Render Loop ---
         function animate() {
             ctx.clearRect(0, 0, width, height);
 
             updateSleighFlight();
 
-            // เกล็ดหิมะ
             for (let i = 0; i < flakes.length; i++) {
                 const f = flakes[i];
                 f.swingAngle += f.swingSpeed;
@@ -1355,13 +1301,11 @@
                 }
             }
 
-            // เกลี่ยเนินหิมะ
             for (let i = 1; i < numCols - 1; i++) {
                 snowPile[i] = (snowPile[i - 1] + snowPile[i] * 2 + snowPile[i + 1]) / 4;
                 if (snowPile[i] > maxPileHeight) snowPile[i] -= 0.015;
             }
 
-            // กล่องของขวัญกระเด้งบนหิมะ
             for (let i = fallingGifts.length - 1; i >= 0; i--) {
                 const g = fallingGifts[i];
                 const colIdx = Math.max(0, Math.min(numCols - 1, Math.floor(g.x / colStep)));
@@ -1394,7 +1338,6 @@
                 if (g.life <= 0) fallingGifts.splice(i, 1);
             }
 
-            // ประกายดาวเวลาคลิกที่ตัวละครหรือซานต้า
             for (let i = burstParticles.length - 1; i >= 0; i--) {
                 const p = burstParticles[i];
                 p.x += p.vx;
@@ -1414,7 +1357,6 @@
                 ctx.restore();
             }
 
-            // วาดกองหิมะด้านล่างสุดของหน้าจอ (รับกับฐานตัวละครพอดี)
             ctx.save();
             ctx.beginPath();
             ctx.moveTo(0, height);
@@ -1444,43 +1386,62 @@
         return { spawnSparkleBurst, triggerSantaClickGiftShower };
     }
 
+    // =========================================================================
+    // HELPER: เล่นแอนิเมชันแบบไม่ติดขัด (Repeatable Web Animations API)
+    // =========================================================================
+    const activeElementAnimations = new WeakMap();
+    function playRepeatableCharacterAction(el, keyframes, duration = 680, easing = 'cubic-bezier(0.34, 1.56, 0.64, 1)') {
+        if (!el || typeof el.animate !== 'function') return;
+        const prevAnim = activeElementAnimations.get(el);
+        if (prevAnim) {
+            prevAnim.cancel();
+        }
+        el.classList.add('is-interacting');
+        const anim = el.animate(keyframes, { duration, easing, fill: 'none' });
+        activeElementAnimations.set(el, anim);
+        anim.onfinish = () => {
+            if (activeElementAnimations.get(el) === anim) {
+                el.classList.remove('is-interacting');
+            }
+        };
+        anim.oncancel = () => {
+            el.classList.remove('is-interacting');
+        };
+    }
+
     function createFestiveStage() {
         if (document.getElementById('festive-stage-container')) return;
 
         const container = document.createElement('div');
         container.id = 'festive-stage-container';
 
-        // 1. Canvas หิมะตก + กองหิมะ + กล่องของขวัญกระเด้ง
         const canvas = document.createElement('canvas');
         canvas.id = 'festive-physics-canvas';
+        const isSnowEnabled = localStorage.getItem('krudream_snow_enabled') !== 'false';
+        canvas.style.opacity = isSnowEnabled ? '1' : '0';
         container.appendChild(canvas);
 
-        // 2. สายไฟประดับด้านบน
         const fairyLights = document.createElement('div');
         fairyLights.className = 'festive-fairy-lights';
         fairyLights.innerHTML = FAIRY_LIGHTS_SVG;
         container.appendChild(fairyLights);
 
-        // 3. หมู่บ้านน้ำแข็งมุมซ้ายล่าง (Igloo 3D + Polar Bear + Snowman)
         const leftVillage = document.createElement('div');
         leftVillage.className = 'north-pole-left-village';
         leftVillage.innerHTML = NORTH_POLE_VILLAGE_SVG;
         container.appendChild(leftVillage);
 
-        // 4. ต้นคริสต์มาส 3D + บ้านขนมปังขิง + Gingerbread Man + ครูดรีม มุมขวาล่าง
         const rightCorner = document.createElement('div');
         rightCorner.className = 'krudream-right-corner';
         rightCorner.innerHTML = KRUDREAM_AND_VILLAGE_RIGHT_SVG;
         container.appendChild(rightCorner);
 
-        // 5. กล่องข้อความทักทายของครูดรีม
         const speechBubble = document.createElement('div');
         speechBubble.id = 'kd-speech-bubble';
         speechBubble.className = 'kd-speech-bubble';
         speechBubble.textContent = 'สู้ ๆ นะเด็ก ๆ ครูดรีมเป็นกำลังใจให้!';
         container.appendChild(speechBubble);
 
-        // 6. ขบวนกวางเรนเดียร์ 3 ตัวและเลื่อนซานต้า (คลิกโปรยของขวัญได้)
         const sleighEl = document.createElement('div');
         sleighEl.id = 'festive-santa-sleigh';
         sleighEl.title = 'คลิกที่ซานต้าเพื่อโปรยของขวัญ!';
@@ -1489,16 +1450,24 @@
 
         document.body.appendChild(container);
 
-        const engine = startFestivePhysicsEngine(canvas, sleighEl);
+        activePhysicsEngine = startFestivePhysicsEngine(canvas, sleighEl);
 
-        // คลิกที่ขบวนซานต้า -> โปรยของขวัญชุดใหญ่ทันที!
         sleighEl.addEventListener('click', (e) => {
-            if (engine) engine.triggerSantaClickGiftShower(e);
+            if (activePhysicsEngine) activePhysicsEngine.triggerSantaClickGiftShower(e);
         });
 
-        // =====================================================================
-        // INTERACTIVE CHARACTER EVENTS (คลิก/แตะที่ตัวละครเพื่อเล่นโต้ตอบ)
-        // =====================================================================
+        let speechTimeout = null;
+        function showBubbleMessage(text, isLeft = false, durationMs = 3200) {
+            speechBubble.textContent = text;
+            speechBubble.classList.toggle('left-mode', isLeft);
+            speechBubble.classList.add('visible');
+            clearTimeout(speechTimeout);
+            speechTimeout = setTimeout(() => {
+                speechBubble.classList.remove('visible');
+            }, durationMs);
+        }
+
+        // 1. ครูดรีม -> สุ่มท่าทาง 3 แบบทุกครั้งที่กด (กดซ้ำได้ไม่จำกัดรอบ!)
         const teacherMessages = [
             'สู้ ๆ นะเด็ก ๆ ครูดรีมเป็นกำลังใจให้!',
             'ลองกดที่ซานต้าด้านบนดูสิ มีของขวัญหล่นด้วยนะ!',
@@ -1506,62 +1475,143 @@
             'สุขสันต์วันคริสต์มาสและปีใหม่จ้า!',
             'ทำข้อสอบได้เต็มแน่นอน เก่งมาก!'
         ];
-        let speechTimeout = null;
+        const teacherActions = [
+            [
+                { transform: 'translateY(0) scale(1.06, 0.92)' },
+                { transform: 'translateY(-22px) scale(0.95, 1.06)' },
+                { transform: 'translateY(0) scale(1, 1)' }
+            ],
+            [
+                { transform: 'rotate(0deg) scale(1)' },
+                { transform: 'rotate(-8deg) translateY(-10px) scale(1.03)' },
+                { transform: 'rotate(8deg) translateY(-10px) scale(1.03)' },
+                { transform: 'rotate(0deg) scale(1)' }
+            ],
+            [
+                { transform: 'scale(1)' },
+                { transform: 'scale(1.12, 0.9) translateY(2px)' },
+                { transform: 'scale(0.94, 1.1) translateY(-16px)' },
+                { transform: 'scale(1)' }
+            ]
+        ];
         let msgIdx = 0;
+        let kdActionIdx = 0;
 
-        function triggerTeacherGreeting(e) {
+        function triggerTeacherGreeting(triggerBurst = true) {
             const kdEl = document.getElementById('festiveKruDream');
             if (kdEl) {
-                kdEl.classList.remove('teacher-cheer');
-                void kdEl.offsetWidth;
-                kdEl.classList.add('teacher-cheer');
-            }
+                const frames = teacherActions[kdActionIdx % teacherActions.length];
+                kdActionIdx++;
+                playRepeatableCharacterAction(kdEl, frames, 650);
 
-            speechBubble.textContent = teacherMessages[msgIdx % teacherMessages.length];
+                if (triggerBurst && activePhysicsEngine) {
+                    const rect = kdEl.getBoundingClientRect();
+                    activePhysicsEngine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.35, '#fbbf24');
+                }
+            }
+            showBubbleMessage(teacherMessages[msgIdx % teacherMessages.length], false, 3400);
             msgIdx++;
-            speechBubble.classList.add('visible');
-
-            if (engine && e && kdEl) {
-                const rect = kdEl.getBoundingClientRect();
-                engine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.35, '#fbbf24');
-            }
-
-            clearTimeout(speechTimeout);
-            speechTimeout = setTimeout(() => {
-                speechBubble.classList.remove('visible');
-            }, 3400);
         }
 
         const kdChar = document.getElementById('festiveKruDream');
         if (kdChar) {
-            kdChar.addEventListener('click', triggerTeacherGreeting);
-            setTimeout(() => triggerTeacherGreeting(null), 2200);
+            kdChar.addEventListener('click', () => triggerTeacherGreeting(true));
+            setTimeout(() => triggerTeacherGreeting(false), 2000);
         }
 
-        // คลิกที่ Gingerbread Man -> กระโดดตีลังกา 360 องศา!
+        // 2. Gingerbread Man -> สลับท่าตีลังกา 360° / กระโดดเต้นส่ายสะโพก (กดซ้ำได้ไม่จำกัด!)
+        const gingerActions = [
+            [
+                { transform: 'translateY(0) rotate(0deg)' },
+                { transform: 'translateY(-40px) rotate(-180deg)' },
+                { transform: 'translateY(0) rotate(-360deg)' }
+            ],
+            [
+                { transform: 'translateY(0) rotate(0deg) scale(1)' },
+                { transform: 'translateY(-18px) rotate(18deg) scale(1.08)' },
+                { transform: 'translateY(-18px) rotate(-18deg) scale(1.08)' },
+                { transform: 'translateY(0) rotate(0deg) scale(1)' }
+            ]
+        ];
+        let gingerActionIdx = 0;
         const gingerChar = document.getElementById('festiveGingerbread');
         if (gingerChar) {
             gingerChar.addEventListener('click', () => {
-                gingerChar.classList.remove('ginger-flip');
-                void gingerChar.offsetWidth;
-                gingerChar.classList.add('ginger-flip');
+                const frames = gingerActions[gingerActionIdx % gingerActions.length];
+                gingerActionIdx++;
+                playRepeatableCharacterAction(gingerChar, frames, 700);
                 const rect = gingerChar.getBoundingClientRect();
-                if (engine) {
-                    engine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.5, '#f59e0b');
+                if (activePhysicsEngine) {
+                    activePhysicsEngine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.5, '#f59e0b');
                 }
             });
         }
 
-        // คลิกที่หมีขั้วโลก -> กระโดดดีใจพร้อมประกายสีฟ้า!
+        // 3. หมีขั้วโลก -> สลับท่ากระโดดดีใจ / หมุนตัวส่ายหัว (กดซ้ำได้ไม่จำกัด!)
+        const bearActions = [
+            [
+                { transform: 'translateY(0) scale(1.08, 0.9)' },
+                { transform: 'translateY(-24px) scale(0.94, 1.08) rotate(-6deg)' },
+                { transform: 'translateY(0) scale(1, 1)' }
+            ],
+            [
+                { transform: 'rotate(0deg) scale(1)' },
+                { transform: 'rotate(-10deg) translateY(-8px)' },
+                { transform: 'rotate(10deg) translateY(-8px)' },
+                { transform: 'rotate(0deg) scale(1)' }
+            ]
+        ];
+        const bearMessages = [
+            'โฮ่ง ๆ! สู้ ๆ นะคนเก่ง!',
+            'อากาศหนาว ๆ แบบนี้ ตั้งใจอ่านโจทย์นะ!',
+            'เย้! วันนี้ต้องได้คะแนนเต็มแน่นอน!'
+        ];
+        let bearActionIdx = 0;
         const bearChar = document.getElementById('festivePolarBear');
         if (bearChar) {
             bearChar.addEventListener('click', () => {
-                bearChar.classList.remove('bear-happy-jump');
-                void bearChar.offsetWidth;
-                bearChar.classList.add('bear-happy-jump');
+                const frames = bearActions[bearActionIdx % bearActions.length];
+                showBubbleMessage(bearMessages[bearActionIdx % bearMessages.length], true, 2600);
+                bearActionIdx++;
+                playRepeatableCharacterAction(bearChar, frames, 650);
                 const rect = bearChar.getBoundingClientRect();
-                if (engine) {
-                    engine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.4, '#38bdf8');
+                if (activePhysicsEngine) {
+                    activePhysicsEngine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.4, '#38bdf8');
+                }
+            });
+        }
+
+        // 4. ตุ๊กตาหิมะ -> โยกตัวเด้งดึ๋ง + โปรยเกล็ดหิมะประกาย
+        const snowmanChar = document.getElementById('festiveSnowman');
+        if (snowmanChar) {
+            snowmanChar.addEventListener('click', () => {
+                playRepeatableCharacterAction(snowmanChar, [
+                    { transform: 'scale(1)' },
+                    { transform: 'scale(1.12, 0.88) rotate(-6deg)' },
+                    { transform: 'scale(0.95, 1.08) translateY(-14px) rotate(6deg)' },
+                    { transform: 'scale(1)' }
+                ], 620);
+                const rect = snowmanChar.getBoundingClientRect();
+                if (activePhysicsEngine) {
+                    activePhysicsEngine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.4, '#bae6fd');
+                }
+            });
+        }
+
+        // 5. ต้นคริสต์มาสมุมขวาล่าง -> เขย่าพุ่มไม้โปรยแสงทอง
+        const cornerTree = document.getElementById('festive3DTree');
+        if (cornerTree) {
+            cornerTree.addEventListener('click', () => {
+                playRepeatableCharacterAction(cornerTree, [
+                    { transform: 'rotate(0deg)' },
+                    { transform: 'rotate(-4deg) scale(1.03)' },
+                    { transform: 'rotate(4deg) scale(1.03)' },
+                    { transform: 'rotate(-2deg)' },
+                    { transform: 'rotate(0deg)' }
+                ], 560);
+                const rect = cornerTree.getBoundingClientRect();
+                if (activePhysicsEngine) {
+                    activePhysicsEngine.spawnSparkleBurst(rect.left + rect.width * 0.5, rect.top + rect.height * 0.25, '#fde047');
                 }
             });
         }
@@ -1576,6 +1626,7 @@
             window.removeEventListener('resize', resizeHandler);
             resizeHandler = null;
         }
+        activePhysicsEngine = null;
         const container = document.getElementById('festive-stage-container');
         if (container) container.remove();
     }
@@ -1645,7 +1696,19 @@
 
     window.GlobalThemeManager = {
         apply: applyGlobalTheme,
-        getCurrent: () => localStorage.getItem(THEME_CACHE_KEY) || 'default'
+        getCurrent: () => localStorage.getItem(THEME_CACHE_KEY) || 'default',
+        spawnSparkle: (x, y, color = '#fde047') => {
+            if (activePhysicsEngine) activePhysicsEngine.spawnSparkleBurst(x, y, color);
+        },
+        showToastGreeting: (msg) => {
+            const bubble = document.getElementById('kd-speech-bubble');
+            if (bubble) {
+                bubble.textContent = msg;
+                bubble.classList.remove('left-mode');
+                bubble.classList.add('visible');
+                setTimeout(() => bubble.classList.remove('visible'), 3200);
+            }
+        }
     };
 
     if (document.readyState === 'loading') {
