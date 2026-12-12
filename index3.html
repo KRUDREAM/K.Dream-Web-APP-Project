@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="th" class="light">
+<head>
+    <script src="lms_core.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MockInsight | แพลตฟอร์มสนามสอบจำลองและวิเคราะห์ศักยภาพการเรียนรู้</title>
+    
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="MockInsight">
+
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { 
+                extend: { 
+                    fontFamily: { sans: ['Prompt', 'sans-serif'] }, 
+                    colors: { 
+                        primary: '#3b82f6', 
+                        secondary: '#1d4ed8', 
+                        navy: '#01194F',
+                        lightbg: '#f8fafc', 
+                        darkbg: '#020617', 
+                        darkbox: '#090d1a' 
+                    } 
+                } 
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Prompt', sans-serif; overflow-x: hidden; scroll-behavior: smooth; }
+
+        /* Glassmorphism Navy Theme */
+        .glass-nav { 
+            background: rgba(255, 255, 255, 0.82); 
+            backdrop-filter: blur(25px); 
+            -webkit-backdrop-filter: blur(25px);
+            border-bottom: 1px solid rgba(59, 130, 246, 0.15); 
+            box-shadow: 0 15px 35px 0 rgba(30, 58, 138, 0.06);
+        }
+        .dark .glass-nav { 
+            background: rgba(2, 6, 23, 0.82); 
+            backdrop-filter: blur(25px); 
+            -webkit-backdrop-filter: blur(25px);
+            border-bottom: 1px solid rgba(59, 130, 246, 0.25); 
+            box-shadow: 0 15px 35px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        .glass-card { 
+            background: rgba(255, 255, 255, 0.86);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+            box-shadow: 0 20px 50px -15px rgba(30, 58, 138, 0.08);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .dark .glass-card { 
+            background: rgba(9, 13, 26, 0.82);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(59, 130, 246, 0.28);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65);
+        }
+        .glass-card-hover:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 30px 60px -12px rgba(59, 130, 246, 0.28);
+            border-color: rgba(59, 130, 246, 0.6);
+        }
+
+        .glass-input {
+            background: rgba(255, 255, 255, 0.65);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(226, 232, 240, 0.85);
+        }
+        .dark .glass-input {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(30, 58, 138, 0.6);
+        }
+
+        /* ปุ่มสีน้ำเงินเข้มประกายฟ้าเงางาม */
+        .glow-btn {
+            background: linear-gradient(135deg, #1e40af 0%, #3b82f6 50%, #38bdf8 100%);
+            box-shadow: 0 10px 25px -5px rgba(30, 58, 138, 0.5);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .glow-btn::after {
+            content: '';
+            position: absolute;
+            top: -50%; left: -50%; width: 200%; height: 200%;
+            background: linear-gradient(60deg, transparent, rgba(255,255,255,0.25), transparent);
+            transform: rotate(45deg);
+            transition: 0.7s;
+            opacity: 0;
+        }
+        .glow-btn:hover::after { opacity: 1; transform: rotate(45deg) translate(50%, 50%); }
+        .glow-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 15px 35px -5px rgba(59, 130, 246, 0.7);
+        }
+
+        /* Grid Pattern Background */
+        .bg-grid-pattern {
+            background-size: 36px 36px;
+            background-image: 
+                linear-gradient(to right, rgba(59, 130, 246, 0.06) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(59, 130, 246, 0.06) 1px, transparent 1px);
+        }
+        .dark .bg-grid-pattern {
+            background-image: 
+                linear-gradient(to right, rgba(59, 130, 246, 0.08) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(59, 130, 246, 0.08) 1px, transparent 1px);
+        }
+
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        .floating-element { animation: floatSlow 5s ease-in-out infinite; }
+
+        @keyframes floatDelayed {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .floating-delayed { animation: floatDelayed 6s ease-in-out 1.5s infinite; }
+
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 0.35; transform: scale(1); }
+            50% { opacity: 0.65; transform: scale(1.08); }
+        }
+        .bg-glow-blob {
+            position: absolute;
+            width: 550px;
+            height: 550px;
+            background: radial-gradient(circle, rgba(30, 64, 175, 0.25) 0%, rgba(56, 189, 248, 0.15) 60%, transparent 100%);
+            filter: blur(100px);
+            border-radius: 50%;
+            z-index: -1;
+            animation: pulseGlow 8s ease-in-out infinite;
+        }
+
+        /* Animated Chart Bars */
+        .chart-bar {
+            transition: height 0.8s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.3s ease;
+        }
+    </style>
+</head>
+<body class="bg-lightbg dark:bg-darkbg bg-grid-pattern min-h-screen text-slate-900 dark:text-slate-100 flex flex-col justify-between transition-colors duration-300 relative">
+
+    <div class="bg-glow-blob top-10 left-[-5%]"></div>
+    <div class="bg-glow-blob top-[45%] right-[-8%]" style="animation-delay: 3s;"></div>
+    <div class="bg-glow-blob bottom-10 left-[10%]" style="animation-delay: 5s;"></div>
+
+    <!-- Navigation Bar -->
+    <nav class="glass-nav fixed w-full top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
+            <div class="flex justify-between h-20 items-center">
+                <!-- โลโก้ MockInsight (ไอคอนเปิดหนังสือ) -->
+                <a href="index.html" class="flex items-center gap-3 z-10 group">
+                    <div class="w-11 h-11 rounded-2xl shadow-lg shadow-blue-500/30 border border-blue-400/40 shrink-0 bg-gradient-to-tr from-[#01194F] via-blue-700 to-cyan-500 flex items-center justify-center text-white group-hover:scale-105 transition-transform">
+                        <i class="fas fa-book-open text-lg"></i>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="font-black text-lg sm:text-xl tracking-wide bg-clip-text text-transparent bg-gradient-to-r from-blue-700 via-blue-500 to-cyan-400 dark:from-white dark:via-blue-300 dark:to-cyan-300 leading-none">
+                            MockInsight
+                        </span>
+                        <span class="text-[10px] font-semibold text-slate-400 dark:text-slate-400 tracking-widest uppercase mt-0.5">Smart Exam & Analytics</span>
+                    </div>
+                </a>
+                
+                <!-- Tab เมนูกึ่งกลาง (Centered Navigation ตามที่กำหนด) -->
+                <div class="hidden md:flex items-center gap-1.5 glass-input p-1.5 rounded-2xl absolute left-1/2 transform -translate-x-1/2 shadow-inner border border-blue-500/15">
+                    <a href="index.html" class="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-lg shadow-blue-500/30">
+                        <i class="fas fa-home mr-1.5"></i> หน้าแรก
+                    </a>
+                    <a href="catalog.html" class="px-5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-blue-500 hover:bg-blue-500/10 transition">
+                        <i class="fas fa-book-open mr-1.5"></i> แคตตาล็อกคอร์ส
+                    </a>
+                    <a href="trial_courses.html" class="px-5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-blue-500 hover:bg-blue-500/10 transition">
+                        <i class="fas fa-play-circle mr-1.5 text-blue-500"></i> ทดลองเรียน
+                    </a>
+                </div>
+
+                <!-- ปุ่มสลับ Dark/Light Mode + เข้าสู่ระบบ ด้านขวา -->
+                <div class="flex items-center gap-2.5 z-10">
+                    <button id="themeToggle" title="สลับโหมดมืด/สว่าง" class="w-10 h-10 rounded-2xl glass-input border border-blue-500/20 flex items-center justify-center text-slate-600 dark:text-amber-300 hover:border-blue-500/50 transition hover:scale-105 shadow-sm">
+                        <i class="fas fa-moon text-sm" id="themeIcon"></i>
+                    </button>
+                    <button onclick="openAuthModal('login')" class="px-5 py-2.5 glow-btn text-white rounded-2xl text-xs font-bold transition flex items-center gap-2 shadow-lg">
+                        <i class="fas fa-right-to-bracket"></i> <span>เข้าสู่ระบบ</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <header class="pt-32 pb-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full relative">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+            <!-- Hero Text ด้านซ้าย -->
+            <div class="lg:col-span-6 space-y-6 text-center lg:text-left">
+                <div class="inline-flex items-center gap-2 px-4 py-1.5 bg-blue-500/10 text-blue-700 dark:text-blue-300 rounded-full text-xs font-bold border border-blue-500/30 backdrop-blur-md shadow-sm">
+                    <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+                    <span>ระบบฝึกทำข้อสอบเสมือนจริง & วิเคราะห์จุดอ่อนเชิงลึก</span>
+                </div>
+                
+                <h1 class="text-4xl sm:text-5xl xl:text-6xl font-black text-slate-900 dark:text-white leading-[1.15] tracking-tight">
+                    รู้จุดอ่อนก่อนลงสนาม <br>
+                    อัปคะแนนพุ่งด้วย <br>
+                    <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-indigo-500 to-cyan-400">MockInsight</span>
+                </h1>
+                
+                <p class="text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-xl mx-auto lg:mx-0 font-normal leading-relaxed">
+                    แพลตฟอร์มฝึกทำข้อสอบจำลองจับเวลาจริง พร้อมระบบ <strong>Insight Analytics</strong> วิเคราะห์คะแนนรายบท เทียบสถิติกับผู้เข้าสอบคนอื่นทั้งประเทศ และจองเวลา Consult ปรึกษาอาจารย์ได้ในที่เดียว
+                </p>
+                
+                <!-- CTA Buttons -->
+                <div class="flex flex-wrap justify-center lg:justify-start gap-3.5 pt-2">
+                    <button onclick="openAuthModal('register')" class="px-7 py-4 glow-btn text-white rounded-2xl font-bold text-sm transition flex items-center gap-2.5 shadow-xl shadow-blue-500/30">
+                        <i class="fas fa-user-plus"></i> สมัครสมาชิกฟรี
+                    </button>
+                    <button onclick="openAuthModal('login')" class="px-7 py-4 glass-card hover:bg-blue-500/10 text-slate-800 dark:text-white rounded-2xl font-bold text-sm transition border border-blue-500/30 flex items-center gap-2">
+                        <i class="fas fa-right-to-bracket text-blue-500"></i> เข้าสู่ระบบเรียน
+                    </button>
+                </div>
+
+                <!-- Mini Trust Metrics -->
+                <div class="grid grid-cols-3 gap-4 pt-6 border-t border-slate-200/70 dark:border-slate-800/80 max-w-md mx-auto lg:mx-0">
+                    <div>
+                        <p class="text-xl sm:text-2xl font-black text-blue-600 dark:text-cyan-400">100%</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">จับเวลาเสมือนจริง</p>
+                    </div>
+                    <div>
+                        <p class="text-xl sm:text-2xl font-black text-indigo-600 dark:text-blue-400">Insight</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">วิเคราะห์จุดอ่อนรายบท</p>
+                    </div>
+                    <div>
+                        <p class="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">1-on-1</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">จอง Consult อาจารย์</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Interactive Dashboard Mockup ด้านขวา -->
+            <div class="lg:col-span-6 relative flex justify-center">
+                <div class="w-full max-w-lg relative">
+                    <!-- การ์ดหลัก: กราฟวิเคราะห์คะแนนเทียบกลุ่มผู้เข้าสอบ -->
+                    <div class="glass-card rounded-[2rem] p-6 sm:p-7 border border-blue-500/30 shadow-2xl relative z-10">
+                        <!-- Header ของการ์ดจำลอง -->
+                        <div class="flex items-center justify-between mb-6">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#01194F] to-blue-600 text-white flex items-center justify-center shadow-md">
+                                    <i class="fas fa-book-open text-sm"></i>
+                                </div>
+                                <div>
+                                    <h3 class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white">รายงานผลสอบ Mock Test #01</h3>
+                                    <p class="text-[11px] text-slate-400">เปรียบเทียบสถิติผู้เข้าสอบทั้งหมด 1,240 คน</p>
+                                </div>
+                            </div>
+                            <span class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[11px] font-extrabold border border-emerald-500/30">
+                                Top 5% (Percentile 95)
+                            </span>
+                        </div>
+
+                        <!-- แถบสลับโหมดดูตัวอย่างข้อมูล (Interactive Demo Tabs) -->
+                        <div class="flex gap-1.5 glass-input p-1 rounded-xl mb-5 text-[11px] font-bold">
+                            <button type="button" onclick="updateDemoChart('all')" id="demoTabAll" class="flex-1 py-1.5 rounded-lg bg-blue-600 text-white shadow-sm transition">
+                                เทียบค่าเฉลี่ยรวม
+                            </button>
+                            <button type="button" onclick="updateDemoChart('topic')" id="demoTabTopic" class="flex-1 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-blue-500 transition">
+                                แยกรายบทเรียน
+                            </button>
+                        </div>
+
+                        <!-- กราฟแท่งเปรียบเทียบสถิติ -->
+                        <div class="bg-slate-50/80 dark:bg-[#050b1f]/90 rounded-2xl p-5 border border-blue-500/15">
+                            <div class="flex justify-between items-end mb-3">
+                                <div>
+                                    <span class="text-[11px] text-slate-400 block" id="demoChartSubtitle">คะแนนของคุณเทียบกับค่าเฉลี่ย (Mean)</span>
+                                    <span class="text-2xl font-black text-blue-600 dark:text-cyan-400" id="demoChartScore">84.5 <span class="text-xs font-medium text-slate-400">/ 100 คะแนน</span></span>
+                                </div>
+                                <div class="text-right text-[11px]">
+                                    <span class="text-slate-400 block">ค่าเฉลี่ยผู้สอบ: <strong class="text-slate-700 dark:text-slate-200" id="demoChartMean">58.2</strong></span>
+                                    <span class="text-emerald-500 font-bold" id="demoChartDiff">+26.3 สูงกว่าค่าเฉลี่ย</span>
+                                </div>
+                            </div>
+
+                            <!-- แท่งกราฟ 5 แท่ง -->
+                            <div class="h-36 flex items-end justify-between gap-3 pt-4 px-2 border-b border-slate-200 dark:border-slate-800">
+                                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                                    <span class="text-[10px] font-bold text-slate-400" id="valBar1">42</span>
+                                    <div id="bar1" class="chart-bar w-full bg-slate-300 dark:bg-slate-700 rounded-t-xl" style="height: 42%;"></div>
+                                </div>
+                                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                                    <span class="text-[10px] font-bold text-slate-400" id="valBar2">58</span>
+                                    <div id="bar2" class="chart-bar w-full bg-blue-400/50 dark:bg-blue-800/60 rounded-t-xl" style="height: 58%;"></div>
+                                </div>
+                                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                                    <span class="text-[10px] font-bold text-blue-600 dark:text-cyan-300" id="valBar3">84.5</span>
+                                    <div id="bar3" class="chart-bar w-full bg-gradient-to-t from-blue-600 to-cyan-400 rounded-t-xl shadow-lg shadow-blue-500/40" style="height: 85%;"></div>
+                                </div>
+                                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                                    <span class="text-[10px] font-bold text-slate-400" id="valBar4">71</span>
+                                    <div id="bar4" class="chart-bar w-full bg-indigo-400/50 dark:bg-indigo-800/60 rounded-t-xl" style="height: 71%;"></div>
+                                </div>
+                                <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                                    <span class="text-[10px] font-bold text-slate-400" id="valBar5">92</span>
+                                    <div id="bar5" class="chart-bar w-full bg-slate-300 dark:bg-slate-700 rounded-t-xl" style="height: 92%;"></div>
+                                </div>
+                            </div>
+                            <div class="flex justify-between text-[10px] font-semibold text-slate-400 pt-2 px-1" id="demoChartLabels">
+                                <span>ต่ำสุด</span>
+                                <span>ค่าเฉลี่ย</span>
+                                <span class="text-blue-600 dark:text-cyan-400 font-bold">คะแนนคุณ</span>
+                                <span>Top 20%</span>
+                                <span>สูงสุด</span>
+                            </div>
+                        </div>
+
+                        <!-- แถบแนะนำจุดที่ควรทบทวน -->
+                        <div class="mt-4 flex items-center justify-between gap-3 bg-blue-500/10 border border-blue-500/20 rounded-2xl p-3.5">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 text-xs">
+                                    <i class="fas fa-lightbulb"></i>
+                                </div>
+                                <div class="text-[11px]">
+                                    <p class="font-bold text-slate-800 dark:text-white">Insight แนะนำ: ควรทบทวน "บทที่ 3 การวิเคราะห์"</p>
+                                    <p class="text-slate-500 dark:text-slate-400">คลิกเพื่อดูเทปสอนเสริมหรือจองเวลา Consult</p>
+                                </div>
+                            </div>
+                            <span class="text-blue-600 dark:text-cyan-400 text-xs font-bold shrink-0"><i class="fas fa-arrow-right"></i></span>
+                        </div>
+                    </div>
+
+                    <!-- Floating Badge มุมซ้ายบน -->
+                    <div class="hidden sm:flex items-center gap-2.5 glass-card px-4 py-2.5 rounded-2xl border border-blue-500/30 shadow-xl absolute -top-5 -left-6 z-20 floating-element">
+                        <div class="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center text-xs">
+                            <i class="fas fa-stopwatch"></i>
+                        </div>
+                        <div>
+                            <p class="text-[10px] text-slate-400 font-medium">โหมดจับเวลาสอบจริง</p>
+                            <p class="text-xs font-black text-slate-800 dark:text-white">01 : 29 : 45</p>
+                        </div>
+                    </div>
+
+                    <!-- Floating Badge มุมขวาล่าง -->
+                    <div class="hidden sm:flex items-center gap-2.5 glass-card px-4 py-2.5 rounded-2xl border border-emerald-500/30 shadow-xl absolute -bottom-5 -right-4 z-20 floating-delayed">
+                        <div class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center text-xs">
+                            <i class="fas fa-calendar-check"></i>
+                        </div>
+                        <div>
+                            <p class="text-[10px] text-slate-400 font-medium">Consult Hub</p>
+                            <p class="text-xs font-black text-slate-800 dark:text-white">จองคิวปรึกษาได้ทันที</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Features Section (Bento Grid Layout) -->
+    <section id="featuresSection" class="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+        <div class="text-center max-w-2xl mx-auto mb-14 space-y-3">
+            <span class="text-xs font-bold text-blue-600 dark:text-cyan-400 tracking-wider uppercase bg-blue-500/10 px-4 py-1.5 rounded-full border border-blue-500/30">
+                PLATFORM FEATURES
+            </span>
+            <h2 class="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
+                ทำไมต้องฝึกฝนกับ <span class="text-blue-600 dark:text-cyan-400">MockInsight</span> ?
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                ครบทุกเครื่องมือที่ช่วยให้การเตรียมสอบมีทิศทางชัดเจน วัดผลได้จริง และไม่เสียเวลาอ่านหลงทาง
+            </p>
+        </div>
+
+        <!-- Bento Grid 6 Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Feature 1: สนามสอบจำลอง -->
+            <div class="glass-card glass-card-hover p-7 rounded-[2rem] border border-blue-500/20 flex flex-col justify-between">
+                <div>
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white flex items-center justify-center text-lg shadow-lg shadow-blue-500/30 mb-5">
+                        <i class="fas fa-laptop-code"></i>
+                    </div>
+                    <h3 class="text-lg font-extrabold text-slate-900 dark:text-white mb-2">สนามสอบเสมือนจริง (Mock Exam)</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        คลังข้อสอบคุณภาพที่ออกแบบตามโครงสร้างข้อสอบจริง พร้อมระบบนับถอยหลังจับเวลา ฝึกบริหารเวลาและลดความตื่นเต้นก่อนลงสนามจริง
+                    </p>
+                </div>
+                <div class="mt-5 pt-4 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center gap-2 text-[11px] font-bold text-blue-600 dark:text-cyan-400">
+                    <i class="fas fa-check-circle"></i> ตรวจผลอัตโนมัติทันทีหลังส่งคำตอบ
+                </div>
+            </div>
+
+            <!-- Feature 2: วิเคราะห์เทียบนักเรียนคนอื่น (Highlight Card) -->
+            <div class="glass-card glass-card-hover p-7 rounded-[2rem] border-2 border-blue-500/40 relative overflow-hidden flex flex-col justify-between bg-gradient-to-b from-blue-50/60 to-white/90 dark:from-[#01194F]/60 dark:to-[#090d1a]/90">
+                <div class="absolute top-4 right-4 px-2.5 py-1 rounded-full bg-blue-600 text-white text-[10px] font-bold shadow">
+                    ไฮไลต์เด่น
+                </div>
+                <div>
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-500 text-white flex items-center justify-center text-lg shadow-lg shadow-indigo-500/30 mb-5">
+                        <i class="fas fa-chart-column"></i>
+                    </div>
+                    <h3 class="text-lg font-extrabold text-slate-900 dark:text-white mb-2">เทียบสถิติกับผู้เข้าสอบทั้งหมด</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        เห็นตำแหน่งของตัวเองชัดเจนด้วยกราฟแสดงการกระจายคะแนน ค่าเฉลี่ย (Mean), คะแนนสูงสุด-ต่ำสุด และอันดับเปอร์เซ็นไทล์เทียบกับเพื่อนที่สอบชุดเดียวกัน
+                    </p>
+                </div>
+                <div class="mt-5 pt-4 border-t border-blue-500/20 flex items-center gap-2 text-[11px] font-bold text-indigo-600 dark:text-cyan-300">
+                    <i class="fas fa-chart-line"></i> กราฟสถิติเชิงลึกอัปเดตแบบเรียลไทม์
+                </div>
+            </div>
+
+            <!-- Feature 3: Insight วิเคราะห์จุดอ่อนรายบท -->
+            <div class="glass-card glass-card-hover p-7 rounded-[2rem] border border-blue-500/20 flex flex-col justify-between">
+                <div>
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-teal-500 text-white flex items-center justify-center text-lg shadow-lg shadow-cyan-500/30 mb-5">
+                        <i class="fas fa-brain"></i>
+                    </div>
+                    <h3 class="text-lg font-extrabold text-slate-900 dark:text-white mb-2">วิเคราะห์จุดอ่อน-จุดแข็งรายบท</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        เจาะลึกความแม่นยำแยกตามรายวิชาและบทเรียนย่อย บอกทันทีว่าเรื่องไหนทำได้ดีแล้ว และเรื่องไหนที่ทำผิดบ่อยจนควรรีบเก็บคะแนนเพิ่ม
+                    </p>
+                </div>
+                <div class="mt-5 pt-4 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center gap-2 text-[11px] font-bold text-teal-600 dark:text-teal-400">
+                    <i class="fas fa-bullseye"></i> โฟกัสถูกจุด อ่านหนังสือตรงเป้า
+                </div>
+            </div>
+
+            <!-- Feature 4: จองเวลา Consult -->
+            <div class="glass-card glass-card-hover p-7 rounded-[2rem] border border-blue-500/20 flex flex-col justify-between">
+                <div>
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-green-600 text-white flex items-center justify-center text-lg shadow-lg shadow-emerald-500/30 mb-5">
+                        <i class="fas fa-calendar-check"></i>
+                    </div>
+                    <h3 class="text-lg font-extrabold text-slate-900 dark:text-white mb-2">จองเวลา Consult ปรึกษาอาจารย์</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        สงสัยโจทย์ข้อไหนหรืออยากวางแผนการอ่านสอบ เลือกวันและช่วงเวลาที่ว่างผ่านปฏิทินในระบบเพื่อเข้าพบและรับคำแนะนำจากอาจารย์ได้โดยตรง
+                    </p>
+                </div>
+                <div class="mt-5 pt-4 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center gap-2 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                    <i class="fas fa-clock"></i> ตรวจสอบคิวว่างและจองได้ตลอด 24 ชม.
+                </div>
+            </div>
+
+            <!-- Feature 5: เทปเรียนย้อนหลัง & คลังเอกสาร -->
+            <div class="glass-card glass-card-hover p-7 rounded-[2rem] border border-blue-500/20 flex flex-col justify-between">
+                <div>
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-rose-500 to-pink-600 text-white flex items-center justify-center text-lg shadow-lg shadow-rose-500/30 mb-5">
+                        <i class="fas fa-play-circle"></i>
+                    </div>
+                    <h3 class="text-lg font-extrabold text-slate-900 dark:text-white mb-2">เทปเรียนย้อนหลัง & คลังเอกสาร</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        ทบทวนบทเรียนและเฉลยละเอียดได้ทุกที่ทุกเวลาผ่านระบบ Video Vault จัดหมวดหมู่ตามคอร์สเรียนอย่างเป็นระเบียบ พร้อมดาวน์โหลดชีทประกอบการเรียน
+                    </p>
+                </div>
+                <div class="mt-5 pt-4 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center gap-2 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                    <i class="fas fa-file-pdf"></i> ครบทั้งวิดีโอเฉลยและเอกสารสรุป
+                </div>
+            </div>
+
+            <!-- Feature 6: บันทึกสถิติและพัฒนาการ -->
+            <div class="glass-card glass-card-hover p-7 rounded-[2rem] border border-blue-500/20 flex flex-col justify-between">
+                <div>
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center text-lg shadow-lg shadow-amber-500/30 mb-5">
+                        <i class="fas fa-trophy"></i>
+                    </div>
+                    <h3 class="text-lg font-extrabold text-slate-900 dark:text-white mb-2">บันทึกประวัติและกราฟพัฒนาการ</h3>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        เก็บประวัติการสอบทุกครั้งไว้ในโปรไฟล์ส่วนตัว ดูแนวโน้มคะแนนที่เพิ่มขึ้นในแต่ละสัปดาห์เพื่อสร้างความมั่นใจก่อนถึงวันสอบจริง
+                    </p>
+                </div>
+                <div class="mt-5 pt-4 border-t border-slate-200/60 dark:border-slate-800/80 flex items-center gap-2 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                    <i class="fas fa-shield-halved"></i> ข้อมูลปลอดภัย 100% เป็นส่วนตัว
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Courses Showcase Section -->
+    <section id="coursesSection" class="py-20 glass-card border-y border-blue-500/20">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
+                <div class="space-y-2">
+                    <span class="text-xs font-bold text-blue-600 dark:text-cyan-400 tracking-wider uppercase bg-blue-500/10 px-3.5 py-1.5 rounded-full border border-blue-500/30">
+                        COURSES & MOCK PACKAGES
+                    </span>
+                    <h2 class="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">คอร์สเรียนและชุดข้อสอบแนะนำ</h2>
+                    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">เลือกเส้นทางความสำเร็จของคุณ แล้วเริ่มฝึกทำข้อสอบและวิเคราะห์ผลได้ทันที</p>
+                </div>
+                <a href="catalog.html" class="inline-flex items-center gap-2 text-xs font-bold text-blue-600 dark:text-cyan-400 hover:underline">
+                    ดูคอร์สทั้งหมดในแคตตาล็อก <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+
+            <div id="landingCoursesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div class="glass-card p-12 rounded-3xl text-center text-slate-400 col-span-full">
+                    <i class="fas fa-spinner fa-spin text-3xl mb-3 text-blue-600"></i>
+                    <p class="text-sm font-medium">กำลังโหลดข้อมูลคอร์สเรียน...</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Bottom CTA Banner -->
+    <section class="py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+        <div class="rounded-[2.5rem] bg-gradient-to-r from-[#01194F] via-blue-900 to-blue-700 p-8 sm:p-12 text-white shadow-2xl border border-blue-400/30 relative overflow-hidden flex flex-col lg:flex-row items-center justify-between gap-8">
+            <div class="absolute -right-10 -bottom-10 w-64 h-64 bg-cyan-400/20 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="space-y-3 text-center lg:text-left z-10 max-w-xl">
+                <h2 class="text-2xl sm:text-3xl font-black leading-tight">พร้อมวัดระดับและค้นหาจุดอ่อนของคุณแล้วหรือยัง?</h2>
+                <p class="text-xs sm:text-sm text-blue-100/90 font-light">
+                    สมัครสมาชิกฟรีวันนี้ เพื่อทดลองใช้งานระบบสอบจำลอง ดูกราฟวิเคราะห์สถิติ และวางแผนการเรียนอย่างมืออาชีพ
+                </p>
+            </div>
+            <div class="flex flex-wrap justify-center gap-3 z-10 shrink-0">
+                <button onclick="openAuthModal('register')" class="px-7 py-3.5 bg-white text-[#01194F] hover:bg-blue-50 rounded-2xl font-extrabold text-xs sm:text-sm transition shadow-xl flex items-center gap-2">
+                    <i class="fas fa-user-plus text-blue-600"></i> สมัครสมาชิกเลย
+                </button>
+                <button onclick="openAuthModal('login')" class="px-7 py-3.5 bg-blue-950/60 hover:bg-blue-950/80 text-white border border-blue-300/30 rounded-2xl font-bold text-xs sm:text-sm transition flex items-center gap-2">
+                    <i class="fas fa-right-to-bracket"></i> เข้าสู่ระบบ
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="mt-8 border-t border-slate-200/60 dark:border-slate-800/80 bg-white/40 dark:bg-darkbox/40 backdrop-blur-xl py-12 text-slate-600 dark:text-slate-400 text-xs transition-colors">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-8 items-center text-center md:text-left">
+            <div>
+                <div class="flex items-center justify-center md:justify-start gap-3 mb-3">
+                    <div class="w-9 h-9 rounded-xl shadow border border-blue-500/40 bg-gradient-to-tr from-[#01194F] to-blue-600 flex items-center justify-center text-white">
+                        <i class="fas fa-book-open text-xs"></i>
+                    </div>
+                    <span class="font-extrabold text-sm text-slate-900 dark:text-white tracking-wider">MockInsight</span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">ระบบฝึกทำข้อสอบจำลองและวิเคราะห์สถิติการเรียนรู้เชิงลึก</p>
+            </div>
+            <div class="space-y-1.5 text-[11px]">
+                <p class="font-bold text-slate-700 dark:text-slate-300 mb-1"><i class="fas fa-address-book text-blue-500 mr-1"></i> ช่องทางการติดต่อ</p>
+                <p><i class="fas fa-phone-alt text-blue-500 mr-1.5 w-4"></i> เบอร์โทรศัพท์ : 0984050709</p>
+                <p><i class="fab fa-line text-emerald-500 mr-1.5 w-4"></i> LINE ID : dreambaa</p>
+                <p><i class="fab fa-facebook text-blue-600 mr-1.5 w-4"></i> Facebook : <a href="https://www.facebook.com/p/ไทย-สังคมยาก-แต่เราเก่งค่ะ-BY-ครูดรีม-61585979912512/" target="_blank" class="text-blue-500 hover:underline">ไทย-สังคมยากแต่เราเก่งค่ะ BY ครูดรีม</a></p>
+            </div>
+            <div class="md:text-right text-[11px] text-slate-500 dark:text-slate-400 space-y-1">
+                <p>&copy; 2026 MockInsight. All rights reserved.</p>
+                <p class="space-x-2">
+                    <button onclick="openTermsModal()" class="text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 font-bold transition underline">ข้อกำหนดและเงื่อนไข</button>
+                    <span class="text-slate-400">|</span>
+                    <button onclick="openPrivacyModal()" class="text-blue-600 dark:text-blue-400 hover:text-blue-500 dark:hover:text-blue-300 font-bold transition underline">นโยบายความเป็นส่วนตัว</button>
+                </p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Auth Modal -->
+    <div id="authModal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-card w-full max-w-lg p-8 pt-14 rounded-[2.5rem] shadow-2xl relative max-h-[90vh] overflow-y-auto border border-blue-500/30">
+            <button onclick="closeAuthModal()" class="absolute top-5 right-5 w-10 h-10 flex items-center justify-center rounded-2xl glass-input text-slate-500 hover:text-red-500 transition shadow-md z-20">
+                <i class="fas fa-xmark text-sm font-bold"></i>
+            </button>
+
+            <!-- Brand Mini Header in Modal -->
+            <div class="flex items-center justify-center gap-2.5 mb-5">
+                <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#01194F] to-blue-600 text-white flex items-center justify-center text-xs shadow">
+                    <i class="fas fa-book-open"></i>
+                </div>
+                <span class="font-black text-base text-slate-900 dark:text-white tracking-wide">MockInsight</span>
+            </div>
+
+            <div class="flex gap-2 mb-6 glass-input p-1.5 rounded-2xl border border-blue-500/20">
+                <button type="button" onclick="switchAuthTab('login')" id="tabLoginBtn" class="flex-1 py-2.5 rounded-xl text-xs font-bold transition glow-btn text-white shadow-sm">เข้าสู่ระบบ</button>
+                <button type="button" onclick="switchAuthTab('register')" id="tabRegBtn" class="flex-1 py-2.5 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-300">สมัครสมาชิก</button>
+            </div>
+
+            <!-- Login Form -->
+            <form id="loginForm" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">อีเมล หรือ Username (Email)</label>
+                    <input type="text" id="loginEmail" required placeholder="yourname@gmail.com" class="w-full px-4 py-3 glass-input rounded-2xl text-xs font-bold dark:text-white outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">รหัสผ่าน (Password)</label>
+                    <input type="password" id="loginPass" required placeholder="••••••••" class="w-full px-4 py-3 glass-input rounded-2xl text-xs dark:text-white outline-none focus:border-blue-500">
+                </div>
+                <button type="submit" class="w-full glow-btn text-white py-3.5 rounded-2xl font-bold text-xs transition shadow-lg shadow-blue-500/30">เข้าสู่ระบบ</button>
+            </form>
+
+            <!-- Register Form -->
+            <form id="regForm" class="space-y-3.5 hidden">
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">ชื่อจริง <span class="text-rose-500">*</span></label>
+                        <input type="text" id="regFirstName" required placeholder="ชื่อจริง" class="w-full px-3 py-2.5 glass-input rounded-2xl text-xs dark:text-white outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">นามสกุล <span class="text-rose-500">*</span></label>
+                        <input type="text" id="regLastName" required placeholder="นามสกุล" class="w-full px-3 py-2.5 glass-input rounded-2xl text-xs dark:text-white outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">อีเมล (Gmail) <span class="text-rose-500">*</span></label>
+                    <input type="email" id="regEmail" required placeholder="yourname@gmail.com" class="w-full px-3.5 py-2.5 glass-input rounded-2xl text-xs dark:text-white outline-none focus:border-blue-500">
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">ชื่อเล่น <span class="text-rose-500">*</span></label>
+                        <input type="text" id="regNickname" required placeholder="ชื่อเล่น" class="w-full px-3 py-2.5 glass-input rounded-2xl text-xs dark:text-white outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">ระดับชั้น <span class="text-rose-500">*</span></label>
+                        <input type="text" id="regGradeLevel" required placeholder="เช่น ม.3/1" class="w-full px-3 py-2.5 glass-input rounded-2xl text-xs dark:text-white outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">เพศ <span class="text-rose-500">*</span></label>
+                        <select id="regGender" required class="w-full px-3 py-2.5 glass-input rounded-2xl text-xs dark:text-white outline-none focus:border-blue-500 font-bold cursor-pointer">
+                            <option value="" disabled selected>-- เลือกเพศ --</option>
+                            <option value="ชาย">ชาย</option>
+                            <option value="หญิง">หญิง</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">เบอร์โทร <span class="text-rose-500">*</span></label>
+                        <input type="tel" id="regPhone" required placeholder="089xxxxxxx" class="w-full px-3 py-2.5 glass-input rounded-2xl text-xs dark:text-white outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">โรงเรียน <span class="text-rose-500">*</span></label>
+                        <input type="text" id="regSchool" required placeholder="ชื่อโรงเรียน" class="w-full px-3 py-2.5 glass-input rounded-2xl text-xs dark:text-white outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">LINE ID <span class="text-rose-500">*</span></label>
+                        <input type="text" id="regLineId" required placeholder="@line_id" class="w-full px-3 py-2.5 glass-input rounded-2xl text-xs dark:text-white outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">ตั้งรหัสผ่าน (Password) <span class="text-rose-500">*</span></label>
+                    <input type="password" id="regPass" required placeholder="••••••••" class="w-full px-3.5 py-2.5 glass-input rounded-2xl text-xs dark:text-white outline-none focus:border-blue-500">
+                </div>
+
+                <!-- ยอมรับเงื่อนไขและนโยบายความเป็นส่วนตัว -->
+                <div class="flex items-start gap-2 pt-1">
+                    <input type="checkbox" id="regAcceptTerms" required class="mt-0.5 w-4 h-4 text-blue-600 rounded focus:ring-blue-500 cursor-pointer">
+                    <label for="regAcceptTerms" class="text-[11px] text-slate-600 dark:text-slate-400">
+                        ฉันยอมรับ <button type="button" onclick="openTermsModal()" class="text-blue-500 underline font-bold">ข้อกำหนดและเงื่อนไข</button> และ <button type="button" onclick="openPrivacyModal()" class="text-blue-500 underline font-bold">นโยบายความเป็นส่วนตัว</button> ของ MockInsight
+                    </label>
+                </div>
+
+                <button type="submit" class="w-full glow-btn text-white py-3.5 rounded-2xl font-bold text-xs transition shadow-lg shadow-blue-500/30 mt-2">
+                    สมัครสมาชิก
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
+        const mySupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // Dark / Light Mode Toggle
+        const htmlElement = document.documentElement;
+        const themeIcon = document.getElementById('themeIcon');
+        if (localStorage.getItem('theme') === 'dark') {
+            htmlElement.classList.add('dark');
+            themeIcon.classList.replace('fa-moon', 'fa-sun');
+        }
+        document.getElementById('themeToggle').addEventListener('click', () => {
+            htmlElement.classList.toggle('dark');
+            const isDark = htmlElement.classList.contains('dark');
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+            themeIcon.classList.replace(isDark ? 'fa-moon' : 'fa-sun', isDark ? 'fa-sun' : 'fa-moon');
+        });
+
+        function isDarkMode() {
+            return document.documentElement.classList.contains('dark');
+        }
+
+        // Interactive Demo Chart Switcher in Hero Section
+        function updateDemoChart(mode) {
+            const tabAll = document.getElementById('demoTabAll');
+            const tabTopic = document.getElementById('demoTabTopic');
+            const subtitle = document.getElementById('demoChartSubtitle');
+            const score = document.getElementById('demoChartScore');
+            const mean = document.getElementById('demoChartMean');
+            const diff = document.getElementById('demoChartDiff');
+            const labels = document.getElementById('demoChartLabels');
+
+            const bars = [
+                { el: document.getElementById('bar1'), val: document.getElementById('valBar1') },
+                { el: document.getElementById('bar2'), val: document.getElementById('valBar2') },
+                { el: document.getElementById('bar3'), val: document.getElementById('valBar3') },
+                { el: document.getElementById('bar4'), val: document.getElementById('valBar4') },
+                { el: document.getElementById('bar5'), val: document.getElementById('valBar5') }
+            ];
+
+            if (mode === 'all') {
+                tabAll.className = 'flex-1 py-1.5 rounded-lg bg-blue-600 text-white shadow-sm transition';
+                tabTopic.className = 'flex-1 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-blue-500 transition';
+                subtitle.textContent = 'คะแนนของคุณเทียบกับค่าเฉลี่ย (Mean)';
+                score.innerHTML = '84.5 <span class="text-xs font-medium text-slate-400">/ 100 คะแนน</span>';
+                mean.textContent = '58.2';
+                diff.textContent = '+26.3 สูงกว่าค่าเฉลี่ย';
+                diff.className = 'text-emerald-500 font-bold';
+
+                const data = [42, 58, 84.5, 71, 92];
+                data.forEach((v, i) => {
+                    bars[i].el.style.height = `${v}%`;
+                    bars[i].val.textContent = v;
+                });
+                labels.innerHTML = `
+                    <span>ต่ำสุด</span>
+                    <span>ค่าเฉลี่ย</span>
+                    <span class="text-blue-600 dark:text-cyan-400 font-bold">คะแนนคุณ</span>
+                    <span>Top 20%</span>
+                    <span>สูงสุด</span>
+                `;
+            } else {
+                tabTopic.className = 'flex-1 py-1.5 rounded-lg bg-blue-600 text-white shadow-sm transition';
+                tabAll.className = 'flex-1 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-blue-500 transition';
+                subtitle.textContent = 'ความแม่นยำแยกตามบทเรียน (Accuracy %)';
+                score.innerHTML = '5 บท <span class="text-xs font-medium text-slate-400">วิเคราะห์ครบทุกหัวข้อ</span>';
+                mean.textContent = '78%';
+                diff.textContent = 'จุดอ่อน: บทที่ 3 (48%)';
+                diff.className = 'text-rose-500 font-bold';
+
+                const data = [90, 82, 48, 88, 95];
+                data.forEach((v, i) => {
+                    bars[i].el.style.height = `${v}%`;
+                    bars[i].val.textContent = `${v}%`;
+                });
+                labels.innerHTML = `
+                    <span>บทที่ 1</span>
+                    <span>บทที่ 2</span>
+                    <span class="text-rose-500 font-bold">บทที่ 3</span>
+                    <span>บทที่ 4</span>
+                    <span>บทที่ 5</span>
+                `;
+            }
+        }
+
+        // Terms & Conditions Modal
+        function openTermsModal() {
+            const dark = isDarkMode();
+            Swal.fire({
+                title: '<span class="text-lg font-black text-blue-500">ข้อกำหนดและเงื่อนไขการใช้งาน (Terms & Conditions)</span>',
+                html: `
+                    <div class="text-left text-xs space-y-3 max-h-[60vh] overflow-y-auto pr-2 ${dark ? 'text-slate-300' : 'text-slate-600'}">
+                        <p><strong>1. การยอมรับเงื่อนไข:</strong> การเข้าใช้งานเว็บไซต์ MockInsight และการสมัครสมาชิกถือว่าท่านได้อ่านและยอมรับข้อกำหนดเงื่อนไขทั้งหมดนี้แล้ว</p>
+                        <p><strong>2. บัญชีผู้ใช้งาน:</strong> สิทธิ์การใช้งานบัญชีเป็นของท่านแต่เพียงผู้เดียว ไม่อนุญาตให้แชร์รหัสผ่านหรือบัญชีผู้ใช้ให้ผู้อื่นใช้งานร่วมกัน</p>
+                        <p><strong>3. ทรัพย์สินทางปัญญา:</strong> ข้อสอบ วิดีโอ เอกสารประกอบการเรียน และข้อมูลสถิติทั้งหมดในระบบถือเป็นลิขสิทธิ์ของสถาบัน ห้ามมิให้มีการบันทึกหน้าจอ คัดลอก หรือเผยแพร่ต่อสาธารณะโดยไม่ได้รับอนุญาต</p>
+                        <p><strong>4. การระงับสิทธิ์:</strong> หากพบการละเมิดเงื่อนไขหรือการทุจริต ทางระบบขอสงวนสิทธิ์ในการระงับบัญชีผู้ใช้ทันทีโดยไม่ต้องแจ้งให้ทราบล่วงหน้า</p>
+                    </div>
+                `,
+                confirmButtonText: 'ปิด',
+                confirmButtonColor: '#3b82f6',
+                width: '600px',
+                background: dark ? '#090d1a' : '#ffffff',
+                color: dark ? '#f1f5f9' : '#1e293b'
+            });
+        }
+
+        // Privacy Policy Modal
+        function openPrivacyModal() {
+            const dark = isDarkMode();
+            Swal.fire({
+                title: '<span class="text-lg font-black text-blue-500">นโยบายความเป็นส่วนตัว (Privacy Policy)</span>',
+                html: `
+                    <div class="text-left text-xs space-y-3 max-h-[60vh] overflow-y-auto pr-2 ${dark ? 'text-slate-300' : 'text-slate-600'}">
+                        <p><strong>1. การเก็บรวบรวมข้อมูล:</strong> เราเก็บรวบรวมข้อมูลส่วนบุคคลของท่าน เช่น ชื่อ นามสกุล อีเมล เบอร์โทรศัพท์ และโรงเรียน เพื่อใช้ในการจัดการเรียนการสอนและวิเคราะห์สถิติการสอบ</p>
+                        <p><strong>2. การใช้ประโยชน์จากข้อมูล:</strong> ข้อมูลคะแนนสอบของท่านจะถูกนำไปประมวลผลเชิงสถิติแบบไม่ระบุตัวตน เพื่อเปรียบเทียบค่าเฉลี่ยและอันดับให้แก่ผู้เข้าสอบในระบบ</p>
+                        <p><strong>3. ความปลอดภัยของข้อมูล:</strong> เรามีมาตรการรักษาความปลอดภัยที่รัดกุม เพื่อป้องกันการเข้าถึงหรือเปิดเผยข้อมูลส่วนบุคคลโดยไม่ได้รับอนุญาต</p>
+                        <p><strong>4. สิทธิของเจ้าของข้อมูล:</strong> ท่านมีสิทธิในการขอเข้าถึง แก้ไข หรือลบข้อมูลส่วนบุคคลของท่านได้โดยติดต่อผ่านช่องทางสนับสนุนของระบบ</p>
+                    </div>
+                `,
+                confirmButtonText: 'ปิด',
+                confirmButtonColor: '#3b82f6',
+                width: '600px',
+                background: dark ? '#090d1a' : '#ffffff',
+                color: dark ? '#f1f5f9' : '#1e293b'
+            });
+        }
+
+        // Load Courses from Supabase
+        async function loadLandingCourses() {
+            const grid = document.getElementById('landingCoursesGrid');
+            try {
+                const { data: courses, error } = await mySupabase.from('course_packages').select('*').order('created_at', { ascending: false });
+                if (error || !courses || courses.length === 0) {
+                    grid.innerHTML = `<div class="glass-card p-12 rounded-3xl text-center text-slate-400 col-span-full">กำลังเตรียมชุดข้อสอบและหลักสูตรใหม่เร็ว ๆ นี้</div>`;
+                    return;
+                }
+
+                grid.innerHTML = courses.map(c => {
+                    const title = c.title || 'คอร์สเรียนและข้อสอบจำลอง';
+                    const code = c.code ? `รหัส: ${c.code}` : 'MOCK & COURSE';
+                    const desc = c.description || 'ฝึกทำข้อสอบเสมือนจริง พร้อมวิเคราะห์สถิติเชิงลึก';
+                    const price = c.price ? `฿${Number(c.price).toLocaleString()}` : 'ลงทะเบียนเรียน';
+                    const origPrice = c.original_price ? `฿${Number(c.original_price).toLocaleString()}` : '';
+                    let imgList = Array.isArray(c.images) && c.images.length > 0 ? c.images : [c.image_url || 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&auto=format&fit=crop&q=60'];
+                    
+                    return `
+                        <div class="glass-card glass-card-hover rounded-[2rem] overflow-hidden flex flex-col justify-between group border border-blue-500/20">
+                            <div>
+                                <div class="relative aspect-video overflow-hidden bg-slate-900/5 dark:bg-slate-800/50 flex items-center justify-center p-2">
+                                    <img src="${imgList[0]}" class="w-full h-full object-contain rounded-2xl group-hover:scale-105 transition-transform duration-500">
+                                    <div class="absolute top-3 left-3 bg-[#01194F]/85 backdrop-blur-md text-cyan-300 text-[10px] font-bold px-3 py-1 rounded-xl border border-blue-500/30">${code}</div>
+                                </div>
+                                <div class="p-6 space-y-2.5">
+                                    <h3 class="font-bold text-base text-slate-900 dark:text-white line-clamp-1 group-hover:text-blue-500 transition-colors">${title}</h3>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-lg font-black text-blue-600 dark:text-cyan-400">${price}</span>
+                                        ${origPrice ? `<span class="text-xs text-slate-400 line-through">${origPrice}</span>` : ''}
+                                    </div>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 font-light">${desc}</p>
+                                </div>
+                            </div>
+                            <div class="p-6 pt-0 border-t border-slate-100/50 dark:border-slate-800/50 mt-4">
+                                <a href="catalog.html" class="w-full py-3 glow-btn text-white rounded-2xl text-xs font-bold transition block text-center shadow-md">
+                                    ดูรายละเอียด & สมัครเรียน <i class="fas fa-arrow-right ml-1"></i>
+                                </a>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (err) {
+                grid.innerHTML = `<div class="glass-card p-12 rounded-3xl text-center text-slate-400 col-span-full">ไม่สามารถโหลดข้อมูลคอร์สเรียนได้</div>`;
+            }
+        }
+
+        // Auth Modal Controls
+        function openAuthModal(mode = 'login') {
+            document.getElementById('authModal').classList.remove('hidden');
+            switchAuthTab(mode);
+        }
+        function closeAuthModal() { document.getElementById('authModal').classList.add('hidden'); }
+
+        function switchAuthTab(mode) {
+            const loginBtn = document.getElementById('tabLoginBtn');
+            const regBtn = document.getElementById('tabRegBtn');
+            const loginForm = document.getElementById('loginForm');
+            const regForm = document.getElementById('regForm');
+
+            if (mode === 'login') {
+                loginBtn.className = 'flex-1 py-2.5 rounded-xl text-xs font-bold transition glow-btn text-white shadow-sm';
+                regBtn.className = 'flex-1 py-2.5 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-300';
+                loginForm.classList.remove('hidden');
+                regForm.classList.add('hidden');
+            } else {
+                regBtn.className = 'flex-1 py-2.5 rounded-xl text-xs font-bold transition glow-btn text-white shadow-sm';
+                loginBtn.className = 'flex-1 py-2.5 rounded-xl text-xs font-bold transition text-slate-600 dark:text-slate-300';
+                regForm.classList.remove('hidden');
+                loginForm.classList.add('hidden');
+            }
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value.trim();
+            const password = document.getElementById('loginPass').value;
+            Swal.fire({ title: 'กำลังเข้าสู่ระบบ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            
+            const { data, error } = await mySupabase.auth.signInWithPassword({ email, password });
+            if (error || !data.user) {
+                Swal.fire({ icon: 'error', title: 'เข้าสู่ระบบไม่สำเร็จ', text: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' });
+                return;
+            }
+            window.location.replace('student.html');
+        });
+
+        document.getElementById('regForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const acceptTerms = document.getElementById('regAcceptTerms').checked;
+            if (!acceptTerms) {
+                Swal.fire({ icon: 'warning', title: 'โปรดยอมรับเงื่อนไข', text: 'กรุณากดยอมรับข้อกำหนดและเงื่อนไขก่อนสมัครสมาชิก' });
+                return;
+            }
+
+            const firstName = document.getElementById('regFirstName').value.trim();
+            const lastName = document.getElementById('regLastName').value.trim();
+            const email = document.getElementById('regEmail').value.trim();
+            const nickname = document.getElementById('regNickname').value.trim();
+            const gradeLevel = document.getElementById('regGradeLevel').value.trim();
+            const gender = document.getElementById('regGender').value;
+            const phone = document.getElementById('regPhone').value.trim();
+            const school = document.getElementById('regSchool').value.trim();
+            const lineId = document.getElementById('regLineId').value.trim();
+            const password = document.getElementById('regPass').value;
+            
+            Swal.fire({ title: 'กำลังสร้างบัญชี...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            
+            const { data, error } = await mySupabase.auth.signUp({ 
+                email, 
+                password,
+                options: { data: { full_name: `${firstName} ${lastName}` } }
+            });
+
+            if (error) {
+                Swal.fire({ icon: 'error', title: 'สมัครสมาชิกไม่สำเร็จ', text: error.message });
+                return;
+            }
+
+            if (data.user) {
+                await mySupabase.from('profiles').upsert([{
+                    id: data.user.id,
+                    username: email,
+                    email: email,
+                    first_name: firstName,
+                    last_name: lastName,
+                    full_name: `${firstName} ${lastName}`,
+                    nickname: nickname,
+                    grade_level: gradeLevel,
+                    gender: gender,
+                    phone: phone,
+                    school: school,
+                    line_id: lineId,
+                    role: 'student',
+                    account_type: 'external_student',
+                    accepted_terms: true
+                }]);
+            }
+
+            Swal.fire({ 
+                icon: 'success', 
+                title: 'สมัครสมาชิกสำเร็จ!', 
+                text: 'ยินดีต้อนรับสู่ MockInsight', 
+                timer: 1500, 
+                showConfirmButton: false 
+            }).then(() => {
+                window.location.replace('catalog.html');
+            });
+        });
+
+        loadLandingCourses();
+    </script>
+</body>
+</html>
