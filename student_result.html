@@ -293,7 +293,7 @@
 
     <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-20 sm:pt-24 space-y-5">
 
-        <!-- Hero Banner (Synced with student_result gradient banner + Admin actions & summary pills) -->
+        <!-- Hero Banner -->
         <section class="hitech-card p-5 sm:p-7 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-700 text-white shadow-xl shadow-sky-500/10 relative overflow-hidden space-y-4">
             <div class="absolute -right-16 -bottom-16 w-64 h-64 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>
 
@@ -358,7 +358,7 @@
             </div>
         </section>
 
-        <!-- 5 KPI Metric Cards (Synced with student_result metric card style) -->
+        <!-- 5 KPI Metric Cards -->
         <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <div onclick="openStudentListModal('submitted')" class="hitech-card p-3.5 sm:p-4 rounded-2xl flex items-center gap-3 border-l-4 border-l-emerald-500 cursor-pointer hover:border-sky-500">
                 <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center font-bold text-sm shrink-0">
@@ -566,7 +566,7 @@
             </div>
         </section>
 
-        <!-- Section 5: Filter Bar & Student Submissions Table (Synced with student_result filter bar + table) -->
+        <!-- Section 5: Filter Bar & Student Submissions Table -->
         <section class="hitech-card p-4 sm:p-6 rounded-2xl sm:rounded-3xl space-y-4">
             <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
                 <div class="min-w-0">
@@ -621,7 +621,7 @@
 
     </main>
 
-    <!-- Footer (Synced with student_result footer) -->
+    <!-- Footer -->
     <footer class="max-w-7xl mx-auto px-3 sm:px-6 py-6 mt-12 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-center text-xs text-slate-500 gap-2">
         <div>© 2026 KRUDREAM LAND. All rights reserved.</div>
         <div>หน้าวิเคราะห์ผลและสถิติรายชุดข้อสอบ (Admin Analytics)</div>
@@ -1496,6 +1496,92 @@
             return null;
         }
 
+        function isOrderIndependentQuestion(q) {
+            const cfg = q?.interactive_config || {};
+            const blanks = Array.isArray(q?.blanks) ? q.blanks : [];
+            return Boolean(
+                q?.allow_shuffle ||
+                q?.shuffle_answers ||
+                q?.order_independent ||
+                cfg.allow_shuffle ||
+                cfg.shuffle_order ||
+                cfg.order_independent ||
+                cfg.ignore_order ||
+                blanks.some(b => b && (b.allow_shuffle || b.order_independent || b.ignore_order))
+            );
+        }
+
+        function matchSingleSlotValue(uAns, slot, qType, isMathMode, matchMode) {
+            const cleanUser = String(uAns || '').trim();
+            if (!cleanUser) return false;
+            const validAnswers = Array.isArray(slot?.correctAnswers) && slot.correctAnswers.length > 0
+                ? slot.correctAnswers
+                : [slot?.correct || ''];
+            const cleanValid = validAnswers.map(a => String(a || '').replace(/^\*+\s*/, '').trim()).filter(Boolean);
+            if (cleanValid.length === 0) return false;
+
+            if (qType === 'dropdown' || qType === 'drag_drop') {
+                return cleanValid.some(cAns => cleanUser.toLowerCase() === cAns.toLowerCase());
+            }
+            if (window.SmartExamGrader && typeof window.SmartExamGrader.isSingleBlankMatch === 'function') {
+                return window.SmartExamGrader.isSingleBlankMatch(cleanUser, cleanValid, {
+                    isMathMode,
+                    matchMode
+                });
+            }
+            return cleanValid.some(cAns => cleanUser.toLowerCase().replace(/\s+/g, '') === cAns.toLowerCase().replace(/\s+/g, ''));
+        }
+
+        function extractManualGradingNote(att, q, index, ansMap = null) {
+            const attemptAnswersMap = ansMap || (att?.id ? examAnswersByAttemptCache[String(att.id)] : null);
+            const row = attemptAnswersMap ? attemptAnswersMap[String(q?.id)] : null;
+            if (row) {
+                const note = row.grading_note || row.teacher_note || row.feedback || row.comment || row.manual_note || '';
+                if (String(note).trim()) return String(note).trim();
+            }
+            const noteMaps = [att?.grading_notes, att?.teacher_notes, att?.essay_feedbacks, att?.feedbacks];
+            for (const m of noteMaps) {
+                if (!m) continue;
+                let parsed = m;
+                if (typeof parsed === 'string') {
+                    try { parsed = JSON.parse(parsed); } catch (_) { parsed = null; }
+                }
+                if (parsed && typeof parsed === 'object') {
+                    const keys = [q?.id, String(q?.id), q?.question_id, q?.question_number, String(q?.question_number), `q${q?.question_number}`];
+                    for (const k of keys) {
+                        if (k !== undefined && parsed[k] !== undefined && String(parsed[k]).trim() !== '') {
+                            return String(parsed[k]).trim();
+                        }
+                    }
+                    if (Array.isArray(parsed) && parsed[index] !== undefined && String(parsed[index]).trim() !== '') {
+                        return String(parsed[index]).trim();
+                    }
+                }
+            }
+            return '';
+        }
+
+        function isManualGradedQuestion(att, q, index, ansMap = null) {
+            const attemptAnswersMap = ansMap || (att?.id ? examAnswersByAttemptCache[String(att.id)] : null);
+            const row = attemptAnswersMap ? attemptAnswersMap[String(q?.id)] : null;
+            if (row) {
+                if (row.is_manual_graded === true || row.graded_by || row.graded_at) return true;
+                const st = String(row.grading_status || row.status || '').toLowerCase();
+                if (st.includes('manual') || st.includes('graded')) return true;
+            }
+            const gradedFlagMaps = [att?.manual_graded_questions, att?.graded_questions];
+            for (const m of gradedFlagMaps) {
+                if (!m) continue;
+                let parsed = m;
+                if (typeof parsed === 'string') {
+                    try { parsed = JSON.parse(parsed); } catch (_) { parsed = null; }
+                }
+                if (Array.isArray(parsed) && (parsed.includes(q?.id) || parsed.includes(String(q?.id)))) return true;
+                if (parsed && typeof parsed === 'object' && (parsed[q?.id] || parsed[String(q?.id)])) return true;
+            }
+            return false;
+        }
+
         function evaluateQuestionDetailed(q, rawUserAns, att = null, index = 0, ansMap = null) {
             if (!q) return { earnedPoints: 0, maxPoints: 1, isCorrect: false, isPartial: false, slotDetails: [] };
             const hydrated = hydrateQuestionDetailMeta(q, examId);
@@ -1579,15 +1665,76 @@
                 const userSlots = parseSlotAnswerArray(rawUserAns);
                 const scoringMode = String(cfg.scoring_mode || 'partial').toLowerCase();
                 const matchMode = String(cfg.match_mode || hydrated.blank_match_mode || 'exact').toLowerCase();
+                const isMathMode = hydrated.is_math !== false;
+                const orderIndependent = isOrderIndependentQuestion(hydrated);
 
                 const hasExplicitWeights = slots.some(s => s.score !== null && s.score !== undefined);
                 const slotWeights = hasExplicitWeights
                     ? slots.map(s => (s.score !== null && s.score !== undefined ? Number(s.score) : 0))
                     : slots.map(() => (slots.length > 0 ? fullScore / slots.length : 0));
 
+                const slotDetails = [];
+
+                if (orderIndependent && slots.length > 0) {
+                    const usedUserIndices = new Set();
+                    const slotMatchedFlags = new Array(slots.length).fill(false);
+
+                    slots.forEach((slot, sIdx) => {
+                        for (let uIdx = 0; uIdx < userSlots.length; uIdx++) {
+                            if (usedUserIndices.has(uIdx)) continue;
+                            const candidateAns = userSlots[uIdx] !== undefined ? String(userSlots[uIdx]).trim() : '';
+                            if (matchSingleSlotValue(candidateAns, slot, qType, isMathMode, matchMode)) {
+                                usedUserIndices.add(uIdx);
+                                slotMatchedFlags[sIdx] = true;
+                                break;
+                            }
+                        }
+                    });
+
+                    let correctSlotsCount = 0;
+                    let weightedEarned = 0;
+
+                    slots.forEach((slot, sIdx) => {
+                        const slotOk = slotMatchedFlags[sIdx];
+                        const uAns = userSlots[sIdx] !== undefined && userSlots[sIdx] !== '' ? String(userSlots[sIdx]).trim() : '';
+                        const validAnswers = Array.isArray(slot.correctAnswers) && slot.correctAnswers.length > 0
+                            ? slot.correctAnswers
+                            : [slot.correct || ''];
+                        const cleanValid = validAnswers.map(a => String(a || '').replace(/^\*+\s*/, '').trim()).filter(Boolean);
+                        const slotMax = Number(slotWeights[sIdx] || 0);
+                        const slotEarned = slotOk ? slotMax : 0;
+
+                        if (slotOk) {
+                            correctSlotsCount++;
+                            weightedEarned += slotMax;
+                        }
+
+                        slotDetails.push({
+                            index: sIdx,
+                            userAns: uAns,
+                            acceptedAnswers: cleanValid,
+                            isCorrect: slotOk,
+                            earnedPoints: Number(slotEarned.toFixed(2)),
+                            maxPoints: Number(slotMax.toFixed(2)),
+                            orderIndependent: true
+                        });
+                    });
+
+                    const fullCorrect = slots.length > 0 && correctSlotsCount === slots.length;
+                    const earned = scoringMode === 'all' ? (fullCorrect ? fullScore : 0) : Number(weightedEarned.toFixed(2));
+
+                    return {
+                        earnedPoints: earned,
+                        maxPoints: fullScore,
+                        isCorrect: fullCorrect,
+                        isPartial: !fullCorrect && earned > 0,
+                        orderIndependent: true,
+                        slotDetails
+                    };
+                }
+
                 let correctSlotsCount = 0;
                 let weightedEarned = 0;
-                const slotDetails = [];
 
                 slots.forEach((slot, sIdx) => {
                     const uAns = userSlots[sIdx] !== undefined && userSlots[sIdx] !== '' ? String(userSlots[sIdx]).trim() : '';
@@ -1596,20 +1743,7 @@
                         : [slot.correct || ''];
                     const cleanValid = validAnswers.map(a => String(a || '').replace(/^\*+\s*/, '').trim()).filter(Boolean);
 
-                    let slotOk = false;
-                    if (uAns !== '' && cleanValid.length > 0) {
-                        if (qType === 'dropdown' || qType === 'drag_drop') {
-                            slotOk = cleanValid.some(cAns => uAns.toLowerCase() === cAns.toLowerCase());
-                        } else if (window.SmartExamGrader && typeof window.SmartExamGrader.isSingleBlankMatch === 'function') {
-                            slotOk = window.SmartExamGrader.isSingleBlankMatch(uAns, cleanValid, {
-                                isMathMode: hydrated.is_math !== false,
-                                matchMode
-                            });
-                        } else {
-                            slotOk = cleanValid.some(cAns => uAns.toLowerCase().replace(/\s+/g, '') === cAns.toLowerCase().replace(/\s+/g, ''));
-                        }
-                    }
-
+                    const slotOk = matchSingleSlotValue(uAns, slot, qType, isMathMode, matchMode);
                     const slotMax = Number(slotWeights[sIdx] || 0);
                     const slotEarned = slotOk ? slotMax : 0;
                     if (slotOk) {
@@ -1623,7 +1757,8 @@
                         acceptedAnswers: cleanValid,
                         isCorrect: slotOk,
                         earnedPoints: Number(slotEarned.toFixed(2)),
-                        maxPoints: Number(slotMax.toFixed(2))
+                        maxPoints: Number(slotMax.toFixed(2)),
+                        orderIndependent: false
                     });
                 });
 
@@ -1640,6 +1775,7 @@
                     maxPoints: fullScore,
                     isCorrect: fullCorrect,
                     isPartial: !fullCorrect && earned > 0,
+                    orderIndependent: false,
                     slotDetails
                 };
             }
@@ -3594,6 +3730,7 @@
                 const isMultiple = q.is_multiple_answers;
                 const isSingleMultiKey = q.allow_multi_correct_keys;
                 const isBlankOrSlot = Boolean(q.is_single_blank_type || q.is_multi_slot_type);
+                const orderIndependent = isOrderIndependentQuestion(q);
 
                 const evalRes = evaluateQuestionDetailed(q, rawUserAns, att, index);
                 const qEarnedScore = evalRes.earnedPoints;
@@ -3601,6 +3738,9 @@
                 const isCorrect = isBonus || evalRes.isCorrect;
                 const isPartial = !isBonus && evalRes.isPartial;
                 if (isCorrect) correctCount++;
+
+                const manualNote = extractManualGradingNote(att, q, index);
+                const isManualGraded = isManualGradedQuestion(att, q, index) || Boolean(manualNote);
 
                 const catTag = q.category_tag && q.category_tag.trim() !== '' ? q.category_tag : 'ทั่วไป';
                 if (!categoryStats[catTag]) categoryStats[catTag] = { total: 0, correct: 0 };
@@ -3657,17 +3797,27 @@
                 } else if (isMultiple) {
                     modeBadges += '<span class="px-2 py-0.5 bg-indigo-500/15 text-indigo-500 rounded font-bold text-[10px]">ตอบได้หลายตัวเลือก</span>';
                 }
+                if (orderIndependent && isBlankOrSlot) {
+                    modeBadges += '<span class="px-2 py-0.5 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 rounded font-bold text-[10px]">สลับลำดับได้</span>';
+                }
 
                 const borderStyle = isEssay
                     ? 'border-l-amber-500'
                     : (isCorrect ? 'border-l-emerald-500' : (isPartial ? 'border-l-amber-500' : 'border-l-rose-500'));
 
-                const displayPromptText = isBlankOrSlot
-                    ? String(q.question_text || q.content || 'โจทย์คำถาม').replace(/\[\[([^\]]+)\]\]/g, (_, __, offset, str) => {
-                        const prevCount = (str.slice(0, offset).match(/\[\[([^\]]+)\]\]/g) || []).length;
-                        return ` **[ช่องที่ ${prevCount + 1}]** `;
-                    })
-                    : (q.question_text || q.content || 'โจทย์คำถาม');
+                let displayPromptText = String(q.question_text || q.content || 'โจทย์คำถาม');
+                if (isBlankOrSlot) {
+                    const userSlotVals = parseSlotAnswerArray(rawUserAns);
+                    let slotCounter = 0;
+                    displayPromptText = displayPromptText.replace(/\[\[([^\]]+)\]\]/g, () => {
+                        slotCounter += 1;
+                        const filled = userSlotVals[slotCounter - 1];
+                        const cleanFilled = (filled !== undefined && String(filled).trim() !== '' && String(filled).trim() !== '-')
+                            ? String(filled).trim()
+                            : 'ไม่ได้ตอบ';
+                        return ` **[ช่องที่ ${slotCounter}: ${cleanFilled}]** `;
+                    });
+                }
                 const qTextHtml = renderRichText(displayPromptText);
                 const qNumDisplay = q.question_number ?? (index + 1);
 
@@ -3678,16 +3828,17 @@
                     answerBodyHtml = `
                         <div class="space-y-2 pt-1 text-xs">
                             <div class="p-3 rounded-xl bg-slate-50 dark:bg-darkinput border border-slate-200 dark:border-slate-800">
-                                <div class="text-[11px] font-bold text-slate-400 mb-1">คำตอบอัตนัยของนักเรียน:</div>
+                                <div class="text-[11px] font-bold text-sky-600 dark:text-sky-400 mb-1">นร. ตอบ:</div>
                                 <div class="rich-content text-slate-800 dark:text-slate-100 leading-relaxed max-w-none">
                                     ${essayAnsText ? renderRichText(essayAnsText) : '<span class="italic text-slate-400">ไม่ได้เขียนคำตอบ</span>'}
                                 </div>
                             </div>
-                            ${essayKeyText ? `
                             <div class="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/25">
-                                <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mb-1">แนวคำตอบ / เฉลย:</div>
-                                <div class="rich-content text-emerald-800 dark:text-emerald-200 leading-relaxed max-w-none">${renderRichText(essayKeyText)}</div>
-                            </div>` : ''}
+                                <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mb-1">ระบบเฉลย / แนวคำตอบ:</div>
+                                <div class="rich-content text-emerald-800 dark:text-emerald-200 leading-relaxed max-w-none">
+                                    ${essayKeyText ? renderRichText(essayKeyText) : '<span class="italic text-slate-400">ไม่ได้ระบุเฉลยในระบบ (ตรวจตามเกณฑ์ในหน้าตรวจข้อสอบ)</span>'}
+                                </div>
+                            </div>
                         </div>
                     `;
                 } else if (isBlankOrSlot && evalRes.slotDetails && evalRes.slotDetails.length > 0) {
@@ -3697,13 +3848,12 @@
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[11px]">ช่องที่ ${sd.index + 1}</span>
                                     <span class="font-bold ${sd.isCorrect ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
-                                        ${sd.userAns ? renderRichText(sd.userAns) : '<span class="italic text-slate-400">ไม่ได้ตอบ</span>'}
+                                        นร. เติม: ${sd.userAns ? renderRichText(sd.userAns) : '<span class="italic text-slate-400">ไม่ได้ตอบ</span>'}
                                     </span>
                                 </div>
-                                ${!sd.isCorrect ? `
                                 <div class="text-[11px] text-emerald-700 dark:text-emerald-300 pl-1">
-                                    <i class="fas fa-key mr-1"></i>เฉลยที่ถูกต้อง: <strong>${renderRichText(sd.acceptedAnswers.join(' หรือ ') || '-')}</strong>
-                                </div>` : ''}
+                                    <i class="fas fa-key mr-1"></i>เฉลย: <strong>${renderRichText(sd.acceptedAnswers.join(' หรือ ') || '-')}</strong>
+                                </div>
                             </div>
                             <span class="px-2.5 py-1 rounded-full font-bold text-[10px] shrink-0 ${sd.isCorrect ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}">
                                 ${sd.isCorrect ? `<i class="fas fa-check mr-1"></i>ถูก (+${sd.earnedPoints}/${sd.maxPoints})` : `<i class="fas fa-times mr-1"></i>ผิด (0/${sd.maxPoints})`}
@@ -3712,69 +3862,42 @@
                     `).join('');
                     answerBodyHtml = `<div class="space-y-2 pt-1">${slotRowsHtml}</div>`;
                 } else {
-                    const opts = getOptionsListForQuestion(q, currentExam);
-                    const userArr = toCleanArray(rawUserAns);
-                    const hasUserAnswered = userArr.length > 0 && !(userArr.length === 1 && userArr[0] === '-');
-                    const userSelectedIndices = new Set(
-                        userArr.map(tok => resolveChoiceIndex(tok, q, currentExam)).filter(v => v !== null)
-                    );
-
-                    const correctRaw = q.correct_answer !== undefined ? q.correct_answer :
-                        (q.answer !== undefined ? q.answer : (q.key !== undefined ? q.key : (q.solution !== undefined ? q.solution : '')));
-                    const correctArr = toCleanArray(correctRaw);
-                    const correctIndices = new Set(
-                        correctArr.map(tok => resolveChoiceIndex(tok, q, currentExam)).filter(v => v !== null)
-                    );
-
-                    const optionCardsHtml = opts.map((optText, optIdx) => {
-                        const lbl = choiceLabels[optIdx] || (optIdx + 1);
-                        const isPicked = userSelectedIndices.has(optIdx);
-                        const isKeyChoice = isBonus || correctIndices.has(optIdx);
-
-                        let cardCls = 'bg-slate-50/70 dark:bg-darkinput border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300';
-                        let badgeCircleCls = 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
-                        let rightPillHtml = '';
-
-                        if (isPicked && isKeyChoice) {
-                            cardCls = 'bg-emerald-500/10 border-emerald-500 text-emerald-900 dark:text-emerald-100 ring-1 ring-emerald-500/30';
-                            badgeCircleCls = 'bg-emerald-500 text-white';
-                            rightPillHtml = '<span class="px-2 py-0.5 rounded-full bg-emerald-500 text-white font-bold text-[10px] shrink-0"><i class="fas fa-check mr-1"></i>นักเรียนตอบ (ถูกต้อง)</span>';
-                        } else if (isPicked && !isKeyChoice) {
-                            cardCls = 'bg-rose-500/10 border-rose-500 text-rose-900 dark:text-rose-100 ring-1 ring-rose-500/30';
-                            badgeCircleCls = 'bg-rose-500 text-white';
-                            rightPillHtml = '<span class="px-2 py-0.5 rounded-full bg-rose-500 text-white font-bold text-[10px] shrink-0"><i class="fas fa-times mr-1"></i>นักเรียนตอบ (ผิด)</span>';
-                        } else if (!isPicked && isKeyChoice && !isBonus) {
-                            cardCls = 'bg-emerald-500/5 border-emerald-500/50 text-emerald-800 dark:text-emerald-200';
-                            badgeCircleCls = 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40';
-                            rightPillHtml = '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-bold text-[10px] shrink-0"><i class="fas fa-key mr-1"></i>เฉลยที่ถูก</span>';
-                        }
-
-                        const showCleanOptText = (optText && optText !== lbl && optText !== String(optIdx + 1))
-                            ? renderRichText(optText)
-                            : `<span class="text-slate-400">ตัวเลือกที่ ${escapeHtml(lbl)}</span>`;
-
-                        return `
-                            <div class="p-3 rounded-xl border ${cardCls} flex items-center justify-between gap-3 transition-all">
-                                <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                                    <span class="w-6 h-6 rounded-lg ${badgeCircleCls} font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
-                                        ${escapeHtml(lbl)}
-                                    </span>
-                                    <div class="text-xs font-medium leading-relaxed break-words flex-1 rich-content">${showCleanOptText}</div>
-                                </div>
-                                ${rightPillHtml}
-                            </div>
-                        `;
-                    }).join('');
-
-                    const unansweredNoticeHtml = !hasUserAnswered
-                        ? '<div class="px-3 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-bold text-[11px] inline-flex items-center gap-1.5"><i class="fas fa-exclamation-circle"></i> นักเรียนไม่ได้เลือกคำตอบในข้อนี้</div>'
-                        : '';
-
+                    const studentSummaryText = formatChoiceDisplayWithLabel(rawUserAns, q, currentExam, false);
+                    const keySummaryText = getCorrectAnswer(q, currentExam);
                     answerBodyHtml = `
-                        ${unansweredNoticeHtml}
-                        <div class="space-y-2 pt-1">${optionCardsHtml}</div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
+                            <div class="p-3 rounded-xl border ${isCorrect ? 'bg-emerald-500/5 border-emerald-500/40' : 'bg-rose-500/5 border-rose-500/40'}">
+                                <div class="text-[11px] font-bold ${isCorrect ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'} mb-0.5">
+                                    นร. ตอบ:
+                                </div>
+                                <div class="font-semibold text-slate-800 dark:text-slate-100 rich-content">${renderRichText(studentSummaryText)}</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/30">
+                                <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mb-0.5">
+                                    เฉลย:
+                                </div>
+                                <div class="font-semibold text-emerald-800 dark:text-emerald-200 rich-content">${renderRichText(keySummaryText)}</div>
+                            </div>
+                        </div>
                     `;
                 }
+
+                const safeAttIdForNoteJs = escapeJsSingleQuote(String(att.id));
+                const manualCheckpointHtml = (isEssay || isManualGraded || qEarnedScore !== evalRes.earnedPoints)
+                    ? `
+                        <div class="p-3 rounded-xl bg-amber-500/5 border border-amber-500/30 text-xs space-y-1">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <span class="font-bold text-amber-700 dark:text-amber-300 text-[11px]">
+                                    <i class="fas fa-clipboard-check mr-1"></i>จุดตรวจ / สถานะการตรวจ: ${isManualGraded ? 'ตรวจ/ปรับคะแนน manual แล้ว' : (isEssay ? 'รอตรวจ / ตรวจในหน้า admin_exam_grading' : 'ตรวจอัตโนมัติ')}
+                                </span>
+                                <button type="button" onclick="goToGradingCenter('${safeAttIdForNoteJs}')" class="text-[11px] font-bold text-amber-700 dark:text-amber-300 underline hover:opacity-80 cursor-pointer">
+                                    เปิดหน้าตรวจข้อสอบ
+                                </button>
+                            </div>
+                            ${manualNote ? `<div class="rich-content text-slate-700 dark:text-slate-300 text-[11px] pt-0.5">${renderRichText(manualNote)}</div>` : ''}
+                        </div>
+                    `
+                    : '';
 
                 const explanationHtml = (q.explanation && String(q.explanation).trim() !== '')
                     ? `
@@ -3811,6 +3934,7 @@
                         </div>` : ''}
 
                         ${answerBodyHtml}
+                        ${manualCheckpointHtml}
                         ${explanationHtml}
                     </div>
                 `;
