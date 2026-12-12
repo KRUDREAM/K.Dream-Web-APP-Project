@@ -138,12 +138,12 @@
 
         .md-question-body {
             font-family: var(--font-ui) !important;
-            line-height: 1.7;
+            line-height: 1.75;
             word-break: break-word;
         }
 
         .md-question-body p {
-            margin: 0.25rem 0;
+            margin: 0.35rem 0;
         }
 
         .md-question-body p:first-child {
@@ -159,7 +159,7 @@
         .md-question-body h3,
         .md-question-body h4 {
             font-weight: 700;
-            margin: 0.45rem 0 0.25rem;
+            margin: 0.5rem 0 0.25rem;
             color: #0284c7;
         }
 
@@ -244,18 +244,78 @@
             font-weight: 700;
         }
 
-        .md-question-body img {
-            max-height: 14rem;
+        .md-question-body img,
+        .q-media-img {
+            max-width: 100%;
+            max-height: 16rem;
             border-radius: 0.75rem;
             margin: 0.4rem 0;
             border: 1px solid rgba(148, 163, 184, 0.3);
             object-fit: contain;
+            background: #ffffff;
         }
 
         .md-question-body hr {
             border: 0;
             border-top: 1px solid rgba(148, 163, 184, 0.3);
             margin: 0.5rem 0;
+        }
+
+        .inline-slot-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.12rem 0.55rem;
+            margin: 0 0.15rem;
+            border-radius: 0.5rem;
+            font-size: 0.82em;
+            font-weight: 700;
+            vertical-align: baseline;
+            line-height: 1.45;
+            border: 1px solid transparent;
+        }
+
+        .inline-slot-ok {
+            background: rgba(16, 185, 129, 0.14);
+            color: #047857;
+            border-color: rgba(16, 185, 129, 0.45);
+        }
+
+        .dark .inline-slot-ok {
+            background: rgba(16, 185, 129, 0.2);
+            color: #6ee7b7;
+            border-color: rgba(16, 185, 129, 0.5);
+        }
+
+        .inline-slot-bad {
+            background: rgba(244, 63, 94, 0.14);
+            color: #be123c;
+            border-color: rgba(244, 63, 94, 0.45);
+        }
+
+        .dark .inline-slot-bad {
+            background: rgba(244, 63, 94, 0.22);
+            color: #fda4af;
+            border-color: rgba(244, 63, 94, 0.5);
+        }
+
+        .inline-slot-key {
+            background: rgba(2, 132, 199, 0.12);
+            color: #0369a1;
+            border-color: rgba(2, 132, 199, 0.35);
+        }
+
+        .dark .inline-slot-key {
+            background: rgba(56, 189, 248, 0.16);
+            color: #7dd3fc;
+            border-color: rgba(56, 189, 248, 0.4);
+        }
+
+        .inline-slot-empty {
+            background: rgba(148, 163, 184, 0.16);
+            color: #64748b;
+            border-style: dashed;
+            border-color: rgba(148, 163, 184, 0.55);
         }
     </style>
 </head>
@@ -1093,13 +1153,64 @@
 
         function escapeJsSingleQuote(text) {
             return String(text ?? '')
-                .replace(/\\/g, '\\')
-                .replace(/'/g, "\'")
-                .replace(/</g, '\x3c');
+                .replace(/\\/g, '\\\\')
+                .replace(/'/g, "\\'")
+                .replace(/</g, '\\x3c');
+        }
+
+        function extractQuestionImageUrls(q) {
+            if (!q || typeof q !== 'object') return [];
+            const candidates = [
+                q.image_url,
+                q.question_image_url,
+                q.image,
+                q.img_url,
+                q.attachment_url,
+                q.media_url,
+                q.images,
+                q.image_urls
+            ];
+            const urls = [];
+            const pushUrl = (u) => {
+                if (!u) return;
+                if (Array.isArray(u)) {
+                    u.forEach(pushUrl);
+                    return;
+                }
+                if (typeof u === 'object') {
+                    const val = u.url || u.src || u.image_url || '';
+                    if (val) pushUrl(val);
+                    return;
+                }
+                const str = String(u).trim();
+                if (!str) return;
+                if (str.startsWith('[')) {
+                    const parsed = safeJsonParse(str, null);
+                    if (Array.isArray(parsed)) {
+                        parsed.forEach(pushUrl);
+                        return;
+                    }
+                }
+                if (!urls.includes(str)) urls.push(str);
+            };
+            candidates.forEach(pushUrl);
+            return urls;
+        }
+
+        function renderQuestionMediaHtml(q, altPrefix = 'ภาพประกอบ') {
+            const urls = extractQuestionImageUrls(q);
+            if (!urls.length) return '';
+            return `
+                <div class="flex flex-wrap gap-2.5 pt-1">
+                    ${urls.map((u, i) => `
+                        <img src="${escapeHtml(u)}" alt="${escapeHtml(altPrefix)} ${i + 1}" class="q-media-img" loading="lazy" />
+                    `).join('')}
+                </div>
+            `;
         }
 
         function renderInlineMathHtml(rawText) {
-            const text = String(rawText || '');
+            const text = String(rawText ?? '');
             if (!text.trim()) return '';
             if (typeof katex === 'undefined' || typeof katex.renderToString !== 'function') {
                 return escapeHtml(text).replace(/\r?\n/g, '<br>');
@@ -1124,7 +1235,7 @@
                 .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => pushMath(expr, true))
                 .replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => pushMath(expr, true))
                 .replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => pushMath(expr, false))
-                .replace(/(?<!\$)(?!\$)([^$\r\n]+?)(?<!\$)(?!\$)/g, (_, expr) => pushMath(expr, false));
+                .replace(/(?<!\$)\$(?!\$)([^$\r\n]+?)\$(?!\$)/g, (_, expr) => pushMath(expr, false));
 
             const safeHtml = escapeHtml(protectedStr).replace(/\r?\n/g, '<br>');
             return safeHtml.replace(/@@MATH_(\d+)@@/g, (_, idxStr) => tokens[parseInt(idxStr, 10)] ?? '');
@@ -1337,13 +1448,20 @@
             );
         }
 
-        function renderQuestionMarkdownHtml(rawText) {
-            const text = String(rawText || '');
+        function renderQuestionMarkdownHtml(rawText, customPlaceholders = null) {
+            const text = String(rawText ?? '');
             if (!text.trim()) return '';
 
             if (typeof marked === 'undefined' || typeof marked.parse !== 'function') {
                 return renderInlineMathHtml(text);
             }
+
+            const slotPlaceholders = [];
+            const pushSlot = (slotHtml) => {
+                const idx = slotPlaceholders.length;
+                slotPlaceholders.push(slotHtml);
+                return `@@SLOTTOKEN_${idx}@@`;
+            };
 
             const mathTokens = [];
             const pushMath = (tex, displayMode) => {
@@ -1377,22 +1495,82 @@
                     return `@@MDCODE_${idx}@@`;
                 });
 
+            if (Array.isArray(customPlaceholders) && customPlaceholders.length > 0) {
+                let slotCounter = 0;
+                protectedStr = protectedStr.replace(/\[\[([^\]]+)\]\]/g, () => {
+                    const html = customPlaceholders[slotCounter] ?? '';
+                    slotCounter++;
+                    return html ? pushSlot(html) : '';
+                });
+            }
+
             protectedStr = protectedStr
                 .replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => pushMath(expr, true))
                 .replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => pushMath(expr, true))
                 .replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => pushMath(expr, false))
-                .replace(/(?<!\$)(?!\$)([^$\r\n]+?)(?<!\$)(?!\$)/g, (_, expr) => pushMath(expr, false));
+                .replace(/(?<!\$)\$(?!\$)([^$\r\n]+?)\$(?!\$)/g, (_, expr) => pushMath(expr, false));
 
             protectedStr = protectedStr.replace(/@@MDCODE_(\d+)@@/g, (_, idxStr) => codeTokens[parseInt(idxStr, 10)] ?? '');
 
             let parsedHtml = marked.parse(protectedStr, {breaks: true, gfm: true});
             if (typeof DOMPurify !== 'undefined' && typeof DOMPurify.sanitize === 'function') {
-                parsedHtml = DOMPurify.sanitize(parsedHtml);
+                parsedHtml = DOMPurify.sanitize(parsedHtml, {
+                    ADD_ATTR: ['class', 'target', 'rel', 'loading']
+                });
             }
 
-            return parsedHtml.replace(/@@MDMATH_(\d+)@@/g, (_, idxStr) => mathTokens[parseInt(idxStr, 10)] ?? '');
+            parsedHtml = parsedHtml.replace(/@@MDMATH_(\d+)@@/g, (_, idxStr) => mathTokens[parseInt(idxStr, 10)] ?? '');
+            parsedHtml = parsedHtml.replace(/@@SLOTTOKEN_(\d+)@@/g, (_, idxStr) => slotPlaceholders[parseInt(idxStr, 10)] ?? '');
+            return parsedHtml;
         }
 
+        function buildFilledInlineQuestionHtml(q, rawUserAns, evalRes) {
+            const rawText = String(q?.question_text || q?.content || 'โจทย์คำถาม');
+            const matches = [...rawText.matchAll(/\[\[([^\]]+)\]\]/g)];
+            const slots = extractClozeSlotsFromQuestion(q, examId);
+            const userSlots = parseSlotAnswerArray(rawUserAns);
+            const slotDetails = evalRes?.slotDetails || [];
+            const totalSlots = Math.max(matches.length, slots.length, userSlots.length);
+
+            if (totalSlots <= 0) {
+                return renderQuestionMarkdownHtml(rawText);
+            }
+
+            const slotBadges = [];
+            for (let i = 0; i < totalSlots; i++) {
+                const sd = slotDetails[i];
+                const uAns = sd ? sd.userAns : (userSlots[i] !== undefined ? String(userSlots[i]).trim() : '');
+                const acceptedList = sd?.acceptedAnswers?.length
+                    ? sd.acceptedAnswers
+                    : (slots[i]?.correctAnswers?.length ? slots[i].correctAnswers : (slots[i]?.correct ? [slots[i].correct] : []));
+                const keyText = acceptedList.join(' หรือ ') || '-';
+                const isOk = sd ? !!sd.isCorrect : (uAns !== '' && smartMatchBlankValue(uAns, acceptedList, {isMathMode: true}));
+
+                if (!uAns) {
+                    slotBadges.push(
+                        `<span class="inline-slot-pill inline-slot-empty">` +
+                        `<span>ช่อง ${i + 1}:</span> <span class="italic">ไม่ได้ตอบ</span> ` +
+                        `<span class="inline-slot-pill inline-slot-key" style="margin:0 0 0 0.25rem;padding:0.05rem 0.4rem;">เฉลย: ${renderInlineMathHtml(keyText)}</span>` +
+                        `</span>`
+                    );
+                } else if (isOk) {
+                    slotBadges.push(
+                        `<span class="inline-slot-pill inline-slot-ok">` +
+                        `<i class="fas fa-check text-[10px]"></i><span>ช่อง ${i + 1}:</span> <span>${renderInlineMathHtml(uAns)}</span>` +
+                        `</span>`
+                    );
+                } else {
+                    slotBadges.push(
+                        `<span class="inline-slot-pill inline-slot-bad">` +
+                        `<i class="fas fa-times text-[10px]"></i><span>ช่อง ${i + 1}:</span> <span>${renderInlineMathHtml(uAns)}</span>` +
+                        `<span class="inline-slot-pill inline-slot-key" style="margin:0 0 0 0.25rem;padding:0.05rem 0.4rem;">เฉลย: ${renderInlineMathHtml(keyText)}</span>` +
+                        `</span>`
+                    );
+                }
+            }
+
+            return renderQuestionMarkdownHtml(rawText, slotBadges);
+        }
 
         function getQuestionMetaMapForExam(targetExamId) {
             try {
@@ -3259,7 +3437,7 @@
             if (previewEl) {
                 const rawPrompt = String(q.question_text || q.content || 'โจทย์คำถาม').replace(/\[\[([^\]]+)\]\]/g, ' [___] ').replace(/\s+/g, ' ').trim();
                 const correctLabel = getCorrectAnswer(q, currentExam);
-                previewEl.innerHTML = `<span class="font-bold text-sky-600 dark:text-sky-400">ข้อ ${escapeHtml(qNum)}:</span> ${escapeHtml(rawPrompt)} <span class="ml-2 px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-[11px]">เฉลย: ${escapeHtml(correctLabel)}</span>`;
+                previewEl.innerHTML = `<span class="font-bold text-sky-600 dark:text-sky-400">ข้อ ${escapeHtml(qNum)}:</span> ${renderInlineMathHtml(rawPrompt)} <span class="ml-2 px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-[11px]">เฉลย: ${renderInlineMathHtml(correctLabel)}</span>`;
             }
 
             const submittedAttempts = combinedStudentRows.filter(r => r.isSubmitted && r.attempt).map(r => r.attempt);
@@ -4007,7 +4185,7 @@
                     <title>เอกสารสรุปผลการสอบภาพรวม - ${escapeHtml(currentExam.title)}</title>
                     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800&family=Noto+Sans+Thai:wght@300;400;500;600;700;800&family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
                     <style>
-* { box-sizing: border-box; font-family: 'Kanit', 'Prompt', 'Noto Sans Thai', sans-serif; }
+                        * { box-sizing: border-box; font-family: 'Kanit', 'Prompt', 'Noto Sans Thai', sans-serif; }
                         body { padding: 28px; color: #1e293b; background: #ffffff; font-size: 12px; line-height: 1.5; }
                         .header-banner { background: linear-gradient(135deg, #f0f9ff 0%, #eef2ff 100%); border: 1px solid #bae6fd; border-left: 6px solid #0284c7; padding: 18px 22px; border-radius: 14px; margin-bottom: 18px; }
                         .header-banner h1 { margin: 0 0 6px 0; font-size: 19px; color: #0369a1; }
@@ -4156,7 +4334,7 @@
                     <title>รายงานผลการสอบ - ${escapeHtml(studentName)}</title>
                     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800&family=Noto+Sans+Thai:wght@300;400;500;600;700;800&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
                     <style>
-* { box-sizing: border-box; font-family: 'Kanit', 'Prompt', 'Noto Sans Thai', sans-serif; }
+                        * { box-sizing: border-box; font-family: 'Kanit', 'Prompt', 'Noto Sans Thai', sans-serif; }
                         body { padding: 30px; color: #1e293b; background: #ffffff; }
                         h2 { color: #0284c7; margin-bottom: 5px; }
                         .header-box { background: #f8fafc; border: 1px solid #e2e8f0; padding: 20px; border-radius: 12px; margin-bottom: 20px; }
@@ -4246,14 +4424,15 @@
                         renderedPassageIds.add(String(parentPassageId));
                         const pTitle = passageObj.passage_title || passageObj.title || 'เนื้อเรื่อง / บทความประกอบคำถาม';
                         const pContent = passageObj.question_text || passageObj.content || passageObj.passage_text || '';
+                        const pMediaHtml = renderQuestionMediaHtml(passageObj, 'ภาพประกอบบทความ');
                         passageBlockHtml = `
                             <div class="p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/20 border border-amber-300/70 dark:border-amber-700/50 space-y-2 text-left">
                                 <div class="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-bold text-xs">
                                     <i class="fas fa-book-open"></i>
-                                    <span>${escapeHtml(pTitle)}</span>
+                                    <span>${renderInlineMathHtml(pTitle)}</span>
                                 </div>
                                 ${pContent ? `<div class="md-question-body text-xs text-slate-700 dark:text-slate-300 leading-relaxed">${renderQuestionMarkdownHtml(pContent)}</div>` : ''}
-                                ${passageObj.image_url ? `<div class="pt-1"><img src="${escapeHtml(passageObj.image_url)}" class="max-h-56 rounded-xl border border-amber-200 dark:border-amber-800 object-contain" /></div>` : ''}
+                                ${pMediaHtml}
                             </div>
                         `;
                     }
@@ -4293,14 +4472,48 @@
                     ? 'border-amber-500/40'
                     : (isCorrect ? 'border-emerald-500/40' : (isPartial ? 'border-indigo-500/40' : 'border-rose-500/40'));
 
-                const displayPromptText = q.is_multi_slot_type
-                    ? String(q.question_text || q.content || 'โจทย์คำถาม').replace(/\[\[([^\]]+)\]\]/g, (_, __, offset, str) => {
-                        const prevCount = (str.slice(0, offset).match(/\[\[([^\]]+)\]\]/g) || []).length;
-                        return ` **[ช่องที่ ${prevCount + 1}]** `;
-                    })
-                    : (q.question_text || q.content || 'โจทย์คำถาม');
-                const qTextHtml = renderQuestionMarkdownHtml(displayPromptText);
                 const qNumDisplay = q.question_number ?? (index + 1);
+                const rawPromptText = q.question_text || q.content || 'โจทย์คำถาม';
+
+                let qTextHtml = '';
+                let singleBlankInlineBoxHtml = '';
+
+                if (q.is_multi_slot_type) {
+                    qTextHtml = buildFilledInlineQuestionHtml(q, rawUserAns, evalRes);
+                } else if (q.is_single_blank_type) {
+                    qTextHtml = renderQuestionMarkdownHtml(rawPromptText);
+                    const sd = evalRes.slotDetails && evalRes.slotDetails[0];
+                    const uAns = sd ? sd.userAns : ((rawUserAns && rawUserAns !== '-') ? String(rawUserAns).trim() : '');
+                    const acceptedList = sd?.acceptedAnswers?.length ? sd.acceptedAnswers : [];
+                    const keyText = acceptedList.join(' หรือ ') || getCorrectAnswer(q, currentExam);
+                    const unitStr = (q.unit || q.interactive_config?.unit) ? ` ${String(q.unit || q.interactive_config?.unit).trim()}` : '';
+                    const isSlotOk = sd ? !!sd.isCorrect : isCorrect;
+
+                    singleBlankInlineBoxHtml = `
+                        <div class="p-3.5 rounded-xl border ${isSlotOk ? 'bg-emerald-500/5 border-emerald-500/45' : 'bg-rose-500/5 border-rose-500/45'} flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                            <div class="space-y-1.5 min-w-0 flex-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">คำตอบที่กรอก:</span>
+                                    <span class="px-3 py-1 rounded-lg font-bold border ${!uAns ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-300 dark:border-slate-700 border-dashed' : (isSlotOk ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/50' : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/50')}">
+                                        ${uAns ? `${renderInlineMathHtml(uAns)}${escapeHtml(unitStr)}` : '<span class="italic">ไม่ได้กรอกคำตอบ</span>'}
+                                    </span>
+                                </div>
+                                ${!isSlotOk ? `
+                                <div class="flex items-center gap-2 flex-wrap text-[11px]">
+                                    <span class="font-bold text-emerald-600 dark:text-emerald-400"><i class="fas fa-key mr-1"></i>เฉลยที่ถูกต้อง:</span>
+                                    <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-500/30">
+                                        ${renderInlineMathHtml(keyText)}${escapeHtml(unitStr)}
+                                    </span>
+                                </div>` : ''}
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full font-bold text-[10px] shrink-0 ${isSlotOk ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}">
+                                ${isSlotOk ? `<i class="fas fa-check mr-1"></i>ถูก (+${qEarnedScore}/${qMaxScore})` : `<i class="fas fa-times mr-1"></i>ผิด (0/${qMaxScore})`}
+                            </span>
+                        </div>
+                    `;
+                } else {
+                    qTextHtml = renderQuestionMarkdownHtml(rawPromptText);
+                }
 
                 let answerBodyHtml = '';
                 if (isEssay) {
@@ -4321,12 +4534,35 @@
                             </div>` : ''}
                         </div>
                     `;
-                } else if (isBlankOrSlot && evalRes.slotDetails && evalRes.slotDetails.length > 0) {
+                } else if (q.is_multi_slot_type && evalRes.slotDetails && evalRes.slotDetails.length > 0) {
                     const slotRowsHtml = evalRes.slotDetails.map(sd => `
                         <div class="p-3 rounded-xl border ${sd.isCorrect ? 'bg-emerald-500/5 border-emerald-500/40' : 'bg-rose-500/5 border-rose-500/40'} flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                             <div class="space-y-1 min-w-0 flex-1">
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[11px]">ช่องที่ ${sd.index + 1}</span>
+                                    <span class="px-2.5 py-0.5 rounded-lg border font-bold ${!sd.userAns ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-300 dark:border-slate-700 border-dashed' : (sd.isCorrect ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40' : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40')}">
+                                        ${sd.userAns ? renderInlineMathHtml(sd.userAns) : '<span class="italic">ไม่ได้ตอบ</span>'}
+                                    </span>
+                                </div>
+                                ${!sd.isCorrect ? `
+                                <div class="text-[11px] text-emerald-700 dark:text-emerald-300 pl-1">
+                                    <i class="fas fa-key mr-1"></i>เฉลยที่ถูกต้อง: <strong>${renderInlineMathHtml(sd.acceptedAnswers.join(' หรือ ') || '-')}</strong>
+                                </div>` : ''}
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full font-bold text-[10px] shrink-0 ${sd.isCorrect ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}">
+                                ${sd.isCorrect ? `<i class="fas fa-check mr-1"></i>ถูก (+${sd.earnedPoints}/${sd.maxPoints})` : `<i class="fas fa-times mr-1"></i>ผิด (0/${sd.maxPoints})`}
+                            </span>
+                        </div>
+                    `).join('');
+                    answerBodyHtml = `<div class="space-y-2 pt-1">${slotRowsHtml}</div>`;
+                } else if (q.is_single_blank_type) {
+                    answerBodyHtml = `<div class="pt-1">${singleBlankInlineBoxHtml}</div>`;
+                } else if (['matching', 'ordering'].includes(qType) && evalRes.slotDetails && evalRes.slotDetails.length > 0) {
+                    const pairRowsHtml = evalRes.slotDetails.map(sd => `
+                        <div class="p-3 rounded-xl border ${sd.isCorrect ? 'bg-emerald-500/5 border-emerald-500/40' : 'bg-rose-500/5 border-rose-500/40'} flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                            <div class="space-y-1 min-w-0 flex-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[11px]">ลำดับ/คู่ที่ ${sd.index + 1}</span>
                                     <span class="font-bold ${sd.isCorrect ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
                                         ${sd.userAns ? renderInlineMathHtml(sd.userAns) : '<span class="italic text-slate-400">ไม่ได้ตอบ</span>'}
                                     </span>
@@ -4341,7 +4577,7 @@
                             </span>
                         </div>
                     `).join('');
-                    answerBodyHtml = `<div class="space-y-2 pt-1">${slotRowsHtml}</div>`;
+                    answerBodyHtml = `<div class="space-y-2 pt-1">${pairRowsHtml}</div>`;
                 } else {
                     const opts = getOptionsListForQuestion(q, currentExam);
                     const userArr = toCleanArray(rawUserAns);
@@ -4381,7 +4617,7 @@
                         }
 
                         const showCleanOptText = (optText && optText !== lbl && optText !== String(optIdx + 1))
-                            ? renderInlineMathHtml(optText)
+                            ? renderQuestionMarkdownHtml(optText)
                             : `<span class="text-slate-400">ตัวเลือกที่ ${escapeHtml(lbl)}</span>`;
 
                         return `
@@ -4390,7 +4626,7 @@
                                     <span class="w-6 h-6 rounded-lg ${badgeCircleCls} font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                                         ${escapeHtml(lbl)}
                                     </span>
-                                    <div class="text-xs font-medium leading-relaxed break-words flex-1">${showCleanOptText}</div>
+                                    <div class="md-question-body text-xs font-medium leading-relaxed break-words flex-1">${showCleanOptText}</div>
                                 </div>
                                 ${rightPillHtml}
                             </div>
@@ -4409,99 +4645,86 @@
 
                 const explanationHtml = (q.explanation && String(q.explanation).trim() !== '')
                     ? `
-                        <div class="p-3 rounded-xl bg-sky-500/5 border border-sky-500/25 text-xs text-slate-700 dark:text-slate-300 space-y-1">
-                            <div class="font-bold text-sky-600 dark:text-sky-400 text-[11px]"><i class="fas fa-lightbulb mr-1"></i>คำอธิบายเฉลย:</div>
+                        <div class="p-3 rounded-xl bg-sky-500/5 border border-sky-500/25 text-xs text-slate-700 dark:text-slate-200 space-y-1">
+                            <div class="font-bold text-sky-600 dark:text-sky-400 text-[11px] flex items-center gap-1.5">
+                                <i class="fas fa-lightbulb"></i> คำอธิบาย / เฉลยละเอียด
+                            </div>
                             <div class="md-question-body leading-relaxed">${renderQuestionMarkdownHtml(q.explanation)}</div>
                         </div>
                     `
                     : '';
 
+                const questionMediaHtml = renderQuestionMediaHtml(q, `ภาพประกอบข้อ ${qNumDisplay}`);
+
                 return `
                     ${passageBlockHtml}
-                    <div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900/95 border-2 ${borderStyle} shadow-sm space-y-3 text-xs text-left">
-                        <div class="flex justify-between items-start gap-2 flex-wrap pb-2 border-b border-slate-100 dark:border-slate-800">
+                    <div class="p-4 bg-slate-50/90 dark:bg-slate-900/90 border ${borderStyle} rounded-2xl space-y-3 text-left">
+                        <div class="flex justify-between items-start gap-2">
                             <div class="flex items-center gap-2 flex-wrap">
-                                <span class="px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 font-bold text-xs">
-                                    ข้อที่ ${escapeHtml(qNumDisplay)}
-                                </span>
-                                <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-[10px]">
-                                    ${escapeHtml(catTag)}
-                                </span>
+                                <span class="font-bold text-sky-600 dark:text-sky-400 text-xs">ข้อ ${escapeHtml(qNumDisplay)}</span>
+                                <span class="px-2 py-0.5 bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded text-[10px] font-semibold">${escapeHtml(catTag)}</span>
                                 ${modeBadges}
                             </div>
-                            <div class="shrink-0">${statusBadge}</div>
+                            ${statusBadge}
                         </div>
-
-                        <div class="md-question-body text-sm font-semibold text-slate-900 dark:text-slate-100 leading-relaxed break-words">
-                            ${qTextHtml}
-                        </div>
-
-                        ${q.image_url ? `
-                        <div class="pt-1">
-                            <img src="${escapeHtml(q.image_url)}" alt="ภาพประกอบข้อที่ ${escapeHtml(qNumDisplay)}" class="max-h-64 rounded-xl border border-slate-200 dark:border-slate-700 object-contain bg-white" />
-                        </div>` : ''}
-
+                        <div class="md-question-body text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 leading-relaxed">${qTextHtml}</div>
+                        ${questionMediaHtml}
                         ${answerBodyHtml}
                         ${explanationHtml}
                     </div>
                 `;
             }).join('');
 
-            const hasCriteria = currentExam && currentExam.enable_grading_criteria && Array.isArray(currentExam.grading_criteria) && currentExam.grading_criteria.length > 0;
-            const categorySummaryHtml = Object.entries(categoryStats).map(([cat, stat]) => {
-                const pct = stat.total > 0 ? ((stat.correct / stat.total) * 100).toFixed(1) : '0.0';
-                const levelName = evaluateCategoryCriteria(cat, parseFloat(pct));
-                return `
-                    <div class="p-2.5 bg-sky-500/5 border border-sky-500/20 rounded-xl flex justify-between items-center text-[11px] gap-2">
-                        <div class="truncate"><b>หมวด:</b> ${escapeHtml(cat)}</div>
-                        <div class="shrink-0">คะแนน: <b>${Number(stat.correct.toFixed(2))}/${Number(stat.total.toFixed(2))}</b> (<span class="text-sky-600 font-bold">${pct}%</span>)${hasCriteria && levelName ? ` -> ระดับ: <span class="font-bold text-purple-600 dark:text-purple-400">${escapeHtml(levelName)}</span>` : ''}</div>
-                    </div>
-                `;
-            }).join('');
-
             const isDark = document.documentElement.classList.contains('dark');
-            const totalPct = maxScore > 0 ? ((score / maxScore) * 100).toFixed(1) : '0.0';
-
-            const safeAttIdAttr = escapeHtml(JSON.stringify(String(att.id)));
-            const safeStudentNameAttr = escapeHtml(JSON.stringify(displayLabel));
-            const safeStudentCodeAttr = escapeHtml(JSON.stringify(studentIdCode));
-            const safeCatStatsAttr = escapeHtml(JSON.stringify(categoryStats));
+            const attTitleTag = attemptNumber > 0 ? ` (ครั้งที่ ${attemptNumber})` : '';
 
             Swal.fire({
-                title: `กระดาษคำตอบและเฉลยรายข้อ${attemptNumber > 0 ? ` (ครั้งที่ ${attemptNumber})` : ''}`,
+                title: `คำตอบของ ${displayLabel}${attTitleTag}`,
                 html: `
-                    <div class="space-y-4 max-h-[75vh] overflow-y-auto pr-1 text-xs">
-                        <div class="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/30 flex justify-between items-center gap-3 flex-wrap">
-                            <div class="min-w-0 text-left space-y-0.5">
-                                <div class="font-bold text-sm text-sky-600 dark:text-sky-400 truncate">${escapeHtml(currentExam.title)}</div>
-                                <div class="text-slate-600 dark:text-slate-300 truncate">นักเรียน: <strong>${escapeHtml(displayLabel)} (${escapeHtml(studentIdCode)})</strong>${attemptNumber > 0 ? ` • ครั้งที่ ${attemptNumber}` : ''}</div>
-                                <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">ตอบถูกเต็ม ${correctCount} / ${sortedQs.length} ข้อ</div>
+                    <div class="space-y-4 max-h-[75vh] overflow-y-auto pr-1 text-left">
+                        <div class="p-4 bg-slate-100 dark:bg-slate-900 rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 text-xs border border-slate-200 dark:border-slate-800">
+                            <div>
+                                <div class="font-bold text-sm text-slate-800 dark:text-white">${escapeHtml(displayLabel)}${escapeHtml(attTitleTag)}</div>
+                                <div class="text-slate-500 font-mono text-[11px]">รหัส: ${escapeHtml(studentIdCode)} | ตอบถูก ${correctCount} / ${sortedQs.length} ข้อ</div>
                             </div>
-                            <div class="text-right shrink-0">
-                                <div class="font-bold text-indigo-600 dark:text-indigo-400 text-base">${score} / ${maxScore} คะแนน</div>
-                                <div class="text-[11px] font-bold text-amber-500">คิดเป็น ${totalPct}%</div>
+                            <div class="text-left sm:text-right flex items-center gap-3">
+                                <div>
+                                    <div class="text-lg font-bold text-indigo-600 dark:text-indigo-400">${score} / ${maxScore}</div>
+                                    <div class="text-slate-400 text-[10px]">คะแนนรวม</div>
+                                </div>
+                                <div class="flex flex-col sm:flex-row gap-1.5">
+                                    <button type="button" id="swalEditGradeBtn" class="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white font-semibold rounded-xl text-[11px] shadow-sm transition-all cursor-pointer">
+                                        <i class="fas fa-pen-nib mr-1"></i> แก้คะแนน
+                                    </button>
+                                    <button type="button" id="swalPrintReportBtn" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-[11px] shadow-sm transition-all cursor-pointer">
+                                        <i class="fas fa-file-pdf mr-1"></i> พิมพ์รายงาน
+                                    </button>
+                                </div>
                             </div>
                         </div>
-                        <div class="space-y-2 text-left">
-                            <div class="font-bold text-slate-700 dark:text-slate-300">สรุปผลคะแนน${hasCriteria ? 'และเกณฑ์การประเมิน' : ''}แยกตามหมวดหมู่:</div>
-                            <div class="grid grid-cols-1 gap-2">${categorySummaryHtml}</div>
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                            <button onclick="goToGradingCenter(JSON.parse('${safeAttIdAttr}'))" class="w-full py-2.5 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 cursor-pointer">
-                                <i class="fas fa-pen-nib"></i> แก้ไขคะแนน / ตรวจอัตนัยของคนนี้
-                            </button>
-                            <button onclick="downloadStudentReport(JSON.parse('${safeStudentNameAttr}'), JSON.parse('${safeStudentCodeAttr}'), ${Number(score)}, ${Number(maxScore)}, JSON.parse('${safeCatStatsAttr}'))" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 cursor-pointer">
-                                <i class="fas fa-file-pdf"></i> พิมพ์รายงานผลการสอบรายบุคคล (PDF)
-                            </button>
-                        </div>
-                        <div class="space-y-3 pt-1">${questionsHtml}</div>
+                        <div class="space-y-3">${questionsHtml}</div>
                     </div>
                 `,
-                width: '860px',
-                confirmButtonText: 'ปิดหน้าต่าง',
+                width: '780px',
+                confirmButtonText: 'ปิด',
                 confirmButtonColor: '#0284c7',
                 background: isDark ? '#0b1120' : '#ffffff',
-                color: isDark ? '#f1f5f9' : '#1e293b'
+                color: isDark ? '#f1f5f9' : '#1e293b',
+                didOpen: () => {
+                    const printBtn = document.getElementById('swalPrintReportBtn');
+                    if (printBtn) {
+                        printBtn.addEventListener('click', () => {
+                            downloadStudentReport(displayLabel, studentIdCode, score, maxScore, categoryStats);
+                        });
+                    }
+                    const editBtn = document.getElementById('swalEditGradeBtn');
+                    if (editBtn) {
+                        editBtn.addEventListener('click', () => {
+                            Swal.close();
+                            goToGradingCenter(att.id);
+                        });
+                    }
+                }
             });
         }
 
