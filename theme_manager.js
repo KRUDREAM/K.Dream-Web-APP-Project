@@ -1,4 +1,4 @@
-// theme_manager.js - ระบบควบคุมธีมเทศกาลทั่วทั้งแพลตฟอร์ม (3D Storybook Art Edition + Interactive Mini-Games)
+// theme_manager.js - ระบบควบคุมธีมเทศกาลทั่วทั้งแพลตฟอร์ม (3D Storybook Art Edition + Multi-Action Interactive + Full Festive Features)
 (function () {
     const SUPABASE_URL = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
@@ -8,27 +8,6 @@
     let mainAnimationFrameId = null;
     let resizeHandler = null;
     let activePhysicsEngine = null;
-    let isSnowballMode = false;
-
-    function escapeText(str = '') {
-        return String(str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
-    }
-
-    function drawRoundedRectPath(ctx, x, y, w, h, r) {
-        const radius = Math.min(r, w / 2, h / 2);
-        ctx.beginPath();
-        ctx.moveTo(x + radius, y);
-        ctx.arcTo(x + w, y, x + w, y + h, radius);
-        ctx.arcTo(x + w, y + h, x, y + h, radius);
-        ctx.arcTo(x, y + h, x, y, radius);
-        ctx.arcTo(x, y, x + w, y, radius);
-        ctx.closePath();
-    }
 
     // =========================================================================
     // [FEATURE 4] ระบบเสียงกล่องดนตรี (Web Audio API - No External Audio Files)
@@ -47,7 +26,7 @@
                 }
             }
             if (this.ctx && this.ctx.state === 'suspended') {
-                this.ctx.resume().catch(() => {});
+                this.ctx.resume();
             }
         }
 
@@ -91,20 +70,16 @@
 
         playCharacterNote(characterKey) {
             const melodies = {
-                krudream: [659.25, 659.25, 659.25],
-                polarBear: [659.25, 783.99, 523.25, 587.33, 659.25],
-                snowman: [698.46, 698.46, 698.46, 659.25],
-                gingerbread: [783.99, 783.99, 698.46, 587.33, 523.25],
-                gingerHouse: [587.33, 739.99, 880.00],
-                tree: [523.25, 659.25, 783.99, 1046.50],
-                wishStar: [523.25, 659.25, 783.99, 1046.50, 1318.51],
-                igloo: [440.00, 554.37, 659.25],
-                santa: [392.00, 523.25, 659.25, 783.99],
-                giftCatch: [523.25, 659.25, 783.99, 1046.50, 1318.51],
-                snowballHit: [880.00, 587.33],
-                blizzard: [523.25, 659.25, 783.99, 659.25, 783.99, 1046.50]
+                krudream: [659.25, 659.25, 659.25],           // E5 - E5 - E5 (Jingle Bells)
+                polarBear: [659.25, 783.99, 523.25, 587.33, 659.25], // E5-G5-C5-D5-E5
+                snowman: [698.46, 698.46, 698.46, 659.25],    // F5 - F5 - F5 - E5
+                gingerbread: [783.99, 783.99, 698.46, 587.33, 523.25], // G5-G5-F5-D5-C5
+                tree: [523.25, 659.25, 783.99, 1046.50],      // C5 - E5 - G5 - C6 (Arpeggio)
+                wishStar: [523.25, 659.25, 783.99, 1046.50, 1318.51], // Magical Shooting Star
+                igloo: [440.00, 554.37, 659.25],              // A4 - C#5 - E5
+                santa: [392.00, 523.25, 659.25, 783.99]       // G4 - C5 - E5 - G5 (Ho Ho Ho!)
             };
-            this.playChime(melodies[characterKey] || [659.25, 783.99], 0.08);
+            this.playChime(melodies[characterKey] || [659.25, 783.99], 0.085);
         }
     }
 
@@ -114,6 +89,9 @@
     const styleEl = document.createElement('style');
     styleEl.id = 'global-festive-theme-styles';
     styleEl.textContent = `
+        /* =========================================================
+1. STANDARD BLUE THEME UPGRADE (Deep Royal & Ocean Navy)
+           ========================================================= */
         html:not(.theme-christmas) .standard-banner-bg {
             background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 48%, #0369a1 100%) !important;
             border: 1px solid rgba(56, 189, 248, 0.25) !important;
@@ -133,6 +111,9 @@
             border-bottom: 1px solid rgba(30, 58, 138, 0.45) !important;
         }
 
+        /* =========================================================
+2. FESTIVE STAGE & 3D ART CHARACTER ANIMATIONS
+           ========================================================= */
         #festive-stage-container {
             position: fixed;
             inset: 0;
@@ -150,103 +131,47 @@
             transition: opacity 0.35s ease;
         }
 
-        .festive-controls-bar {
+        /* ปุ่มควบคุมเสียงกล่องดนตรี (มุมขวาบนใต้แถบไฟ) */
+        .festive-sound-toggle {
             position: fixed;
             top: 94px;
             right: 14px;
             pointer-events: auto;
+            cursor: pointer;
             z-index: 10000;
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-        }
-        .festive-pill-btn {
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
+            gap: 5px;
             padding: 5px 11px;
             border-radius: 9999px;
             font-size: 11px;
             font-weight: 700;
-            background: rgba(255, 255, 255, 0.92);
+            background: rgba(255, 255, 255, 0.9);
             color: #881337;
             border: 1.5px solid rgba(251, 191, 36, 0.65);
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
             backdrop-filter: blur(6px);
             transition: all 0.2s ease;
         }
-        .festive-pill-btn:hover {
+        .festive-sound-toggle:hover {
             transform: scale(1.05);
             background: #fffbeb;
         }
-        .festive-pill-btn.active-snowball {
-            background: linear-gradient(135deg, #0284c7, #0369a1);
-            color: #ffffff;
-            border-color: #7dd3fc;
-            box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
-        }
-        html.dark .festive-pill-btn {
+        html.dark .festive-sound-toggle {
             background: rgba(30, 41, 59, 0.88);
             color: #fde047;
             border-color: rgba(251, 191, 36, 0.45);
         }
-        html.dark .festive-pill-btn.active-snowball {
-            background: linear-gradient(135deg, #0284c7, #0ea5e9);
-            color: #ffffff;
-            border-color: #bae6fd;
-        }
         @media (max-width: 640px) {
-            .festive-controls-bar {
+            .festive-sound-toggle {
                 top: 86px;
                 right: 8px;
-                gap: 4px;
-            }
-            .festive-pill-btn {
-                padding: 4px 8px;
+                padding: 4px 9px;
                 font-size: 10px;
             }
         }
 
-        .festive-fortune-modal {
-            position: fixed;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%) scale(0.88);
-            z-index: 10005;
-            width: min(90vw, 340px);
-            background: linear-gradient(145deg, #fffbeb 0%, #ffffff 55%, #fff1f2 100%);
-            border: 2px solid #fbbf24;
-            border-radius: 22px;
-            padding: 20px 18px;
-            text-align: center;
-            box-shadow: 0 24px 50px -12px rgba(76, 5, 25, 0.45), 0 0 25px rgba(251, 191, 36, 0.4);
-            opacity: 0;
-            pointer-events: none;
-            transition: all 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-        .festive-fortune-modal.show {
-            opacity: 1;
-            pointer-events: auto;
-            transform: translate(-50%, -50%) scale(1);
-        }
-        html.dark .festive-fortune-modal {
-            background: linear-gradient(145deg, #1e293b 0%, #0f172a 60%, #4c0519 100%);
-            color: #f8fafc;
-            border-color: #f59e0b;
-        }
-
-        html.theme-christmas .hitech-card:hover,
-        html.theme-christmas .exam-card-hover:hover {
-            border-color: #7dd3fc !important;
-            box-shadow: 0 14px 32px -10px rgba(14, 116, 144, 0.25), inset 0 0 14px rgba(186, 230, 253, 0.35) !important;
-        }
-        html.dark.theme-christmas .hitech-card:hover,
-        html.dark.theme-christmas .exam-card-hover:hover {
-            border-color: #38bdf8 !important;
-            box-shadow: 0 14px 32px -10px rgba(56, 189, 248, 0.28), inset 0 0 16px rgba(125, 211, 252, 0.2) !important;
-        }
-
+        /* สายไฟประดับด้านบน (Fairy Lights) */
         .festive-fairy-lights {
             position: fixed;
             top: 64px;
@@ -272,10 +197,14 @@
             100% { opacity: 1; transform: scale(1.08); }
         }
 
+        /* [FEATURE 5] เอฟเฟกต์แสงไฟหน้าต่างอบอุ่นใน Dark Mode */
         html.dark .warm-window-glow {
             filter: drop-shadow(0 0 7px rgba(251, 191, 36, 0.95));
         }
 
+        /* =========================================================
+           ZONE A: หมู่บ้านขั้วโลกมุมซ้ายล่าง
+           ========================================================= */
         .north-pole-left-village {
             position: fixed;
             bottom: 0px;
@@ -298,9 +227,6 @@
             pointer-events: auto;
             cursor: pointer;
             transform-origin: 62px 134px;
-        }
-        .igloo-group.is-open .igloo-door-glow {
-            filter: drop-shadow(0 0 10px rgba(253, 224, 71, 1));
         }
         .igloo-smoke-1 { animation: smokeRise 3.2s ease-out infinite; }
         .igloo-smoke-2 { animation: smokeRise 3.2s ease-out 1.1s infinite; }
@@ -353,6 +279,9 @@
             animation: armWaveGentle 1.6s ease-in-out infinite alternate;
         }
 
+        /* =========================================================
+           ZONE B: ต้นคริสต์มาส 3D + บ้านขนมปังขิง + Gingerbread Man + ครูดรีม
+           ========================================================= */
         .krudream-right-corner {
             position: fixed;
             bottom: 0px;
@@ -371,6 +300,7 @@
             }
         }
 
+        /* [FEATURE 3] ต้นคริสต์มาส 3D + ระดับความสว่าง (Wish Tree Levels) */
         .corner-tree-group {
             pointer-events: auto;
             cursor: pointer;
@@ -394,27 +324,6 @@
         .tree-light-blink-1 { animation: bulbPulse 1.5s ease-in-out infinite alternate; }
         .tree-light-blink-2 { animation: bulbPulse 1.8s ease-in-out 0.6s infinite alternate; }
         .tree-light-blink-3 { animation: bulbPulse 1.6s ease-in-out 1.2s infinite alternate; }
-
-        .ginger-house-group {
-            pointer-events: auto;
-            cursor: pointer;
-        }
-        .ginger-door-leaf {
-            transform-origin: 37px 74px;
-            transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-        .ginger-house-group.door-opened .ginger-door-leaf {
-            transform: scaleX(0.22);
-        }
-        .ginger-kitty-peek {
-            opacity: 0;
-            transform: translateY(8px);
-            transition: all 0.35s ease;
-        }
-        .ginger-house-group.door-opened .ginger-kitty-peek {
-            opacity: 1;
-            transform: translateY(0);
-        }
 
         .krudream-character-root {
             pointer-events: auto;
@@ -521,6 +430,9 @@
             100% { transform: rotate(5deg) scaleY(0.98); }
         }
 
+        /* =========================================================
+           ขบวนกวางเรนเดียร์ 3 ตัวและเลื่อนซานต้า (+ [FEATURE 6] ป้ายแบนเนอร์ลับ)
+           ========================================================= */
         #festive-santa-sleigh {
             position: fixed;
             top: 0;
@@ -544,6 +456,7 @@
             }
         }
 
+        /* [FEATURE 6] ป้ายแบนเนอร์ลากท้ายขบวนซานต้า */
         .santa-secret-banner {
             position: absolute;
             top: 38px;
@@ -570,6 +483,7 @@
             white-space: nowrap;
             box-shadow: 0 6px 16px rgba(76, 5, 25, 0.4);
         }
+        /* กลับด้านตัวอักษรให้อ่านออกเสมอเมื่อซานต้าบินจากขวาไปซ้าย (scaleX(-1)) */
         #festive-santa-sleigh.flying-left .santa-secret-banner-text {
             display: inline-block;
             transform: scaleX(-1);
@@ -639,6 +553,9 @@
             100% { opacity: 1; transform: scale(1.25); }
         }
 
+        /* =========================================================
+3. CHRISTMAS THEME PALETTE (Deep Crimson & Deep Pine)
+           ========================================================= */
         html.theme-christmas body {
             background-image:
                 radial-gradient(circle at top right, rgba(127, 29, 29, 0.08), transparent 45%),
@@ -667,6 +584,10 @@
         html.dark.theme-christmas .hitech-card {
             border-color: rgba(159, 18, 57, 0.32) !important;
         }
+        html.theme-christmas .exam-card-hover:hover {
+            border-color: #9f1239 !important;
+            box-shadow: 0 15px 35px -10px rgba(127, 29, 29, 0.28) !important;
+        }
         html.theme-christmas .festive-accent-badge {
             background: linear-gradient(90deg, #7f1d1d, #92400e) !important;
             border: 1px solid rgba(251, 191, 36, 0.35);
@@ -687,7 +608,7 @@
         html.theme-christmas .festive-primary-btn:hover {
             background: linear-gradient(135deg, #991b1b 0%, #9f1239 52%, #047857 100%) !important;
         }
-        html.theme-christmas .festive-only:not(.hidden) {
+        html.theme-christmas .festive-only {
             display: inline-flex !important;
         }
         html:not(.theme-christmas) .festive-only {
@@ -696,6 +617,9 @@
     `;
     document.head.appendChild(styleEl);
 
+    // =========================================================================
+    // CUSTOM VECTOR SVG 1: ขบวนซานต้า & กวางเรนเดียร์ 3D Soft-Shading
+    // =========================================================================
     const ARTISTIC_SANTA_SLEIGH_SVG = `
         <svg viewBox="0 -22 560 165" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
@@ -742,6 +666,7 @@
                 <polygon points="76,56 77.5,60 82,60.5 78.5,63 79.5,67 76,64.5 72.5,67 73.5,63 70,60.5 74.5,60" fill="#fef9c3"/>
             </g>
 
+            <!-- เลื่อนซานต้า & ซานตาคลอส -->
             <g transform="translate(86, 18)">
                 <path d="M20 56 C10 36, 28 20, 48 27 C62 32, 62 50, 52 60 Z" fill="#064e3b" stroke="#34d399" stroke-width="1"/>
                 <path d="M26 28 Q38 35 48 27" stroke="#fbbf24" stroke-width="2" fill="none"/>
@@ -783,6 +708,7 @@
             <path d="M278 52 Q328 62 374 46" stroke="#fde047" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.85"/>
             <path d="M374 46 Q424 56 470 40" stroke="#fde047" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.85"/>
 
+            <!-- กวางเรนเดียร์ตัวที่ 3 -->
             <g class="reindeer-body-3" transform="translate(248, 22)">
                 <ellipse cx="28" cy="30" rx="16" ry="8" fill="url(#reindeerCoat3D)"/>
                 <ellipse cx="27" cy="33" rx="11" ry="4" fill="#fbbf24" opacity="0.35"/>
@@ -801,6 +727,7 @@
                 <circle cx="45" cy="28.5" r="2.3" fill="#fbbf24"/>
             </g>
 
+            <!-- กวางเรนเดียร์ตัวที่ 2 -->
             <g class="reindeer-body-2" transform="translate(344, 16)">
                 <ellipse cx="28" cy="30" rx="16.5" ry="8.2" fill="url(#reindeerCoat3D)"/>
                 <ellipse cx="27" cy="33" rx="11.5" ry="4.2" fill="#fbbf24" opacity="0.35"/>
@@ -819,6 +746,7 @@
                 <circle cx="45" cy="28.5" r="2.3" fill="#fbbf24"/>
             </g>
 
+            <!-- กวางเรนเดียร์ตัวนำหน้า (RUDOLPH) -->
             <g class="reindeer-body-1" transform="translate(440, 10)">
                 <ellipse cx="28" cy="30" rx="17" ry="8.5" fill="url(#reindeerCoat3D)"/>
                 <ellipse cx="27" cy="33.5" rx="12" ry="4.5" fill="#fbbf24" opacity="0.4"/>
@@ -842,6 +770,9 @@
         </svg>
     `;
 
+    // =========================================================================
+    // CUSTOM VECTOR SVG 2: หมู่บ้านขั้วโลกมุมซ้ายล่าง (3D Soft-Shading & Grounded)
+    // =========================================================================
     const NORTH_POLE_VILLAGE_SVG = `
         <svg viewBox="0 0 285 145" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
@@ -874,8 +805,10 @@
                 </linearGradient>
             </defs>
 
+            <!-- ================= 1. กระท่อมน้ำแข็ง 3D (IGLOO) ================= -->
             <g class="igloo-group" id="festiveIgloo" transform="translate(6, 44)">
                 <ellipse cx="62" cy="90" rx="58" ry="7" fill="rgba(14, 116, 144, 0.22)"/>
+
                 <rect x="44" y="8" width="11" height="12" rx="2" fill="#e0f2fe" stroke="#7dd3fc" stroke-width="1.2"/>
                 <circle class="igloo-smoke-1" cx="49" cy="4" r="3.5" fill="rgba(255,255,255,0.88)"/>
                 <circle class="igloo-smoke-2" cx="51" cy="2" r="4.5" fill="rgba(241,245,249,0.78)"/>
@@ -889,11 +822,12 @@
                 <path d="M28 60 L28 72 M48 58 L48 70 M68 58 L68 70 M86 60 L86 72" stroke="#7dd3fc" stroke-width="1.2"/>
 
                 <path d="M72 90 C72 62, 114 62, 114 90 Z" fill="url(#iglooTunnel3D)" stroke="#0284c7" stroke-width="1.2"/>
-                <path class="warm-window-glow igloo-door-glow" d="M80 90 C80 69, 106 69, 106 90 Z" fill="url(#iglooWarmDoor)"/>
+                <path class="warm-window-glow" d="M80 90 C80 69, 106 69, 106 90 Z" fill="url(#iglooWarmDoor)"/>
                 <circle cx="93" cy="63" r="5" stroke="#065f46" stroke-width="2.5" fill="none"/>
                 <circle cx="93" cy="58.5" r="1.5" fill="#dc2626"/>
             </g>
 
+            <!-- ================= 2. หมีขั้วโลก 3D (POLAR BEAR) ================= -->
             <g class="polar-bear-group" id="festivePolarBear">
                 <ellipse cx="162" cy="134" rx="23" ry="5" fill="rgba(14, 116, 144, 0.22)"/>
                 <rect x="146" y="112" width="11" height="20" rx="5.5" fill="url(#snow3DFur)" stroke="#cbd5e1" stroke-width="0.8"/>
@@ -926,6 +860,7 @@
                 </g>
             </g>
 
+            <!-- ================= 3. ตุ๊กตาหิมะ 3D (SNOWMAN) ================= -->
             <g class="snowman-group" id="festiveSnowman">
                 <ellipse cx="232" cy="134" rx="19" ry="4.5" fill="rgba(14, 116, 144, 0.22)"/>
                 <path d="M216 94 L202 84" stroke="#78350f" stroke-width="2.3" stroke-linecap="round"/>
@@ -949,6 +884,9 @@
         </svg>
     `;
 
+    // =========================================================================
+    // CUSTOM VECTOR SVG 3: ต้นคริสต์มาส 3D + บ้านขนมปังขิง + Gingerbread Man + ครูดรีม Art 3D
+    // =========================================================================
     const KRUDREAM_AND_VILLAGE_RIGHT_SVG = `
         <svg viewBox="0 0 400 205" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
@@ -983,1182 +921,1319 @@
                 </radialGradient>
                 <radialGradient id="starHalo3D" cx="50%" cy="50%" r="50%">
                     <stop offset="0%" stop-color="#fef08a" stop-opacity="0.95"/>
-                    <stop offset="45%" stop-color="#f59e0b" stop-opacity="0.45"/>
+                    <stop offset="50%" stop-color="#f59e0b" stop-opacity="0.4"/>
                     <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
                 </radialGradient>
-                <linearGradient id="gingerCookie3D" x1="0" y1="0" x2="1" y2="1">
+
+                <linearGradient id="gingerWall3D" x1="0" y1="0" x2="1" y2="1">
                     <stop offset="0%" stop-color="#d97706"/>
                     <stop offset="55%" stop-color="#b45309"/>
                     <stop offset="100%" stop-color="#78350f"/>
                 </linearGradient>
-                <linearGradient id="gingerRoof3D" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stop-color="#be123c"/>
-                    <stop offset="60%" stop-color="#881337"/>
+                <linearGradient id="gingerRoof3D" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#9f1239"/>
                     <stop offset="100%" stop-color="#4c0519"/>
                 </linearGradient>
-                <radialGradient id="kdSkin3D" cx="38%" cy="30%" r="70%">
-                    <stop offset="0%" stop-color="#fff1f2"/>
-                    <stop offset="60%" stop-color="#ffe4e6"/>
-                    <stop offset="100%" stop-color="#fecdd3"/>
+                <radialGradient id="gingerCookie3D" cx="35%" cy="28%" r="72%">
+                    <stop offset="0%" stop-color="#f59e0b"/>
+                    <stop offset="55%" stop-color="#b45309"/>
+                    <stop offset="100%" stop-color="#78350f"/>
                 </radialGradient>
-                <linearGradient id="kdHairDark3D" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stop-color="#334155"/>
-                    <stop offset="55%" stop-color="#0f172a"/>
-                    <stop offset="100%" stop-color="#020617"/>
+
+                <radialGradient id="kdFace3D" cx="38%" cy="32%" r="70%">
+                    <stop offset="0%" stop-color="#fff7ed"/>
+                    <stop offset="55%" stop-color="#ffedd5"/>
+                    <stop offset="88%" stop-color="#fed7aa"/>
+                    <stop offset="100%" stop-color="#fdba74"/>
+                </radialGradient>
+                <linearGradient id="kdHair3D" x1="0.2" y1="0" x2="0.85" y2="1">
+                    <stop offset="0%" stop-color="#7c3f1d"/>
+                    <stop offset="45%" stop-color="#4a200b"/>
+                    <stop offset="100%" stop-color="#230d03"/>
                 </linearGradient>
-                <linearGradient id="kdFestiveCoat3D" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stop-color="#e11d48"/>
-                    <stop offset="50%" stop-color="#9f1239"/>
-                    <stop offset="100%" stop-color="#4c0519"/>
+                <linearGradient id="kdCoat3D" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#ffffff"/>
+                    <stop offset="65%" stop-color="#f1f5f9"/>
+                    <stop offset="100%" stop-color="#cbd5e1"/>
+                </linearGradient>
+                <linearGradient id="kdInnerTeal3D" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#14b8a6"/>
+                    <stop offset="50%" stop-color="#0f766e"/>
+                    <stop offset="100%" stop-color="#115e59"/>
                 </linearGradient>
             </defs>
 
-            <g class="corner-tree-group" id="festiveCornerTree">
-                <ellipse cx="64" cy="196" rx="44" ry="7" fill="rgba(6, 78, 59, 0.28)"/>
-                <rect x="57" y="176" width="14" height="19" rx="2" fill="#78350f"/>
-                <rect x="65" y="176" width="6" height="19" fill="#451a03" opacity="0.55"/>
+            <!-- ================= 1. ต้นคริสต์มาส 3D ทรงพุ่มหรูหรา ================= -->
+            <g class="corner-tree-group" id="festive3DTree">
+                <ellipse cx="64" cy="196" rx="46" ry="6.5" fill="rgba(14, 116, 144, 0.25)"/>
 
-                <path d="M64 106 L22 178 C42 183, 86 183, 106 178 Z" fill="url(#treeTier3D_2)"/>
-                <path d="M22 178 Q38 182 52 178 Q66 183 82 178 Q94 181 106 178" stroke="#f8fafc" stroke-width="3.5" stroke-linecap="round" fill="none"/>
-                <path d="M64 78 L29 140 C46 144, 82 144, 99 140 Z" fill="url(#treeTier3D_1)"/>
-                <path d="M29 140 Q46 144 64 140 Q82 144 99 140" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round" fill="none"/>
-                <path d="M64 52 L36 102 C50 106, 78 106, 92 102 Z" fill="url(#treeTier3D_2)"/>
-                <path d="M36 102 Q50 105 64 102 Q78 105 92 102" stroke="#f8fafc" stroke-width="3" stroke-linecap="round" fill="none"/>
-                <path d="M64 32 L44 68 C55 71, 73 71, 84 68 Z" fill="url(#treeTier3D_1)"/>
+                <rect x="55" y="168" width="18" height="27" rx="3" fill="#451a03"/>
+                <rect x="57" y="168" width="6" height="27" fill="#78350f"/>
 
-                <path d="M48 64 Q64 72 80 63" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" fill="none"/>
-                <path d="M40 98 Q64 110 88 96" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" fill="none"/>
-                <path d="M32 136 Q64 150 96 134" stroke="#fbbf24" stroke-width="2.8" stroke-linecap="round" fill="none"/>
-                <path d="M25 173 Q64 188 103 171" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" fill="none"/>
+                <g transform="translate(26, 178)">
+                    <rect x="0" y="0" width="20" height="17" rx="2.5" fill="#991b1b"/>
+                    <rect x="8" y="0" width="4" height="17" fill="#fde047"/>
+                    <rect x="0" y="7" width="20" height="3.5" fill="#fde047"/>
+                </g>
+                <g transform="translate(82, 181)">
+                    <rect x="0" y="0" width="17" height="14" rx="2" fill="#1e3a8a"/>
+                    <rect x="7" y="0" width="3.5" height="14" fill="#fbbf24"/>
+                    <rect x="0" y="5.5" width="17" height="3" fill="#fbbf24"/>
+                </g>
 
-                <circle cx="54" cy="78" r="4.5" fill="url(#ornamentRed3D)"/>
-                <circle cx="74" cy="84" r="4.2" fill="url(#ornamentGold3D)"/>
-                <circle cx="46" cy="116" r="5" fill="url(#ornamentGold3D)"/>
-                <circle cx="66" cy="122" r="5.2" fill="url(#ornamentBlue3D)"/>
-                <circle cx="82" cy="115" r="4.8" fill="url(#ornamentRed3D)"/>
-                <circle cx="38" cy="156" r="5.5" fill="url(#ornamentRed3D)"/>
-                <circle cx="58" cy="162" r="5.5" fill="url(#ornamentGold3D)"/>
-                <circle cx="76" cy="158" r="5.2" fill="url(#ornamentBlue3D)"/>
-                <circle cx="91" cy="154" r="4.8" fill="url(#ornamentGold3D)"/>
+                <path d="M64 102 C44 128, 22 152, 14 170 C36 178, 92 178, 114 170 C106 152, 84 128, 64 102 Z" fill="url(#treeTier3D_2)"/>
+                <path d="M14 170 Q32 176 48 171 Q64 178 80 171 Q96 176 114 170" stroke="#f8fafc" stroke-width="3.2" stroke-linecap="round" fill="none" opacity="0.9"/>
 
-                <circle class="tree-light-blink-1" cx="63" cy="54" r="2.2" fill="#fef08a"/>
-                <circle class="tree-light-blink-2" cx="51" cy="94" r="2.2" fill="#f87171"/>
-                <circle class="tree-light-blink-3" cx="75" cy="96" r="2.2" fill="#7dd3fc"/>
-                <circle class="tree-light-blink-1" cx="56" cy="134" r="2.4" fill="#fef08a"/>
-                <circle class="tree-light-blink-2" cx="72" cy="138" r="2.4" fill="#fde047"/>
-                <circle class="tree-light-blink-3" cx="47" cy="172" r="2.5" fill="#f87171"/>
-                <circle class="tree-light-blink-1" cx="68" cy="174" r="2.5" fill="#fef08a"/>
-                <circle class="tree-light-blink-2" cx="85" cy="171" r="2.4" fill="#7dd3fc"/>
+                <path d="M64 76 C46 98, 28 120, 21 138 C42 146, 86 146, 107 138 C100 120, 82 98, 64 76 Z" fill="url(#treeTier3D_1)"/>
+                <path d="M21 138 Q38 144 52 139 Q64 145 76 139 Q90 144 107 138" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.92"/>
+
+                <path d="M64 52 C50 70, 35 88, 29 104 C47 111, 81 111, 99 104 C93 88, 78 70, 64 52 Z" fill="url(#treeTier3D_2)"/>
+                <path d="M29 104 Q45 109 64 106 Q83 109 99 104" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" fill="none" opacity="0.95"/>
+
+                <path d="M64 30 C54 44, 43 58, 38 72 C52 78, 76 78, 90 72 C85 58, 74 44, 64 30 Z" fill="url(#treeTier3D_1)"/>
+                <path d="M38 72 Q52 77 64 74 Q76 77 90 72" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+
+                <path d="M44 64 Q64 74 84 62" stroke="#fde047" stroke-width="2.2" fill="none" opacity="0.85"/>
+                <path d="M32 98 Q64 114 96 96" stroke="#fde047" stroke-width="2.5" fill="none" opacity="0.85"/>
+                <path d="M22 134 Q64 154 106 132" stroke="#fde047" stroke-width="2.8" fill="none" opacity="0.85"/>
+                <path d="M16 164 Q64 182 112 162" stroke="#fde047" stroke-width="3" fill="none" opacity="0.85"/>
+
+                <circle cx="52" cy="64" r="4.2" fill="url(#ornamentRed3D)"/>
+                <circle cx="75" cy="68" r="3.8" fill="url(#ornamentGold3D)"/>
+                <circle cx="42" cy="96" r="4.8" fill="url(#ornamentGold3D)"/>
+                <circle cx="65" cy="94" r="5" fill="url(#ornamentBlue3D)"/>
+                <circle cx="85" cy="99" r="4.5" fill="url(#ornamentRed3D)"/>
+                <circle cx="34" cy="130" r="5.5" fill="url(#ornamentRed3D)"/>
+                <circle cx="56" cy="126" r="5.2" fill="url(#ornamentGold3D)"/>
+                <circle cx="78" cy="131" r="5.5" fill="url(#ornamentBlue3D)"/>
+                <circle cx="96" cy="128" r="4.8" fill="url(#ornamentGold3D)"/>
+                <circle cx="28" cy="160" r="5.8" fill="url(#ornamentBlue3D)"/>
+                <circle cx="50" cy="156" r="6" fill="url(#ornamentRed3D)"/>
+                <circle cx="74" cy="161" r="5.8" fill="url(#ornamentGold3D)"/>
+                <circle cx="98" cy="158" r="5.5" fill="url(#ornamentRed3D)"/>
+
+                <circle class="tree-light-blink-1" cx="62" cy="52" r="2.2" fill="#fef08a"/>
+                <circle class="tree-light-blink-2" cx="53" cy="84" r="2.4" fill="#38bdf8"/>
+                <circle class="tree-light-blink-3" cx="76" cy="86" r="2.4" fill="#fda4af"/>
+                <circle class="tree-light-blink-1" cx="45" cy="116" r="2.5" fill="#fef08a"/>
+                <circle class="tree-light-blink-2" cx="68" cy="115" r="2.5" fill="#6ee7b7"/>
+                <circle class="tree-light-blink-3" cx="88" cy="118" r="2.5" fill="#fef08a"/>
+                <circle class="tree-light-blink-1" cx="38" cy="148" r="2.6" fill="#fda4af"/>
+                <circle class="tree-light-blink-2" cx="63" cy="146" r="2.6" fill="#fef08a"/>
+                <circle class="tree-light-blink-3" cx="86" cy="149" r="2.6" fill="#38bdf8"/>
 
                 <g class="tree-star-glow">
-                    <circle cx="64" cy="26" r="14" fill="url(#starHalo3D)"/>
-                    <polygon points="64,13 67.5,21 76,22 69.5,27.5 71.5,36 64,31.5 56.5,36 58.5,27.5 52,22 60.5,21" fill="#fde047" stroke="#f59e0b" stroke-width="1"/>
+                    <circle cx="64" cy="24" r="14" fill="url(#starHalo3D)"/>
+                    <polygon points="64,11 67.5,19 76,20 69.5,25.5 71.5,34 64,29.5 56.5,34 58.5,25.5 52,20 60.5,19" fill="#fde047" stroke="#f59e0b" stroke-width="1"/>
                 </g>
             </g>
 
-            <g class="ginger-house-group" id="festiveGingerHouse" transform="translate(114, 102)" title="คลิกเปิด/ปิดประตูบ้านขนมปังขิง!">
-                <ellipse cx="47" cy="94" rx="44" ry="6" fill="rgba(120, 53, 15, 0.22)"/>
-                <rect x="13" y="42" width="68" height="50" rx="5" fill="url(#gingerCookie3D)"/>
-                <path d="M13 42 L81 42 L81 48 L13 48 Z" fill="#fffbeb"/>
-                <circle cx="19" cy="48" r="2.5" fill="#ffffff"/><circle cx="29" cy="48" r="2.5" fill="#ffffff"/>
-                <circle cx="39" cy="48" r="2.5" fill="#ffffff"/><circle cx="49" cy="48" r="2.5" fill="#ffffff"/>
-                <circle cx="59" cy="48" r="2.5" fill="#ffffff"/><circle cx="69" cy="48" r="2.5" fill="#ffffff"/>
-                <circle cx="75" cy="48" r="2.5" fill="#ffffff"/>
-                <polygon points="7,44 47,12 87,44" fill="url(#gingerRoof3D)"/>
-                <path d="M10 43 L47 14 L84 43" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                <circle cx="47" cy="11" r="4.5" fill="#fbbf24"/>
-                <circle cx="47" cy="11" r="2" fill="#e11d48"/>
+            <!-- ================= 2. บ้านขนมปังขิง (GINGERBREAD HOUSE) ================= -->
+            <g transform="translate(116, 108)">
+                <ellipse cx="46" cy="88" rx="44" ry="5.5" fill="rgba(14, 116, 144, 0.22)"/>
 
-                <rect x="20" y="54" width="14" height="14" rx="2.5" fill="#fef08a" stroke="#ffffff" stroke-width="2" class="warm-window-glow"/>
-                <line x1="27" y1="54" x2="27" y2="68" stroke="#b45309" stroke-width="1.3"/>
-                <line x1="20" y1="61" x2="34" y2="61" stroke="#b45309" stroke-width="1.3"/>
+                <rect x="64" y="10" width="11" height="18" rx="2" fill="#991b1b" stroke="#ffffff" stroke-width="1.2"/>
+                <path d="M62 10 Q69 5 77 10" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none"/>
 
-                <rect x="60" y="54" width="14" height="14" rx="2.5" fill="#fef08a" stroke="#ffffff" stroke-width="2" class="warm-window-glow"/>
-                <line x1="67" y1="54" x2="67" y2="68" stroke="#b45309" stroke-width="1.3"/>
-                <line x1="60" y1="61" x2="74" y2="61" stroke="#b45309" stroke-width="1.3"/>
+                <rect x="12" y="38" width="68" height="48" rx="4" fill="url(#gingerWall3D)" stroke="#78350f" stroke-width="1.2"/>
+                <path d="M10 85 Q22 81 34 85 Q46 81 58 85 Q70 81 82 85" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none"/>
 
-                <path d="M37 92 L37 74 C37 68, 57 68, 57 74 L57 92 Z" fill="#290f02"/>
-                <g class="ginger-kitty-peek">
-                    <circle cx="47" cy="83" r="6" fill="#fef3c7"/>
-                    <polygon points="42,79 44,74 46,79" fill="#d97706"/>
-                    <polygon points="52,79 50,74 48,79" fill="#d97706"/>
-                    <circle cx="45" cy="83" r="1" fill="#0f172a"/>
-                    <circle cx="49" cy="83" r="1" fill="#0f172a"/>
-                </g>
+                <path d="M37 86 L37 62 C37 52, 55 52, 55 62 L55 86 Z" fill="#fef3c7" stroke="#ffffff" stroke-width="2.2"/>
+                <circle cx="50" cy="73" r="1.8" fill="#be123c"/>
 
-                <g class="ginger-door-leaf">
-                    <path d="M37 92 L37 74 C37 68, 57 68, 57 74 L57 92 Z" fill="#92400e" stroke="#ffffff" stroke-width="1.8"/>
-                    <circle cx="52" cy="83" r="1.8" fill="#fde047"/>
-                </g>
+                <rect class="warm-window-glow" x="18" y="54" width="12" height="12" rx="2" fill="#fde047" stroke="#ffffff" stroke-width="2"/>
+                <line x1="24" y1="54" x2="24" y2="66" stroke="#ffffff" stroke-width="1.3"/>
+                <line x1="18" y1="60" x2="30" y2="60" stroke="#ffffff" stroke-width="1.3"/>
+
+                <rect class="warm-window-glow" x="62" y="54" width="12" height="12" rx="2" fill="#fde047" stroke="#ffffff" stroke-width="2"/>
+                <line x1="68" y1="54" x2="68" y2="66" stroke="#ffffff" stroke-width="1.3"/>
+                <line x1="62" y1="60" x2="74" y2="60" stroke="#ffffff" stroke-width="1.3"/>
+
+                <polygon points="46,6 4,42 88,42" fill="url(#gingerRoof3D)" stroke="#4c0519" stroke-width="1.2"/>
+                <path d="M4 42 Q14 48 24 42 Q34 48 46 42 Q58 48 68 42 Q78 48 88 42" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+                <path d="M46 6 L4 42 M46 6 L88 42" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+
+                <circle cx="46" cy="24" r="5" fill="#10b981" stroke="#ffffff" stroke-width="1.5"/>
+                <circle cx="31" cy="34" r="3" fill="#f43f5e" stroke="#ffffff" stroke-width="1"/>
+                <circle cx="61" cy="34" r="3" fill="#38bdf8" stroke="#ffffff" stroke-width="1"/>
             </g>
 
+            <!-- ================= 3. มนุษย์ขนมปังขิง 3D (GINGERBREAD MAN) ================= -->
             <g class="gingerbread-group" id="festiveGingerbread">
-                <ellipse cx="244" cy="196" rx="18" ry="4.5" fill="rgba(120, 53, 15, 0.24)"/>
-                <path d="M235 174 L232 193" stroke="url(#gingerCookie3D)" stroke-width="6.5" stroke-linecap="round"/>
-                <path d="M231 193 Q234 195 237 193" stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none"/>
-                <path d="M253 174 L256 193" stroke="url(#gingerCookie3D)" stroke-width="6.5" stroke-linecap="round"/>
-                <path d="M252 193 Q255 195 258 193" stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none"/>
-                <path d="M225 157 Q244 163 263 157" stroke="url(#gingerCookie3D)" stroke-width="6" stroke-linecap="round" fill="none"/>
-                <path d="M224 156.5 Q222 158.5 224 160.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none"/>
-                <path d="M264 156.5 Q266 158.5 264 160.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none"/>
-                <ellipse cx="244" cy="164" rx="12" ry="13.5" fill="url(#gingerCookie3D)"/>
-                <path d="M236 154 Q244 158 252 154" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
-                <circle cx="244" cy="162" r="2.2" fill="#e11d48"/>
-                <circle cx="244" cy="169" r="2.2" fill="#0284c7"/>
-                <circle cx="244" cy="141" r="12.5" fill="url(#gingerCookie3D)"/>
-                <path d="M234 134 Q244 138 254 134" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" fill="none"/>
-                <circle cx="239.5" cy="139.5" r="1.6" fill="#0f172a"/>
-                <circle cx="248.5" cy="139.5" r="1.6" fill="#0f172a"/>
-                <circle cx="236.5" cy="143" r="2.2" fill="#fb7185" opacity="0.7"/>
-                <circle cx="251.5" cy="143" r="2.2" fill="#fb7185" opacity="0.7"/>
-                <path d="M240 145.5 Q244 149 248 145.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+                <ellipse cx="244" cy="196" rx="16" ry="4" fill="rgba(14, 116, 144, 0.2)"/>
+                <circle cx="244" cy="144" r="11.5" fill="url(#gingerCookie3D)" stroke="#78350f" stroke-width="0.9"/>
+                <circle cx="240" cy="142" r="1.5" fill="#ffffff"/>
+                <circle cx="248" cy="142" r="1.5" fill="#ffffff"/>
+                <path d="M240 147 Q244 151 248 147" stroke="#be123c" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+                <path d="M234 158 L254 158 L257 180 L231 180 Z" fill="url(#gingerCookie3D)"/>
+                <path d="M233 160 L223 153" stroke="url(#gingerCookie3D)" stroke-width="6.5" stroke-linecap="round"/>
+                <path d="M255 160 L265 153" stroke="url(#gingerCookie3D)" stroke-width="6.5" stroke-linecap="round"/>
+                <path d="M238 179 L235 193" stroke="url(#gingerCookie3D)" stroke-width="7" stroke-linecap="round"/>
+                <path d="M250 179 L253 193" stroke="url(#gingerCookie3D)" stroke-width="7" stroke-linecap="round"/>
+                <path d="M225 155 Q228 152 231 156" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+                <path d="M257 156 Q260 152 263 155" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+                <path d="M233 188 Q236 186 239 189" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+                <path d="M249 189 Q252 186 255 188" stroke="#ffffff" stroke-width="1.6" fill="none"/>
+                <path d="M244 155 L239 152 L239 158 Z M244 155 L249 152 L249 158 Z" fill="#059669"/>
+                <circle cx="244" cy="165" r="2.2" fill="#e11d48"/>
+                <circle cx="244" cy="173" r="2.2" fill="#10b981"/>
             </g>
 
-            <g class="krudream-character-root" id="festiveKrudreamCharacter">
-                <ellipse cx="325" cy="196" rx="34" ry="6.5" fill="rgba(76, 5, 25, 0.26)"/>
-                <rect x="309" y="158" width="12" height="32" rx="5.5" fill="#1e293b"/>
-                <rect x="329" y="158" width="12" height="32" rx="5.5" fill="#0f172a"/>
-                <path d="M306 187 L322 187 L322 195 L305 195 C304 191, 305 187, 306 187 Z" fill="#881337"/>
-                <path d="M328 187 L344 187 C345 187, 346 191, 345 195 L328 195 Z" fill="#7f1d1d"/>
-                <path d="M304 118 L346 118 L352 162 L298 162 Z" fill="url(#kdFestiveCoat3D)"/>
-                <path d="M300 158 Q325 164 350 158 L351 165 Q325 170 299 165 Z" fill="#ffffff"/>
-                <path d="M312 118 L325 135 L338 118" stroke="#fbbf24" stroke-width="2.5" fill="none"/>
-                <circle cx="325" cy="138" r="2.2" fill="#fde047"/>
-                <circle cx="325" cy="148" r="2.2" fill="#fde047"/>
-                <path d="M342 124 L356 142 L346 146 L337 132 Z" fill="url(#kdFestiveCoat3D)"/>
-                <circle cx="352" cy="145" r="5" fill="url(#kdSkin3D)"/>
+            <!-- ================= 4. ครูดรีม 3D ART CHARACTER ================= -->
+            <g class="krudream-character-root" id="krudreamCharacter">
+                <ellipse cx="325" cy="196" rx="28" ry="6" fill="rgba(14, 116, 144, 0.28)"/>
+
+                <rect x="313" y="160" width="9" height="27" rx="4.5" fill="#fed7aa"/>
+                <rect x="329" y="160" width="9" height="27" rx="4.5" fill="#fed7aa"/>
+                <path d="M310 184 C310 180, 323 180, 323 185 L323 194 L308 194 Z" fill="#0f172a"/>
+                <path d="M328 184 C328 180, 341 180, 341 185 L341 194 L326 194 Z" fill="#0f172a"/>
+                <rect x="308" y="192" width="15" height="3" rx="1.5" fill="#f8fafc"/>
+                <rect x="326" y="192" width="15" height="3" rx="1.5" fill="#f8fafc"/>
+
+                <path d="M303 142 L347 142 L352 164 C335 168, 315 168, 298 164 Z" fill="#1e293b"/>
+                <path d="M312 142 L310 165 M325 142 L325 166 M338 142 L340 165" stroke="#0f172a" stroke-width="1.3"/>
+
+                <path d="M305 110 L345 110 L347 144 L303 144 Z" fill="url(#kdInnerTeal3D)"/>
+                <path d="M302 108 L316 108 L314 146 L299 146 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
+                <path d="M334 108 L348 108 L351 146 L336 146 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
+                <polygon points="316,108 323,122 315,127" fill="#e2e8f0" stroke="#94a3b8" stroke-width="0.6"/>
+                <polygon points="334,108 327,122 335,127" fill="#e2e8f0" stroke="#94a3b8" stroke-width="0.6"/>
+
+                <g transform="translate(337, 121)">
+                    <circle cx="4" cy="4" r="3.6" stroke="#059669" stroke-width="2" fill="none"/>
+                    <circle cx="4" cy="1.2" r="1.2" fill="#e11d48"/>
+                </g>
+
+                <rect x="319" y="102" width="12" height="10" rx="4" fill="#fed7aa"/>
+                <path d="M317 109 Q325 114 333 109" stroke="#fbbf24" stroke-width="1.3" fill="none"/>
+                <polygon points="325,112 326.5,115 329.5,115.5 327,117.5 327.8,120.5 325,118.8 322.2,120.5 323,117.5 320.5,115.5 323.5,115" fill="#f59e0b"/>
 
                 <g class="kd-waving-arm">
-                    <path d="M306 122 L287 103 L294 97 L312 115 Z" fill="url(#kdFestiveCoat3D)"/>
-                    <circle cx="290" cy="99" r="5.5" fill="url(#kdSkin3D)"/>
-                    <path d="M288 95 L286 90 M290 94 L290 89 M293 95 L295 91" stroke="url(#kdSkin3D)" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M303 113 C291 106, 283 96, 280 86" stroke="url(#kdCoat3D)" stroke-width="11" stroke-linecap="round" fill="none"/>
+                    <path d="M303 113 C291 106, 283 96, 280 86" stroke="#cbd5e1" stroke-width="11" stroke-linecap="round" fill="none" opacity="0.25"/>
+                    <circle cx="280" cy="86" r="5.5" fill="#ffffff"/>
+                    <circle cx="279" cy="82" r="5" fill="#fed7aa"/>
+                    <ellipse cx="274" cy="82" rx="2.3" ry="1.6" fill="#fed7aa"/>
+                </g>
+
+                <g>
+                    <path d="M346 113 C356 122, 358 134, 353 144" stroke="url(#kdCoat3D)" stroke-width="11" stroke-linecap="round" fill="none"/>
+                    <circle cx="353" cy="144" r="5.2" fill="#ffffff"/>
+                    <g transform="translate(340, 129) rotate(-14)">
+                        <rect x="0" y="0" width="21" height="26" rx="2.5" fill="#881337" stroke="#fbbf24" stroke-width="1.2"/>
+                        <rect x="2.5" y="2.5" width="16" height="21" rx="1.5" fill="#9f1239"/>
+                        <text x="10.5" y="14" font-size="6.5" font-weight="800" fill="#fef08a" text-anchor="middle" font-family="Prompt, sans-serif">KD</text>
+                        <line x1="5" y1="18.5" x2="16" y2="18.5" stroke="#fde047" stroke-width="1.2" stroke-linecap="round"/>
+                    </g>
+                    <circle cx="347" cy="143" r="4.6" fill="#fed7aa"/>
                 </g>
 
                 <g class="kd-head-group">
-                    <path class="kd-ponytail-hair" d="M346 66 C366 64, 376 88, 366 114 C362 98, 355 86, 345 78 Z" fill="url(#kdHairDark3D)"/>
-                    <circle cx="347" cy="67" r="3.5" fill="#e11d48"/>
-                    <rect x="319" y="88" width="12" height="12" rx="5" fill="url(#kdSkin3D)"/>
-                    <ellipse cx="325" cy="72" rx="22" ry="20" fill="url(#kdSkin3D)"/>
-                    <circle cx="303" cy="74" r="5" fill="#ffe4e6"/>
-                    <circle cx="347" cy="74" r="5" fill="#ffe4e6"/>
-                    <ellipse cx="312" cy="77" rx="4.2" ry="2.5" fill="#fb7185" opacity="0.45"/>
-                    <ellipse cx="338" cy="77" rx="4.2" ry="2.5" fill="#fb7185" opacity="0.45"/>
-                    <ellipse cx="316" cy="72" rx="3.4" ry="4" fill="#0f172a"/>
-                    <circle cx="317.2" cy="70.5" r="1.4" fill="#ffffff"/>
-                    <ellipse cx="334" cy="72" rx="3.4" ry="4" fill="#0f172a"/>
-                    <circle cx="335.2" cy="70.5" r="1.4" fill="#ffffff"/>
-                    <path d="M320 80 Q325 85 330 80" stroke="#be123c" stroke-width="2" stroke-linecap="round" fill="none"/>
-                    <path d="M303 67 C305 47, 345 47, 347 67 C340 58, 328 57, 323 65 C318 57, 309 59, 303 67 Z" fill="url(#kdHairDark3D)"/>
-                    <path d="M305 56 C312 34, 340 34, 347 54 C332 50, 316 51, 305 56 Z" fill="#be123c"/>
-                    <rect x="303" y="51" width="46" height="7.5" rx="3.7" fill="#ffffff"/>
-                    <g class="kd-santa-pom">
-                        <circle cx="349" cy="44" r="5.5" fill="#ffffff"/>
-                        <circle cx="349" cy="44" r="6.5" fill="#fde047" opacity="0.25"/>
+                    <g class="kd-ponytail-hair">
+                        <path d="M346 54 C366 56, 374 78, 366 98 C362 106, 353 108, 349 100 C354 88, 353 72, 344 62 Z" fill="url(#kdHair3D)"/>
+                        <path d="M352 62 C362 68, 364 82, 359 94" stroke="#9a5228" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.65"/>
+                        <circle cx="348" cy="57" r="4" fill="#be123c"/>
+                        <path d="M348 57 L341 51 L343 61 Z M348 57 L355 51 L353 61 Z" fill="#e11d48"/>
+                    </g>
+
+                    <path d="M297 76 C295 52, 310 42, 325 42 C340 42, 355 52, 353 76 C353 92, 346 102, 340 103 L310 103 C304 102, 297 92, 297 76 Z" fill="url(#kdHair3D)"/>
+
+                    <circle cx="301" cy="80" r="4.5" fill="#fed7aa"/>
+                    <circle cx="349" cy="80" r="4.5" fill="#fed7aa"/>
+
+                    <path d="M303 68 C303 52, 347 52, 347 68 C347 88, 338 103, 325 103 C312 103, 303 88, 303 68 Z" fill="url(#kdFace3D)"/>
+
+                    <path d="M302 72 C304 52, 318 46, 325 48 C332 46, 346 52, 348 72 C343 63, 336 59, 329 64 C324 58, 318 60, 314 66 C310 60, 305 64, 302 72 Z" fill="url(#kdHair3D)"/>
+                    <path d="M312 56 Q325 53 338 56" stroke="#b4693e" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.7"/>
+
+                    <path d="M311 69 Q315 67 319 69" stroke="#3e1c0a" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+                    <path d="M331 69 Q335 67 339 69" stroke="#3e1c0a" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+
+                    <ellipse cx="315" cy="77" rx="4.4" ry="5" fill="#1e1b18"/>
+                    <circle cx="313.5" cy="75" r="1.7" fill="#ffffff"/>
+                    <circle cx="316.5" cy="79" r="0.9" fill="#ffffff"/>
+                    <path d="M310 74 L308 72" stroke="#1e1b18" stroke-width="1.3" stroke-linecap="round"/>
+
+                    <ellipse cx="335" cy="77" rx="4.4" ry="5" fill="#1e1b18"/>
+                    <circle cx="333.5" cy="75" r="1.7" fill="#ffffff"/>
+                    <circle cx="336.5" cy="79" r="0.9" fill="#ffffff"/>
+                    <path d="M340 74 L342 72" stroke="#1e1b18" stroke-width="1.3" stroke-linecap="round"/>
+
+                    <circle cx="315" cy="77" r="6.4" stroke="#b45309" stroke-width="1.3" fill="rgba(255,255,255,0.12)"/>
+                    <circle cx="335" cy="77" r="6.4" stroke="#b45309" stroke-width="1.3" fill="rgba(255,255,255,0.12)"/>
+                    <path d="M321.4 76.5 Q325 75.2 328.6 76.5" stroke="#b45309" stroke-width="1.3" fill="none"/>
+
+                    <ellipse cx="309" cy="84" rx="4.2" ry="2.5" fill="#fb7185" opacity="0.5"/>
+                    <ellipse cx="341" cy="84" rx="4.2" ry="2.5" fill="#fb7185" opacity="0.5"/>
+
+                    <path d="M324 82 Q325 84 326 82" stroke="#d97706" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+
+                    <path d="M319 89 Q325 95.5 331 89" stroke="#be123c" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+                    <path d="M321 90 Q325 94 329 90 Z" fill="#fda4af"/>
+
+                    <g transform="rotate(-10 325 50)">
+                        <path d="M308 50 C310 35, 326 31, 339 48 C326 44, 305 34, 298 36 C302 41, 305 46, 308 50 Z" fill="#9f1239" stroke="#fbbf24" stroke-width="0.9"/>
+                        <rect x="306" y="47" width="35" height="6" rx="3" fill="#ffffff"/>
+                        <g class="kd-santa-pom">
+                            <circle cx="297" cy="36" r="4.2" fill="#ffffff"/>
+                        </g>
                     </g>
                 </g>
             </g>
         </svg>
     `;
 
-    const FAIRY_LIGHTS_SVG = `
-        <svg viewBox="0 0 1200 28" preserveAspectRatio="none" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M0 4 Q150 20 300 4 T600 4 T900 4 T1200 4" stroke="#d97706" stroke-width="1.6" fill="none" opacity="0.7"/>
-            <g class="bulb-glow-gold"><circle cx="150" cy="12" r="4" fill="#fde047"/><rect x="148" y="6" width="4" height="3" rx="1" fill="#334155"/></g>
-            <g class="bulb-glow-crimson"><circle cx="300" cy="4" r="4" fill="#f43f5e"/><rect x="298" y="0" width="4" height="3" rx="1" fill="#334155"/></g>
-            <g class="bulb-glow-emerald"><circle cx="450" cy="12" r="4" fill="#34d399"/><rect x="448" y="6" width="4" height="3" rx="1" fill="#334155"/></g>
-            <g class="bulb-glow-ice"><circle cx="600" cy="4" r="4" fill="#7dd3fc"/><rect x="598" y="0" width="4" height="3" rx="1" fill="#334155"/></g>
-            <g class="bulb-glow-gold"><circle cx="750" cy="12" r="4" fill="#fde047"/><rect x="748" y="6" width="4" height="3" rx="1" fill="#334155"/></g>
-            <g class="bulb-glow-crimson"><circle cx="900" cy="4" r="4" fill="#f43f5e"/><rect x="898" y="0" width="4" height="3" rx="1" fill="#334155"/></g>
-            <g class="bulb-glow-emerald"><circle cx="1050" cy="12" r="4" fill="#34d399"/><rect x="1048" y="6" width="4" height="3" rx="1" fill="#334155"/></g>
-        </svg>
-    `;
+    // =========================================================================
+    // ระบบสุ่มท่าทางโต้ตอบไม่ซ้ำ (Multi-Action Interactive Animation Engine)
+    // =========================================================================
+    const ACTION_POOL = {
+        krudream: [
+            {
+                text: 'Merry Christmas! ขอให้ได้คะแนนเต็มทุกวิชาเลยนะ!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1, 1) rotate(0deg)' },
+                    { transform: 'translateY(3px) scale(1.07, 0.92) rotate(0deg)', offset: 0.14 },
+                    { transform: 'translateY(-32px) scale(0.95, 1.07) rotate(-4deg)', offset: 0.45 },
+                    { transform: 'translateY(-28px) scale(0.96, 1.05) rotate(4deg)', offset: 0.62 },
+                    { transform: 'translateY(2px) scale(1.05, 0.94) rotate(0deg)', offset: 0.85 },
+                    { transform: 'translateY(0) scale(1, 1) rotate(0deg)' }
+                ],
+                duration: 850
+            },
+            {
+                text: 'สวัสดีจ้า! ครูดรีมเป็นกำลังใจให้ตั้งใจสอบนะ!',
+                keyframes: [
+                    { transform: 'rotate(0deg) scale(1)' },
+                    { transform: 'rotate(-10deg) translateX(-6px) scale(1.03)', offset: 0.25 },
+                    { transform: 'rotate(10deg) translateX(6px) scale(1.03)', offset: 0.55 },
+                    { transform: 'rotate(-5deg) translateX(-3px)', offset: 0.8 },
+                    { transform: 'rotate(0deg) scale(1)' }
+                ],
+                duration: 820
+            },
+            {
+                text: 'เย้! สู้ๆ นะคนเก่งแห่ง KRUDREAM LAND!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1)' },
+                    { transform: 'translateY(-22px) scale(1.06)', offset: 0.25 },
+                    { transform: 'translateY(0) scale(1.05, 0.94)', offset: 0.48 },
+                    { transform: 'translateY(-16px) scale(1.04)', offset: 0.72 },
+                    { transform: 'translateY(0) scale(1)' }
+                ],
+                duration: 780
+            },
+            {
+                text: 'หมุนตัวรับพรปีใหม่ 2027 เฮงๆ ปังๆ ตลอดปี!',
+                keyframes: [
+                    { transform: 'translateY(0) scaleX(1)' },
+                    { transform: 'translateY(-18px) scaleX(0.15)', offset: 0.3 },
+                    { transform: 'translateY(-24px) scaleX(-1)', offset: 0.5 },
+                    { transform: 'translateY(-14px) scaleX(-0.15)', offset: 0.75 },
+                    { transform: 'translateY(0) scaleX(1)' }
+                ],
+                duration: 860
+            },
+            {
+                text: 'อย่าลืมสะสม Token ไปแลกรางวัลในร้านค้านะ!',
+                keyframes: [
+                    { transform: 'scale(1, 1)' },
+                    { transform: 'scale(1.12, 0.88)', offset: 0.22 },
+                    { transform: 'scale(0.92, 1.12) translateY(-14px)', offset: 0.52 },
+                    { transform: 'scale(1.04, 0.96)', offset: 0.78 },
+                    { transform: 'scale(1, 1)' }
+                ],
+                duration: 760
+            }
+        ],
+        polarBear: [
+            {
+                text: 'โฮ่ง! หมีขั้วโลกส่งความเย็นสดชื่นให้จ้า!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1, 1)' },
+                    { transform: 'translateY(3px) scale(1.08, 0.91)', offset: 0.16 },
+                    { transform: 'translateY(-28px) scale(0.94, 1.07)', offset: 0.48 },
+                    { transform: 'translateY(2px) scale(1.06, 0.94)', offset: 0.82 },
+                    { transform: 'translateY(0) scale(1, 1)' }
+                ],
+                duration: 800
+            },
+            {
+                text: 'ดุ๊กดิ๊กๆ~ อากาศหนาวแต่อบอุ่นใจเสมอ!',
+                keyframes: [
+                    { transform: 'rotate(0deg)' },
+                    { transform: 'rotate(-12deg) translateX(-5px)', offset: 0.22 },
+                    { transform: 'rotate(12deg) translateX(5px)', offset: 0.48 },
+                    { transform: 'rotate(-8deg) translateX(-3px)', offset: 0.74 },
+                    { transform: 'rotate(0deg)' }
+                ],
+                duration: 780
+            },
+            {
+                text: 'เย้! กระโดดฉลองคริสต์มาส 2 รอบติด!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1)' },
+                    { transform: 'translateY(-20px) scale(1.05)', offset: 0.25 },
+                    { transform: 'translateY(0) scale(1.06, 0.93)', offset: 0.48 },
+                    { transform: 'translateY(-18px) scale(1.05)', offset: 0.75 },
+                    { transform: 'translateY(0) scale(1)' }
+                ],
+                duration: 780
+            },
+            {
+                text: 'หันซ้ายหันขวา... เจอคนเก่งกำลังอ่านหนังสือ!',
+                keyframes: [
+                    { transform: 'scaleX(1)' },
+                    { transform: 'scaleX(-1) translateY(-10px)', offset: 0.4 },
+                    { transform: 'scaleX(-1)', offset: 0.7 },
+                    { transform: 'scaleX(1)' }
+                ],
+                duration: 820
+            }
+        ],
+        snowman: [
+            {
+                text: 'สวัสดีครับ! ผมชื่อสโนว์แมน ยินดีที่ได้รู้จัก!',
+                keyframes: [
+                    { transform: 'rotate(0deg) scale(1)' },
+                    { transform: 'rotate(-14deg) scale(1.04)', offset: 0.25 },
+                    { transform: 'rotate(14deg) scale(1.04)', offset: 0.55 },
+                    { transform: 'rotate(-6deg)', offset: 0.8 },
+                    { transform: 'rotate(0deg) scale(1)' }
+                ],
+                duration: 800
+            },
+            {
+                text: 'ฮึบ! กระโดดตัวลอยเลยครับ!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1, 1)' },
+                    { transform: 'translateY(3px) scale(1.1, 0.9)', offset: 0.18 },
+                    { transform: 'translateY(-26px) scale(0.93, 1.08)', offset: 0.5 },
+                    { transform: 'translateY(0) scale(1, 1)' }
+                ],
+                duration: 760
+            },
+            {
+                text: 'ขอให้สอบผ่านฉลุยทุกสนามสอบเลยนะครับ!',
+                keyframes: [
+                    { transform: 'scale(1, 1)' },
+                    { transform: 'scale(1.14, 0.86)', offset: 0.25 },
+                    { transform: 'scale(0.9, 1.14) translateY(-12px)', offset: 0.55 },
+                    { transform: 'scale(1, 1)' }
+                ],
+                duration: 750
+            }
+        ],
+        gingerbread: [
+            {
+                text: 'แฮปปี้ฮอลิเดย์! มนุษย์ขนมปังขิงมาเต้นให้ดู!',
+                keyframes: [
+                    { transform: 'translateY(0) rotate(0deg)' },
+                    { transform: 'translateY(-24px) rotate(-14deg)', offset: 0.3 },
+                    { transform: 'translateY(-20px) rotate(14deg)', offset: 0.62 },
+                    { transform: 'translateY(0) rotate(0deg)' }
+                ],
+                duration: 760
+            },
+            {
+                text: 'ตีลังกาซ้ายขวา รับความหวานวันคริสต์มาส!',
+                keyframes: [
+                    { transform: 'rotate(0deg) scale(1)' },
+                    { transform: 'rotate(-18deg) translateX(-6px) scale(1.06)', offset: 0.25 },
+                    { transform: 'rotate(18deg) translateX(6px) scale(1.06)', offset: 0.55 },
+                    { transform: 'rotate(-8deg)', offset: 0.8 },
+                    { transform: 'rotate(0deg) scale(1)' }
+                ],
+                duration: 760
+            },
+            {
+                text: 'เด้งดึ๋งๆ เติมพลังความสดใสในการเรียน!',
+                keyframes: [
+                    { transform: 'translateY(0) scale(1)' },
+                    { transform: 'translateY(-18px) scale(1.08)', offset: 0.25 },
+                    { transform: 'translateY(0) scale(1.08, 0.92)', offset: 0.5 },
+                    { transform: 'translateY(-16px) scale(1.08)', offset: 0.75 },
+                    { transform: 'translateY(0) scale(1)' }
+                ],
+                duration: 760
+            }
+        ],
+        tree: [
+            {
+                text: 'เขย่าต้นคริสต์มาส! โปรยดวงดาวแห่งความโชคดี!',
+                keyframes: [
+                    { transform: 'rotate(0deg) scale(1)' },
+                    { transform: 'rotate(-5deg) scale(1.03)', offset: 0.2 },
+                    { transform: 'rotate(5deg) scale(1.03)', offset: 0.45 },
+                    { transform: 'rotate(-3deg) scale(1.02)', offset: 0.7 },
+                    { transform: 'rotate(0deg) scale(1)' }
+                ],
+                duration: 720
+            },
+            {
+                text: 'วิ้งๆ! ไฟคริสต์มาสส่องสว่างนำทางความสำเร็จ!',
+                keyframes: [
+                    { transform: 'scale(1, 1)' },
+                    { transform: 'scale(1.06, 0.95)', offset: 0.22 },
+                    { transform: 'scale(0.96, 1.05) translateY(-8px)', offset: 0.55 },
+                    { transform: 'scale(1, 1)' }
+                ],
+                duration: 720
+            }
+        ],
+        igloo: [
+            {
+                text: 'อบอุ่นจังเลย! กระท่อมน้ำแข็งพร้อมต้อนรับเสมอ!',
+                keyframes: [
+                    { transform: 'scale(1, 1)' },
+                    { transform: 'scale(1.06, 0.94)', offset: 0.25 },
+                    { transform: 'scale(0.97, 1.04)', offset: 0.58 },
+                    { transform: 'scale(1, 1)' }
+                ],
+                duration: 680
+            }
+        ],
+        santa: [
+            {
+                text: 'โฮ่ โฮ่ โฮ่! ซานต้าโปรยของขวัญและพรปีใหม่ให้แล้ว!',
+                keyframes: [
+                    { transform: 'scale(1)' },
+                    { transform: 'scale(1.08) rotate(-3deg)', offset: 0.3 },
+                    { transform: 'scale(1.05) rotate(3deg)', offset: 0.65 },
+                    { transform: 'scale(1)' }
+                ],
+                duration: 680
+            }
+        ]
+    };
 
+    // [FEATURE 3] คำอวยพรพิเศษเมื่อจุดไฟต้นคริสต์มาสครบ 3 ครั้งและเกิดดาวตก
+    const WISH_STAR_BLESSINGS = [
+        '🌠 ดาวตกแห่งพร: ขอให้ข้อที่อ่านออกสอบตรงเป๊ะทุกข้อ!',
+        '🌠 ดาวตกแห่งพร: ขอให้สมองปลอดโปร่ง ทำข้อสอบทันเวลาสบายๆ!',
+        '🌠 ดาวตกแห่งพร: ขอให้ติดคณะและโรงเรียนในฝันที่ตั้งใจไว้!',
+        '🌠 ดาวตกแห่งพร: ความพยายามไม่เคยทำร้ายใคร สู้ๆ นะคนเก่ง!'
+    ];
+
+    const lastActionIndexMap = {};
+
+    function pickNextAction(characterKey) {
+        const pool = ACTION_POOL[characterKey] || [];
+        if (pool.length === 0) return null;
+        if (pool.length === 1) return pool[0];
+
+        const lastIdx = lastActionIndexMap[characterKey] ?? -1;
+        let nextIdx = Math.floor(Math.random() * pool.length);
+        if (nextIdx === lastIdx) {
+            nextIdx = (nextIdx + 1) % pool.length;
+        }
+        lastActionIndexMap[characterKey] = nextIdx;
+        return pool[nextIdx];
+    }
+
+    function playMultiActionAnimation(el, characterKey, bubbleSide = 'right', customText = null) {
+        if (!el) return;
+        const action = pickNextAction(characterKey);
+        if (!action) return;
+
+        el.getAnimations().forEach(anim => anim.cancel());
+        el.classList.add('is-interacting');
+
+        const animation = el.animate(action.keyframes, {
+            duration: action.duration || 800,
+            easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+            fill: 'none'
+        });
+
+        animation.onfinish = () => {
+            el.classList.remove('is-interacting');
+        };
+        animation.oncancel = () => {
+            el.classList.remove('is-interacting');
+        };
+
+        showCharacterBubble(customText || action.text, bubbleSide);
+    }
+
+    // 2. Canvas Physics Engine (หิมะตก + แสงเหนือ Dark Mode + ดาวตก + ประกายไฟ + กล่องของขวัญหล่น)
     class FestivePhysicsEngine {
         constructor(canvas) {
             this.canvas = canvas;
-            this.ctx = canvas ? canvas.getContext('2d') : null;
-            this.width = 0;
-            this.height = 0;
+            this.ctx = canvas.getContext('2d');
+            this.width = window.innerWidth;
+            this.height = window.innerHeight;
             this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
             this.snowflakes = [];
             this.sparkles = [];
-            this.snowballs = [];
             this.fallingGifts = [];
-            this.groundSnowHeights = [];
-            this.groundCellWidth = 10;
+            this.shootingStars = []; // [FEATURE 3]
+            this.wind = 0.25;
+            this.targetWind = 0.25;
+            this.time = 0;
 
-            this.mouse = { x: -999, y: -999, vx: 0, vy: 0, active: false };
-            this.blizzardBoost = 0;
-            this.giftSpawnTimer = 420; // เริ่มปล่อยของขวัญไวขึ้นเล็กน้อย (~7 วินาที)
-            this.giftsCollectedCount = 0;
-
-            this.fortuneQuotes = [
-                'ปีนี้เกรดพุ่งทะลุเป้า สอบติดคณะในฝันแน่นอน!',
-                'พลังสมองแจ่มใส อ่านทบทวนอะไรก็จำได้แม่นยำ!',
-                'โชคลาภด้านการเรียนมาแรง คะแนนสอบเซอร์ไพรส์สุดๆ!',
-                'ตั้งใจทำข้อสอบรอบนี้ ได้คะแนนสูงเกินคาดแน่นอน!',
-                'ของขวัญพิเศษจากครูดรีม: ขอให้มีความสุขและประสบความสำเร็จทุกก้าว!'
-            ];
-        }
-
-        resize() {
-            if (!this.canvas || !this.ctx) return;
-            this.width = window.innerWidth;
-            this.height = window.innerHeight;
-            this.canvas.width = Math.floor(this.width * this.dpr);
-            this.canvas.height = Math.floor(this.height * this.dpr);
-            this.canvas.style.width = `${this.width}px`;
-            this.canvas.style.height = `${this.height}px`;
-            this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-
-            const cols = Math.ceil(this.width / this.groundCellWidth) + 2;
-            const prevCols = this.groundSnowHeights.length;
-            const nextArr = new Array(cols).fill(0);
-            for (let i = 0; i < Math.min(cols, prevCols); i++) {
-                nextArr[i] = this.groundSnowHeights[i];
-            }
-            this.groundSnowHeights = nextArr;
-
+            this.resize();
             this.initSnowflakes();
         }
 
+        resize() {
+            this.width = window.innerWidth;
+            this.height = window.innerHeight;
+            this.canvas.width = this.width * this.dpr;
+            this.canvas.height = this.height * this.dpr;
+            this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        }
+
         initSnowflakes() {
-            const count = Math.min(95, Math.max(42, Math.floor((this.width * this.height) / 18500)));
+            const count = this.width < 640 ? 48 : 85;
             this.snowflakes = [];
             for (let i = 0; i < count; i++) {
-                this.snowflakes.push(this.createFlake(true));
+                this.snowflakes.push(this.createSnowflake(true));
             }
         }
 
-        createFlake(randomY = false) {
-            const depth = Math.random();
+        createSnowflake(randomY = false) {
+            const layer = Math.random();
+            const isCrystal = layer > 0.78;
             return {
                 x: Math.random() * this.width,
-                y: randomY ? Math.random() * this.height : -14 - Math.random() * 40,
-                r: 1.4 + depth * 2.8,
-                vx: (Math.random() - 0.5) * 0.6,
-                vy: 0.75 + depth * 1.45,
-                swayPhase: Math.random() * Math.PI * 2,
-                swaySpeed: 0.012 + Math.random() * 0.018,
-                swayAmp: 0.35 + depth * 0.65,
-                alpha: 0.42 + depth * 0.52,
-                depth
+                y: randomY ? Math.random() * this.height : -15,
+                radius: isCrystal ? (3.5 + Math.random() * 3) : (1.5 + layer * 3.2),
+                speedY: 0.55 + layer * 1.35,
+                swayAmp: 0.4 + Math.random() * 1.1,
+                swayFreq: 0.01 + Math.random() * 0.02,
+                phase: Math.random() * Math.PI * 2,
+                rotation: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() - 0.5) * 0.025,
+                opacity: 0.35 + layer * 0.55,
+                isCrystal
             };
         }
 
-        updateMouse(clientX, clientY) {
-            if (!this.mouse.active) {
-                this.mouse.x = clientX;
-                this.mouse.y = clientY;
-                this.mouse.active = true;
-                return;
-            }
-            this.mouse.vx = clientX - this.mouse.x;
-            this.mouse.vy = clientY - this.mouse.y;
-            this.mouse.x = clientX;
-            this.mouse.y = clientY;
-        }
-
-        clearMouse() {
-            this.mouse.active = false;
-            this.mouse.vx = 0;
-            this.mouse.vy = 0;
-        }
-
-        triggerBlizzard() {
-            this.blizzardBoost = 1.0;
-            soundEngine.playCharacterNote('blizzard');
-            for (let i = 0; i < 38; i++) {
-                const flake = this.createFlake(true);
-                flake.vx = (Math.random() - 0.35) * 6.5;
-                flake.vy = 2.8 + Math.random() * 3.8;
-                this.snowflakes.push(flake);
-            }
-            if (this.snowflakes.length > 140) {
-                this.snowflakes.splice(0, this.snowflakes.length - 140);
-            }
-        }
-
-        throwSnowball(targetX, targetY) {
-            const startX = this.width * 0.5 + (Math.random() - 0.5) * 140;
-            const startY = this.height - 26;
-            soundEngine.playCharacterNote('snowballHit');
-            this.snowballs.push({
-                x: startX,
-                y: startY,
-                targetX,
-                targetY,
-                progress: 0,
-                speed: 0.055,
-                radius: 8
-            });
-        }
-
-        spawnFallingGift() {
-            const margin = Math.max(60, this.width * 0.12);
-            const x = margin + Math.random() * Math.max(80, this.width - margin * 2);
-            const palettes = [
-                { box: '#be123c', ribbon: '#fde047' },
-                { box: '#047857', ribbon: '#fef08a' },
-                { box: '#1d4ed8', ribbon: '#fde047' }
-            ];
-            const pal = palettes[Math.floor(Math.random() * palettes.length)];
-            this.fallingGifts.push({
-                x,
-                y: -28,
-                vy: 1.05 + Math.random() * 0.55,
-                swayPhase: Math.random() * Math.PI * 2,
-                size: 22,
-                boxColor: pal.box,
-                ribbonColor: pal.ribbon
-            });
-        }
-
-        tryCollectGift(clientX, clientY) {
-            for (let i = this.fallingGifts.length - 1; i >= 0; i--) {
-                const g = this.fallingGifts[i];
-                const dist = Math.hypot(clientX - g.x, clientY - g.y);
-                if (dist <= g.size + 18) {
-                    this.fallingGifts.splice(i, 1);
-                    this.giftsCollectedCount += 1;
-                    this.spawnSparkle(g.x, g.y, '#fde047', 22);
-                    soundEngine.playCharacterNote('giftCatch');
-
-                    const cornerTree = document.getElementById('festiveCornerTree');
-                    if (cornerTree) {
-                        cornerTree.classList.remove('tree-glow-lv1', 'tree-glow-lv2');
-                        if (this.giftsCollectedCount >= 4) {
-                            cornerTree.classList.add('tree-glow-lv2');
-                        } else if (this.giftsCollectedCount >= 2) {
-                            cornerTree.classList.add('tree-glow-lv1');
-                        }
-                    }
-
-                    const quote = this.fortuneQuotes[(this.giftsCollectedCount - 1) % this.fortuneQuotes.length];
-                    showFortuneModal(this.giftsCollectedCount, quote);
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        spawnSparkle(x, y, color = '#fde047', count = 14) {
-            for (let i = 0; i < count; i++) {
-                const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-                const speed = 1.2 + Math.random() * 3.2;
+        spawnSparkleBurst(x, y, color = '#fde047') {
+            for (let i = 0; i < 16; i++) {
+                const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35;
+                const speed = 1.6 + Math.random() * 3.2;
                 this.sparkles.push({
                     x,
                     y,
                     vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed - 0.8,
-                    size: 2 + Math.random() * 3.2,
-                    color,
-                    alpha: 1,
-                    decay: 0.02 + Math.random() * 0.02
+                    vy: Math.sin(angle) * speed - 1.2,
+                    life: 1.0,
+                    decay: 0.024 + Math.random() * 0.018,
+                    size: 2 + Math.random() * 3,
+                    color
                 });
             }
         }
 
-        accumulateGroundSnow(x, amount = 0.32) {
-            if (!this.groundSnowHeights.length) return;
-            const idx = Math.max(0, Math.min(this.groundSnowHeights.length - 1, Math.floor(x / this.groundCellWidth)));
-            this.groundSnowHeights[idx] = Math.min(14, this.groundSnowHeights[idx] + amount);
-            if (idx > 0) this.groundSnowHeights[idx - 1] = Math.min(14, this.groundSnowHeights[idx - 1] + amount * 0.45);
-            if (idx < this.groundSnowHeights.length - 1) this.groundSnowHeights[idx + 1] = Math.min(14, this.groundSnowHeights[idx + 1] + amount * 0.45);
+        // [FEATURE 3] สร้างดาวตกขนาดใหญ่พุ่งผ่านท้องฟ้า
+        spawnShootingStar() {
+            const startX = this.width * (0.65 + Math.random() * 0.3);
+            const startY = 40 + Math.random() * 80;
+            this.shootingStars.push({
+                x: startX,
+                y: startY,
+                vx: -(9 + Math.random() * 4),
+                vy: 3.5 + Math.random() * 2,
+                length: 120,
+                life: 1.0
+            });
         }
 
-        step() {
-            if (!this.ctx || !this.width || !this.height) return;
-            this.ctx.clearRect(0, 0, this.width, this.height);
-
-            if (this.blizzardBoost > 0) {
-                this.blizzardBoost = Math.max(0, this.blizzardBoost - 0.008);
+        spawnGiftDrop(x, y) {
+            const colors = ['#9f1239', '#065f46', '#1e3a8a', '#b45309'];
+            for (let i = 0; i < 5; i++) {
+                this.fallingGifts.push({
+                    x: x + (Math.random() - 0.5) * 60,
+                    y: y + 20,
+                    vx: (Math.random() - 0.5) * 2.2,
+                    vy: 1.2 + Math.random() * 1.5,
+                    rotation: (Math.random() - 0.5) * 0.5,
+                    rotSpeed: (Math.random() - 0.5) * 0.05,
+                    size: 14 + Math.random() * 6,
+                    boxColor: colors[i % colors.length],
+                    life: 1.0
+                });
             }
+        }
 
-            this.giftSpawnTimer += 1;
-            if (this.giftSpawnTimer > 780 && this.fallingGifts.length < 2) {
-                this.giftSpawnTimer = 0;
-                this.spawnFallingGift();
+        drawCrystal(ctx, r) {
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+                const angle = (Math.PI / 3) * i;
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+                const bx = Math.cos(angle) * (r * 0.55);
+                const by = Math.sin(angle) * (r * 0.55);
+                ctx.moveTo(bx, by);
+                ctx.lineTo(bx + Math.cos(angle + 0.6) * (r * 0.35), by + Math.sin(angle + 0.6) * (r * 0.35));
+                ctx.moveTo(bx, by);
+                ctx.lineTo(bx + Math.cos(angle - 0.6) * (r * 0.35), by + Math.sin(angle - 0.6) * (r * 0.35));
             }
+            ctx.stroke();
+        }
 
-            const windForce = Math.sin(Date.now() * 0.0007) * 0.25 + this.blizzardBoost * 2.4;
+        // [FEATURE 5] วาดแสงเหนือ (Aurora Borealis) เมื่อเปิด Dark Mode
+        drawAuroraBorealis(ctx) {
+            const isDark = document.documentElement.classList.contains('dark');
+            if (!isDark) return;
 
+            const w = this.width;
+            const t = this.time * 0.012;
+
+            ctx.save();
+            const auroraGrad = ctx.createLinearGradient(0, 55, w, 210);
+            auroraGrad.addColorStop(0, 'rgba(16, 185, 129, 0.03)');
+            auroraGrad.addColorStop(0.3, 'rgba(52, 211, 153, 0.14)');
+            auroraGrad.addColorStop(0.65, 'rgba(56, 189, 248, 0.12)');
+            auroraGrad.addColorStop(1, 'rgba(168, 85, 247, 0.05)');
+
+            ctx.fillStyle = auroraGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, 55);
+            for (let x = 0; x <= w; x += 40) {
+                const wave = Math.sin(x * 0.004 + t) * 24 + Math.cos(x * 0.009 - t * 0.7) * 14;
+                ctx.lineTo(x, 145 + wave);
+            }
+            ctx.lineTo(w, 55);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        drawBottomSnowDrifts(ctx) {
+            const h = this.height;
+            const w = this.width;
+            const isDark = document.documentElement.classList.contains('dark');
+
+            ctx.save();
+            const backGrad = ctx.createLinearGradient(0, h - 22, 0, h);
+            backGrad.addColorStop(0, isDark ? 'rgba(186, 230, 253, 0.22)' : 'rgba(224, 242, 254, 0.72)');
+            backGrad.addColorStop(1, isDark ? 'rgba(125, 211, 252, 0.34)' : 'rgba(186, 230, 253, 0.92)');
+            ctx.fillStyle = backGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            ctx.lineTo(0, h - 12);
+            ctx.quadraticCurveTo(w * 0.14, h - 24, w * 0.3, h - 10);
+            ctx.quadraticCurveTo(w * 0.52, h - 3, w * 0.72, h - 13);
+            ctx.quadraticCurveTo(w * 0.88, h - 23, w, h - 11);
+            ctx.lineTo(w, h);
+            ctx.closePath();
+            ctx.fill();
+
+            const frontGrad = ctx.createLinearGradient(0, h - 14, 0, h);
+            frontGrad.addColorStop(0, isDark ? 'rgba(241, 245, 249, 0.58)' : 'rgba(255, 255, 255, 0.96)');
+            frontGrad.addColorStop(1, isDark ? 'rgba(203, 213, 225, 0.78)' : 'rgba(240, 249, 255, 1)');
+            ctx.fillStyle = frontGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            ctx.lineTo(0, h - 8);
+            ctx.quadraticCurveTo(w * 0.12, h - 16, w * 0.25, h - 7);
+            ctx.quadraticCurveTo(w * 0.5, h - 2, w * 0.76, h - 8);
+            ctx.quadraticCurveTo(w * 0.9, h - 17, w, h - 8);
+            ctx.lineTo(w, h);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        updateAndDraw() {
+            const ctx = this.ctx;
+            ctx.clearRect(0, 0, this.width, this.height);
+            this.time += 1;
+
+            if (this.time % 240 === 0) {
+                this.targetWind = (Math.random() - 0.35) * 0.9;
+            }
+            this.wind += (this.targetWind - this.wind) * 0.01;
+
+            // [FEATURE 5] วาดแสงเหนือถ้าอยู่ใน Dark Mode
+            this.drawAuroraBorealis(ctx);
+
+            this.drawBottomSnowDrifts(ctx);
+
+            // วาดเกล็ดหิมะ
             for (let i = 0; i < this.snowflakes.length; i++) {
                 const f = this.snowflakes[i];
-                f.swayPhase += f.swaySpeed;
-
-                const swayX = Math.sin(f.swayPhase) * f.swayAmp;
-                f.vx += (windForce * 0.02 - f.vx * 0.02);
-                f.x += f.vx + swayX;
-                f.y += f.vy * (1 + this.blizzardBoost * 1.35);
-
-                if (this.mouse.active) {
-                    const dx = f.x - this.mouse.x;
-                    const dy = f.y - this.mouse.y;
-                    const distSq = dx * dx + dy * dy;
-                    const repulseRadius = 92;
-                    if (distSq < repulseRadius * repulseRadius && distSq > 0.01) {
-                        const dist = Math.sqrt(distSq);
-                        const force = (repulseRadius - dist) / repulseRadius;
-                        f.vx += (dx / dist) * force * 0.55 + this.mouse.vx * 0.03;
-                        f.vy += (dy / dist) * force * 0.35 - 0.15;
-                    }
-                }
+                f.phase += f.swayFreq;
+                f.rotation += f.rotSpeed;
+                f.x += Math.sin(f.phase) * f.swayAmp + this.wind;
+                f.y += f.speedY;
 
                 if (f.y > this.height - 6) {
-                    this.accumulateGroundSnow(f.x, 0.24);
-                    this.snowflakes[i] = this.createFlake(false);
+                    Object.assign(f, this.createSnowflake(false));
+                }
+                if (f.x > this.width + 15) f.x = -15;
+                if (f.x < -15) f.x = this.width + 15;
+
+                ctx.save();
+                ctx.translate(f.x, f.y);
+                ctx.rotate(f.rotation);
+                ctx.globalAlpha = f.opacity;
+
+                if (f.isCrystal) {
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.1;
+                    this.drawCrystal(ctx, f.radius);
+                } else {
+                    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, f.radius);
+                    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+                    grad.addColorStop(0.65, 'rgba(224, 242, 254, 0.7)');
+                    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // [FEATURE 3] วาดดาวตก (Shooting Stars)
+            for (let i = this.shootingStars.length - 1; i >= 0; i--) {
+                const st = this.shootingStars[i];
+                st.x += st.vx;
+                st.y += st.vy;
+                st.life -= 0.018;
+
+                if (Math.random() < 0.6) {
+                    this.sparkles.push({
+                        x: st.x,
+                        y: st.y,
+                        vx: (Math.random() - 0.5) * 1.2,
+                        vy: (Math.random() - 0.5) * 1.2,
+                        life: 0.85,
+                        decay: 0.03,
+                        size: 2.2,
+                        color: '#fef08a'
+                    });
+                }
+
+                if (st.life <= 0 || st.x < -150) {
+                    this.shootingStars.splice(i, 1);
                     continue;
                 }
-                if (f.x > this.width + 20) f.x = -16;
-                if (f.x < -20) f.x = this.width + 16;
 
-                this.ctx.save();
-                this.ctx.globalAlpha = f.alpha;
-                this.ctx.fillStyle = '#ffffff';
-                this.ctx.beginPath();
-                this.ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-                this.ctx.fill();
-                this.ctx.restore();
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, st.life);
+                const tailX = st.x - st.vx * 11;
+                const tailY = st.y - st.vy * 11;
+                const grad = ctx.createLinearGradient(st.x, st.y, tailX, tailY);
+                grad.addColorStop(0, '#ffffff');
+                grad.addColorStop(0.3, '#fde047');
+                grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = 3.5;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(st.x, st.y);
+                ctx.lineTo(tailX, tailY);
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(st.x, st.y, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
             }
 
-            if (this.groundSnowHeights.length > 0) {
-                this.ctx.save();
-                this.ctx.beginPath();
-                this.ctx.moveTo(0, this.height);
-                for (let i = 0; i < this.groundSnowHeights.length; i++) {
-                    const gx = i * this.groundCellWidth;
-                    const gh = this.groundSnowHeights[i];
-                    this.ctx.lineTo(gx, this.height - gh);
-                }
-                this.ctx.lineTo(this.width, this.height);
-                this.ctx.closePath();
-                this.ctx.fillStyle = 'rgba(240, 249, 255, 0.72)';
-                this.ctx.fill();
-                this.ctx.restore();
-            }
-
-            for (let i = this.snowballs.length - 1; i >= 0; i--) {
-                const sb = this.snowballs[i];
-                sb.progress += sb.speed;
-                const t = Math.min(1, sb.progress);
-                const arcLift = Math.sin(t * Math.PI) * 75;
-                const curX = sb.x + (sb.targetX - sb.x) * t;
-                const curY = sb.y + (sb.targetY - sb.y) * t - arcLift;
-
-                this.ctx.save();
-                this.ctx.fillStyle = '#ffffff';
-                this.ctx.shadowColor = 'rgba(125, 211, 252, 0.85)';
-                this.ctx.shadowBlur = 10;
-                this.ctx.beginPath();
-                this.ctx.arc(curX, curY, sb.radius * (1 - t * 0.2), 0, Math.PI * 2);
-                this.ctx.fill();
-                this.ctx.restore();
-
-                if (t >= 1) {
-                    this.spawnSparkle(sb.targetX, sb.targetY, '#bae6fd', 16);
-                    this.accumulateGroundSnow(sb.targetX, 1.4);
-                    this.snowballs.splice(i, 1);
-                }
-            }
-
+            // วาดกล่องของขวัญที่หล่นจากเลื่อนซานต้า
             for (let i = this.fallingGifts.length - 1; i >= 0; i--) {
                 const g = this.fallingGifts[i];
-                g.swayPhase += 0.03;
-                g.x += Math.sin(g.swayPhase) * 0.9;
+                g.x += g.vx;
                 g.y += g.vy;
-
-                if (g.y > this.height + 40) {
+                g.vy += 0.05;
+                g.rotation += g.rotSpeed;
+                if (g.y > this.height - 14) {
+                    this.spawnSparkleBurst(g.x, this.height - 14, '#fde047');
                     this.fallingGifts.splice(i, 1);
                     continue;
                 }
-
-                this.ctx.save();
-                this.ctx.translate(g.x, g.y);
-                this.ctx.shadowColor = 'rgba(251, 191, 36, 0.65)';
-                this.ctx.shadowBlur = 12;
-
-                this.ctx.fillStyle = g.boxColor;
-                drawRoundedRectPath(this.ctx, -g.size / 2, -g.size / 2 + 4, g.size, g.size - 4, 4);
-                this.ctx.fill();
-
-                drawRoundedRectPath(this.ctx, -g.size / 2 - 2, -g.size / 2, g.size + 4, 5, 2.5);
-                this.ctx.fill();
-
-                this.ctx.fillStyle = g.ribbonColor;
-                this.ctx.fillRect(-2.5, -g.size / 2, 5, g.size);
-                this.ctx.fillRect(-g.size / 2, -2, g.size, 3.5);
-
-                this.ctx.restore();
+                ctx.save();
+                ctx.translate(g.x, g.y);
+                ctx.rotate(g.rotation);
+                const s = g.size;
+                ctx.fillStyle = g.boxColor;
+                ctx.fillRect(-s / 2, -s / 2, s, s);
+                ctx.fillStyle = '#fde047';
+                ctx.fillRect(-s * 0.12, -s / 2, s * 0.24, s);
+                ctx.fillRect(-s / 2, -s * 0.12, s, s * 0.24);
+                ctx.restore();
             }
 
+            // วาดประกายไฟ (Sparkles)
             for (let i = this.sparkles.length - 1; i >= 0; i--) {
-                const sp = this.sparkles[i];
-                sp.x += sp.vx;
-                sp.y += sp.vy;
-                sp.vy += 0.06;
-                sp.alpha -= sp.decay;
+                const s = this.sparkles[i];
+                s.x += s.vx;
+                s.y += s.vy;
+                s.vy += 0.04;
+                s.life -= s.decay;
 
-                if (sp.alpha <= 0) {
+                if (s.life <= 0) {
                     this.sparkles.splice(i, 1);
                     continue;
                 }
 
-                this.ctx.save();
-                this.ctx.globalAlpha = Math.max(0, sp.alpha);
-                this.ctx.fillStyle = sp.color;
-                this.ctx.beginPath();
-                this.ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
-                this.ctx.fill();
-                this.ctx.restore();
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, s.life);
+                ctx.fillStyle = s.color;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
             }
-
-            this.mouse.vx *= 0.82;
-            this.mouse.vy *= 0.82;
         }
     }
 
-    let fortuneHideTimeout = null;
-    function showFortuneModal(giftNumber, quoteText) {
-        let modal = document.getElementById('festiveFortuneModal');
-        if (!modal) {
-            modal = document.createElement('div');
-            modal.id = 'festiveFortuneModal';
-            modal.className = 'festive-fortune-modal';
-            document.body.appendChild(modal);
-        }
-
-        modal.innerHTML = `
-            <div style="font-size:28px;margin-bottom:6px;">🎁✨</div>
-            <div style="font-size:12px;font-weight:800;color:#b45309;margin-bottom:4px;">เก็บของขวัญชิ้นที่ ${Number(giftNumber) || 1} สำเร็จ!</div>
-            <div style="font-size:13.5px;font-weight:700;line-height:1.5;margin-bottom:12px;">${escapeText(quoteText)}</div>
-            <button type="button" id="closeFestiveFortuneBtn" style="background:linear-gradient(135deg,#9f1239,#be123c);color:#fff;border:none;border-radius:9999px;padding:6px 18px;font-size:12px;font-weight:700;cursor:pointer;">รับคำอวยพร</button>
-        `;
-        modal.classList.add('show');
-
-        const closeBtn = document.getElementById('closeFestiveFortuneBtn');
-        if (closeBtn) {
-            closeBtn.onclick = () => modal.classList.remove('show');
-        }
-
-        clearTimeout(fortuneHideTimeout);
-        fortuneHideTimeout = setTimeout(() => {
-            modal.classList.remove('show');
-        }, 5200);
-    }
-
-    class SantaSleighController {
-        constructor(sleighEl) {
+    // 3. ตัวควบคุมการบินของขบวนกวางเรนเดียร์ & ซานต้า (+ แก้บั๊กวาร์ป + [FEATURE 6] ป้ายแบนเนอร์ลับ)
+    class SantaFlightController {
+        constructor(sleighEl, physicsEngine) {
             this.el = sleighEl;
-            this.active = false;
+            this.physics = physicsEngine;
+            this.isFlying = false;
+            this.startTime = 0;
+            this.duration = 20000;
             this.direction = 1;
-            this.x = 0;
-            this.y = 0;
-            this.baseY = 0;
-            this.speed = 2.1;
-            this.phase = 0;
-            this.startX = 0;
-            this.endX = 0;
-            this.sleighWidth = 455;
-            this.cycleTimer = null;
-            this.isPaused = false;
-            this.bannerTexts = [
-                '🎄 Merry Christmas & Happy New Year • KRUDREAM LAND ✨',
-                '🎁 ขอให้สอบติดคณะในฝันทุกคนนะ! • KRUDREAM LAND 🌟',
-                '❄️ สุขสันต์เทศกาลแห่งความสุขและการเรียนรู้ • KRUDREAM LAND 🎅'
-            ];
-            this.bannerIndex = 0;
+            this.baseY = 95;
+            this.amplitudeY = 24;
+            this.nextFlightTimer = null;
+
+            this.el.addEventListener('click', (e) => {
+                e.stopPropagation();
+                soundEngine.playCharacterNote('santa');
+                const rect = this.el.getBoundingClientRect();
+                const cx = rect.left + rect.width * 0.35;
+                const cy = rect.top + rect.height * 0.65;
+                if (this.physics) {
+                    this.physics.spawnGiftDrop(cx, cy);
+                    this.physics.spawnSparkleBurst(cx, cy, '#fde047');
+                }
+                // เล่นแอนิเมชันที่ชั้นใน เพื่อไม่ให้ไปทับ transform พิกัดบินของกล่องนอก
+                const innerWrapper = this.el.querySelector('.santa-action-wrapper');
+                playMultiActionAnimation(innerWrapper, 'santa', 'right');
+            });
+
+            this.scheduleNextFlight(1500);
         }
 
-        updateBannerMessage() {
-            if (!this.el) return;
-            const textEl = this.el.querySelector('.santa-secret-banner-text');
-            if (textEl) {
-                textEl.textContent = this.bannerTexts[this.bannerIndex % this.bannerTexts.length];
-                this.bannerIndex += 1;
-            }
-        }
-
-        startCycle(delayMs = 1500) {
-            this.stopCycle();
-            this.cycleTimer = setTimeout(() => {
-                this.launchPass();
+        scheduleNextFlight(delayMs) {
+            clearTimeout(this.nextFlightTimer);
+            this.nextFlightTimer = setTimeout(() => {
+                this.startFlight();
             }, delayMs);
         }
 
-        stopCycle() {
-            if (this.cycleTimer) {
-                clearTimeout(this.cycleTimer);
-                this.cycleTimer = null;
+        // [FEATURE 6] สุ่มข้อความป้ายแบนเนอร์พิเศษท้ายเลื่อนซานต้า
+        pickSecretBannerMessage() {
+            const hour = new Date().getHours();
+            const messages = [
+                '🎄 KRUDREAM LAND ส่งความสุขให้คนเก่ง!',
+                '✨ ขอให้สอบติดคณะในฝันทุกคนนะ!',
+                '🎁 คลิกที่ซานต้าเพื่อโปรยของขวัญเลย!'
+            ];
+            if (hour >= 0 && hour < 5) {
+                messages.push('🌙 ดึกแล้วอย่าลืมพักผ่อนนะคนเก่ง!');
             }
+            return messages[Math.floor(Math.random() * messages.length)];
         }
 
-        launchPass() {
-            if (!this.el || this.isPaused) return;
-            const vw = window.innerWidth;
-            const vh = window.innerHeight;
-            const isMobile = vw <= 640;
-            this.sleighWidth = isMobile ? 295 : 455;
-            const bannerAllowance = isMobile ? 230 : 340;
+        startFlight() {
+            const screenW = window.innerWidth;
+            const screenH = window.innerHeight;
+            const sleighW = screenW < 640 ? 295 : 455;
 
-            this.updateBannerMessage();
-            this.direction = Math.random() < 0.5 ? 1 : -1;
-            const minTop = isMobile ? 96 : 112;
-            const maxTop = Math.max(minTop + 40, Math.min(vh * 0.44, vh - 250));
-            this.baseY = minTop + Math.random() * Math.max(20, maxTop - minTop);
-            this.y = this.baseY;
-            this.phase = Math.random() * Math.PI * 2;
-            this.speed = isMobile ? (1.55 + Math.random() * 0.45) : (1.95 + Math.random() * 0.65);
+            this.isFlying = true;
+            this.startTime = performance.now();
+            this.duration = screenW < 640 ? 15000 : 21000;
+            this.direction = Math.random() > 0.35 ? 1 : -1;
 
-            if (this.direction === 1) {
-                this.startX = -(this.sleighWidth + bannerAllowance);
-                this.endX = vw + 80;
-                this.el.classList.remove('flying-left');
-            } else {
-                this.startX = vw + bannerAllowance;
-                this.endX = -(this.sleighWidth + 80);
+            if (this.direction === -1) {
                 this.el.classList.add('flying-left');
-            }
-
-            this.x = this.startX;
-            this.active = true;
-            this.el.style.opacity = '1';
-            this.applyTransform();
-        }
-
-        applyTransform() {
-            if (!this.el) return;
-            const waveY = Math.sin(this.phase) * 14;
-            const pitchDeg = Math.cos(this.phase) * 3.2 * this.direction;
-            this.y = this.baseY + waveY;
-
-            if (this.direction === 1) {
-                this.el.style.transform = `translate3d(${this.x.toFixed(1)}px, ${this.y.toFixed(1)}px, 0) rotate(${pitchDeg.toFixed(2)}deg) scaleX(1)`;
             } else {
-                this.el.style.transform = `translate3d(${this.x.toFixed(1)}px, ${this.y.toFixed(1)}px, 0) rotate(${(-pitchDeg).toFixed(2)}deg) scaleX(-1)`;
+                this.el.classList.remove('flying-left');
+            }
+
+            // [FEATURE 6] โอกาส 35% ที่ซานต้าจะลากป้ายแบนเนอร์ข้อความพิเศษมาด้วย
+            const bannerEl = this.el.querySelector('.santa-secret-banner');
+            const bannerTextEl = this.el.querySelector('.santa-secret-banner-text');
+            if (bannerEl && bannerTextEl) {
+                if (Math.random() < 0.35) {
+                    bannerTextEl.textContent = this.pickSecretBannerMessage();
+                    bannerEl.style.display = 'flex';
+                } else {
+                    bannerEl.style.display = 'none';
+                }
+            }
+
+            this.baseY = Math.max(82, Math.min(screenH * 0.24, 90 + Math.random() * 85));
+            this.amplitudeY = 16 + Math.random() * 18;
+            const extraMargin = bannerEl && bannerEl.style.display === 'flex' ? 240 : 40;
+            this.startX = this.direction === 1 ? -sleighW - extraMargin : screenW + extraMargin;
+            this.endX = this.direction === 1 ? screenW + extraMargin : -sleighW - extraMargin;
+            this.el.style.opacity = '1';
+        }
+
+        update(now) {
+            if (!this.isFlying) return;
+
+            const elapsed = now - this.startTime;
+            const progress = elapsed / this.duration;
+
+            if (progress >= 1) {
+                this.isFlying = false;
+                this.el.style.opacity = '0';
+                this.scheduleNextFlight(7000 + Math.random() * 6000);
+                return;
+            }
+
+            const currentX = this.startX + (this.endX - this.startX) * progress;
+            const wavePhase = progress * Math.PI * 3.5;
+            const currentY = this.baseY + Math.sin(wavePhase) * this.amplitudeY;
+            const slopeAngle = Math.cos(wavePhase) * 4.5 * this.direction;
+            const flipScale = this.direction === -1 ? -1 : 1;
+
+            this.el.style.transform = `translate3d(${currentX.toFixed(1)}px, ${currentY.toFixed(1)}px, 0) scaleX(${flipScale}) rotate(${slopeAngle.toFixed(2)}deg)`;
+
+            if (this.physics && Math.random() < 0.35) {
+                const tailOffsetX = this.direction === 1 ? 30 : (window.innerWidth < 640 ? 265 : 425);
+                this.physics.sparkles.push({
+                    x: currentX + tailOffsetX,
+                    y: currentY + 55 + (Math.random() - 0.5) * 14,
+                    vx: -this.direction * (0.4 + Math.random() * 0.8),
+                    vy: (Math.random() - 0.5) * 0.6,
+                    life: 0.9,
+                    decay: 0.025,
+                    size: 1.8 + Math.random() * 2,
+                    color: Math.random() > 0.4 ? '#fde047' : '#ffffff'
+                });
             }
         }
 
-        step() {
-            if (!this.active || !this.el || this.isPaused) return;
-            this.x += this.speed * this.direction;
-            this.phase += 0.032;
-            this.applyTransform();
-
-            const finished =
-                (this.direction === 1 && this.x >= this.endX) ||
-                (this.direction === -1 && this.x <= this.endX);
-
-            if (finished) {
-                this.active = false;
-                this.el.style.opacity = '0';
-                this.startCycle(4500 + Math.random() * 3500);
-            }
+        destroy() {
+            clearTimeout(this.nextFlightTimer);
+            this.isFlying = false;
         }
     }
 
-    let santaController = null;
-    let bubbleTimeout = null;
+    function buildFairyLightsSVG() {
+        const bulbColors = [
+            { fill: '#fbbf24', cls: 'bulb-glow-gold' },
+            { fill: '#e11d48', cls: 'bulb-glow-crimson' },
+            { fill: '#10b981', cls: 'bulb-glow-emerald' },
+            { fill: '#38bdf8', cls: 'bulb-glow-ice' }
+        ];
+        const count = Math.ceil(window.innerWidth / 55) + 2;
+        let pathD = 'M 0 3 ';
+        let bulbsHtml = '';
 
-    function showCharacterBubble(text, alignLeft = false) {
-        let bubble = document.getElementById('krudreamSpeechBubble');
-        if (!bubble) {
-            bubble = document.createElement('div');
-            bubble.id = 'krudreamSpeechBubble';
-            bubble.className = 'kd-speech-bubble';
-            document.body.appendChild(bubble);
+        for (let i = 0; i < count; i++) {
+            const x1 = i * 55;
+            const xMid = x1 + 27.5;
+            const x2 = (i + 1) * 55;
+            pathD += `Q ${xMid} 16, ${x2} 3 `;
+
+            const c = bulbColors[i % bulbColors.length];
+            bulbsHtml += `
+                <g class="${c.cls}" style="transform-origin: ${xMid}px 14px;">
+                    <rect x="${xMid - 2}" y="9" width="4" height="3.5" rx="0.8" fill="#1e293b"/>
+                    <ellipse cx="${xMid}" cy="16" rx="3.2" ry="4.8" fill="${c.fill}"/>
+                    <ellipse cx="${xMid - 0.8}" cy="14.5" rx="1" ry="1.8" fill="#ffffff" opacity="0.75"/>
+                </g>
+            `;
         }
-        bubble.textContent = text;
-        bubble.classList.toggle('left-mode', alignLeft);
-        bubble.classList.add('visible');
 
+        return `
+            <svg width="100%" height="26" xmlns="http://www.w3.org/2000/svg">
+                <path d="${pathD}" stroke="#1e293b" stroke-width="1.4" fill="none" opacity="0.65"/>
+                ${bulbsHtml}
+            </svg>
+        `;
+    }
+
+    let bubbleTimeout = null;
+    function showCharacterBubble(text, side = 'right') {
+        const bubble = document.getElementById('kd-speech-bubble');
+        if (!bubble) return;
+        bubble.textContent = text;
+        if (side === 'left') {
+            bubble.classList.add('left-mode');
+        } else {
+            bubble.classList.remove('left-mode');
+        }
+        bubble.classList.add('visible');
         clearTimeout(bubbleTimeout);
         bubbleTimeout = setTimeout(() => {
             bubble.classList.remove('visible');
-        }, 3200);
+        }, 4200);
     }
 
-    function bindInteractiveCharacters() {
-        const kdChar = document.getElementById('festiveKrudreamCharacter');
-        if (kdChar && !kdChar.dataset.bound) {
-            kdChar.dataset.bound = '1';
-            const lines = [
-                '🎄 Merry Christmas นะเด็กๆ ตั้งใจทำข้อสอบนะ!',
-                '✨ สวัสดีปีใหม่ล่วงหน้า ขอให้สอบติดคณะในฝันทุกคน!',
-                '❄️ เหนื่อยพักก่อนได้นะ ครูดรีมเป็นกำลังใจให้เสมอ!'
-            ];
-            let idx = 0;
-            kdChar.addEventListener('click', (e) => {
-                e.stopPropagation();
-                soundEngine.playCharacterNote('krudream');
-                showCharacterBubble(lines[idx % lines.length], false);
-                idx += 1;
+    // 4. สร้างและติดตั้งเวทีแอนิเมชันคริสต์มาส + ผูกเหตุการณ์โต้ตอบทั้งหมด
+    function mountFestiveStage() {
+        if (document.getElementById('festive-stage-container')) return;
 
-                kdChar.classList.add('is-interacting');
-                kdChar.animate([
-                    { transform: 'translateY(0px) scale(1, 1)' },
-                    { transform: 'translateY(-14px) scale(0.96, 1.05)' },
-                    { transform: 'translateY(0px) scale(1.04, 0.95)' },
-                    { transform: 'translateY(-5px) scale(0.99, 1.01)' },
-                    { transform: 'translateY(0px) scale(1, 1)' }
-                ], { duration: 680, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
-                setTimeout(() => kdChar.classList.remove('is-interacting'), 700);
-
-                if (activePhysicsEngine) {
-                    const rect = kdChar.getBoundingClientRect();
-                    activePhysicsEngine.spawnSparkle(rect.left + rect.width * 0.5, rect.top + 24, '#fde047', 16);
-                }
-            });
-        }
-
-        const bearEl = document.getElementById('festivePolarBear');
-        if (bearEl && !bearEl.dataset.bound) {
-            bearEl.dataset.bound = '1';
-            bearEl.addEventListener('click', (e) => {
-                e.stopPropagation();
-                soundEngine.playCharacterNote('polarBear');
-                showCharacterBubble('🐻‍❄️ หมีขั้วโลกส่งกอดอุ่นๆ พร้อมหิมะฟูๆ จากขั้วโลกเหนือ!', true);
-                bearEl.classList.add('is-interacting');
-                bearEl.animate([
-                    { transform: 'translateY(0px) rotate(0deg)' },
-                    { transform: 'translateY(-11px) rotate(-6deg)' },
-                    { transform: 'translateY(0px) rotate(5deg)' },
-                    { transform: 'translateY(0px) rotate(0deg)' }
-                ], { duration: 620, easing: 'ease-out' });
-                setTimeout(() => bearEl.classList.remove('is-interacting'), 640);
-
-                if (activePhysicsEngine) {
-                    const rect = bearEl.getBoundingClientRect();
-                    activePhysicsEngine.spawnSparkle(rect.left + rect.width * 0.5, rect.top + 20, '#bae6fd', 14);
-                }
-            });
-        }
-
-        const snowmanEl = document.getElementById('festiveSnowman');
-        if (snowmanEl && !snowmanEl.dataset.bound) {
-            snowmanEl.dataset.bound = '1';
-            snowmanEl.addEventListener('click', (e) => {
-                e.stopPropagation();
-                soundEngine.playCharacterNote('snowman');
-                showCharacterBubble('⛄ วู้ว! พายุหิมะแห่งความสุขมาแล้ว!', true);
-                snowmanEl.classList.add('is-interacting');
-                snowmanEl.animate([
-                    { transform: 'rotate(0deg) scale(1)' },
-                    { transform: 'rotate(-10deg) scale(1.05)' },
-                    { transform: 'rotate(10deg) scale(1.05)' },
-                    { transform: 'rotate(0deg) scale(1)' }
-                ], { duration: 580, easing: 'ease-in-out' });
-                setTimeout(() => snowmanEl.classList.remove('is-interacting'), 600);
-
-                if (activePhysicsEngine) {
-                    activePhysicsEngine.triggerBlizzard();
-                }
-            });
-        }
-
-        const gingerEl = document.getElementById('festiveGingerbread');
-        if (gingerEl && !gingerEl.dataset.bound) {
-            gingerEl.dataset.bound = '1';
-            gingerEl.addEventListener('click', (e) => {
-                e.stopPropagation();
-                soundEngine.playCharacterNote('gingerbread');
-                showCharacterBubble('🍪 เต้นฉลองคริสต์มาสกับขนมปังขิงกันเถอะ!', false);
-                gingerEl.classList.add('is-interacting');
-                gingerEl.animate([
-                    { transform: 'translateY(0px) rotate(0deg)' },
-                    { transform: 'translateY(-13px) rotate(-14deg)' },
-                    { transform: 'translateY(-6px) rotate(14deg)' },
-                    { transform: 'translateY(0px) rotate(0deg)' }
-                ], { duration: 620, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
-                setTimeout(() => gingerEl.classList.remove('is-interacting'), 640);
-
-                if (activePhysicsEngine) {
-                    const rect = gingerEl.getBoundingClientRect();
-                    activePhysicsEngine.spawnSparkle(rect.left + rect.width * 0.5, rect.top + 16, '#fbbf24', 14);
-                }
-            });
-        }
-
-        const gingerHouseEl = document.getElementById('festiveGingerHouse');
-        if (gingerHouseEl && !gingerHouseEl.dataset.bound) {
-            gingerHouseEl.dataset.bound = '1';
-            gingerHouseEl.addEventListener('click', (e) => {
-                e.stopPropagation();
-                soundEngine.playCharacterNote('gingerHouse');
-                const opened = gingerHouseEl.classList.toggle('door-opened');
-                showCharacterBubble(
-                    opened ? '🏠 เมี๊ยว! เปิดประตูบ้านขนมปังขิงแล้ว เจอน้องแมวแอบอยู่!' : '🏠 ปิดประตูบ้านขนมปังขิงแล้ว อบอุ่นสุดๆ!',
-                    false
-                );
-                if (activePhysicsEngine) {
-                    const rect = gingerHouseEl.getBoundingClientRect();
-                    activePhysicsEngine.spawnSparkle(rect.left + rect.width * 0.5, rect.top + 35, '#fde047', 12);
-                }
-            });
-        }
-
-        const iglooEl = document.getElementById('festiveIgloo');
-        if (iglooEl && !iglooEl.dataset.bound) {
-            iglooEl.dataset.bound = '1';
-            iglooEl.addEventListener('click', (e) => {
-                e.stopPropagation();
-                soundEngine.playCharacterNote('igloo');
-                const isOpen = iglooEl.classList.toggle('is-open');
-                showCharacterBubble(
-                    isOpen ? '🏡 เปิดไฟกระท่อมน้ำแข็งต้อนรับปีใหม่แล้ว!' : '❄️ กระท่อมน้ำแข็งขั้วโลกเหนืออบอุ่นเสมอ',
-                    true
-                );
-                if (activePhysicsEngine) {
-                    const rect = iglooEl.getBoundingClientRect();
-                    activePhysicsEngine.spawnSparkle(rect.left + rect.width * 0.5, rect.top + 30, '#fde047', 14);
-                }
-            });
-        }
-
-        const cornerTreeEl = document.getElementById('festiveCornerTree');
-        if (cornerTreeEl && !cornerTreeEl.dataset.bound) {
-            cornerTreeEl.dataset.bound = '1';
-            cornerTreeEl.addEventListener('click', (e) => {
-                e.stopPropagation();
-                soundEngine.playCharacterNote('tree');
-                showCharacterBubble('🎄 ต้นคริสต์มาสส่องแสงอวยพรให้สอบผ่านฉลุย!', false);
-                cornerTreeEl.animate([
-                    { transform: 'scale(1)' },
-                    { transform: 'scale(1.07)' },
-                    { transform: 'scale(1)' }
-                ], { duration: 450, easing: 'ease-out' });
-                if (activePhysicsEngine) {
-                    const rect = cornerTreeEl.getBoundingClientRect();
-                    activePhysicsEngine.spawnSparkle(rect.left + rect.width * 0.5, rect.top + 28, '#fde047', 18);
-                }
-            });
-        }
-
-        const sleighEl = document.getElementById('festive-santa-sleigh');
-        if (sleighEl && !sleighEl.dataset.bound) {
-            sleighEl.dataset.bound = '1';
-            sleighEl.addEventListener('click', (e) => {
-                e.stopPropagation();
-                soundEngine.playCharacterNote('santa');
-                showCharacterBubble('🎅 โฮ่ โฮ่ โฮ่! ซานต้าส่งพรปีใหม่ให้แล้วนะ!', false);
-                if (activePhysicsEngine) {
-                    const rect = sleighEl.getBoundingClientRect();
-                    activePhysicsEngine.spawnSparkle(
-                        rect.left + rect.width * 0.5,
-                        rect.top + rect.height * 0.45,
-                        '#fde047',
-                        22
-                    );
-                }
-            });
-        }
-    }
-
-    let documentPointerHandler = null;
-    function bindDocumentPointerFX() {
-        if (documentPointerHandler) return;
-        documentPointerHandler = (e) => {
-            if (!document.documentElement.classList.contains('theme-christmas')) return;
-
-            if (activePhysicsEngine && activePhysicsEngine.tryCollectGift(e.clientX, e.clientY)) {
-                return;
-            }
-
-            if (isSnowballMode && activePhysicsEngine) {
-                activePhysicsEngine.throwSnowball(e.clientX, e.clientY);
-                return;
-            }
-
-            if (activePhysicsEngine) {
-                activePhysicsEngine.spawnSparkle(e.clientX, e.clientY, '#fde047', 8);
-            }
-        };
-        document.addEventListener('click', documentPointerHandler);
-    }
-
-    function mountChristmasStage() {
-        if (!document.body || document.getElementById('festive-stage-container')) return;
-
-        const container = document.createElement('div');
-        container.id = 'festive-stage-container';
+        const stage = document.createElement('div');
+        stage.id = 'festive-stage-container';
 
         const canvas = document.createElement('canvas');
         canvas.id = 'festive-physics-canvas';
-        container.appendChild(canvas);
+        const isSnowOn = localStorage.getItem('krudream_snow_enabled') !== 'false';
+        canvas.style.opacity = isSnowOn ? '1' : '0';
+        stage.appendChild(canvas);
 
-        const fairyLights = document.createElement('div');
-        fairyLights.className = 'festive-fairy-lights';
-        fairyLights.innerHTML = FAIRY_LIGHTS_SVG;
-        container.appendChild(fairyLights);
+        const lightsBar = document.createElement('div');
+        lightsBar.className = 'festive-fairy-lights';
+        lightsBar.innerHTML = buildFairyLightsSVG();
+        stage.appendChild(lightsBar);
 
-        const controlsBar = document.createElement('div');
-        controlsBar.className = 'festive-controls-bar';
-
+        // [FEATURE 4] ปุ่มเปิด/ปิดเสียงกล่องดนตรี
         const soundBtn = document.createElement('button');
         soundBtn.type = 'button';
-        soundBtn.className = 'festive-pill-btn';
-        soundBtn.title = 'เปิด/ปิดเสียงกล่องดนตรีเทศกาล';
-        const refreshSoundBtnText = () => {
-            soundBtn.innerHTML = soundEngine.enabled ? '<span>🎵</span><span>เสียง: เปิด</span>' : '<span>🔇</span><span>เสียง: ปิด</span>';
-        };
-        refreshSoundBtnText();
+        soundBtn.className = 'festive-sound-toggle';
+        soundBtn.title = 'เปิด/ปิดเสียงกระดิ่งคริสต์มาส';
+        soundBtn.innerHTML = soundEngine.enabled ? '🔔 เสียง: เปิด' : '🔕 เสียง: ปิด';
         soundBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            soundEngine.toggle();
-            refreshSoundBtnText();
+            const isNowOn = soundEngine.toggle();
+            soundBtn.innerHTML = isNowOn ? '🔔 เสียง: เปิด' : '🔕 เสียง: ปิด';
         });
+        stage.appendChild(soundBtn);
 
-        const snowballBtn = document.createElement('button');
-        snowballBtn.type = 'button';
-        snowballBtn.className = 'festive-pill-btn';
-        snowballBtn.title = 'เปิด/ปิดโหมดปาหิมะเมื่อคลิกหน้าจอ';
-        const refreshSnowballBtnText = () => {
-            snowballBtn.innerHTML = isSnowballMode ? '<span>⛄</span><span>ปาหิมะ: เปิด</span>' : '<span>❄️</span><span>ปาหิมะ</span>';
-            snowballBtn.classList.toggle('active-snowball', isSnowballMode);
-        };
-        refreshSnowballBtnText();
-        snowballBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            isSnowballMode = !isSnowballMode;
-            refreshSnowballBtnText();
-            showCharacterBubble(
-                isSnowballMode ? '⛄ เปิดโหมดปาหิมะแล้ว! คลิกตรงไหนก็ได้เพื่อปาหิมะ!' : '❄️ ปิดโหมดปาหิมะแล้ว',
-                false
-            );
-        });
-
-        controlsBar.appendChild(soundBtn);
-        controlsBar.appendChild(snowballBtn);
-        container.appendChild(controlsBar);
-
+        // เลื่อนซานต้า (แยกชั้นนอกพิกัดบิน + ชั้นในแอนิเมชัน + ป้ายแบนเนอร์ลับ)
         const sleigh = document.createElement('div');
         sleigh.id = 'festive-santa-sleigh';
-        sleigh.title = 'คลิกที่ซานต้าเพื่อรับประกายพรปีใหม่!';
+        sleigh.title = 'คลิกที่ซานต้าเพื่อโปรยของขวัญ!';
         sleigh.innerHTML = `
-            <div class="santa-secret-banner">
-                <div class="santa-secret-banner-flag">
-                    <span class="santa-secret-banner-text">🎄 Merry Christmas & Happy New Year • KRUDREAM LAND ✨</span>
+            <div class="santa-action-wrapper" style="width:100%; height:100%; transform-origin: center; position: relative;">
+                <div class="santa-secret-banner" style="display: none;">
+                    <div class="santa-secret-banner-flag">
+                        <span class="santa-secret-banner-text"></span>
+                    </div>
+                    <div class="santa-secret-banner-rope"></div>
                 </div>
-                <div class="santa-secret-banner-rope"></div>
+                ${ARTISTIC_SANTA_SLEIGH_SVG}
             </div>
-            ${ARTISTIC_SANTA_SLEIGH_SVG}
         `;
-        container.appendChild(sleigh);
+        stage.appendChild(sleigh);
 
+        // ZONE A: หมู่บ้านขั้วโลกมุมซ้ายล่าง
         const leftVillage = document.createElement('div');
         leftVillage.className = 'north-pole-left-village';
         leftVillage.innerHTML = NORTH_POLE_VILLAGE_SVG;
-        container.appendChild(leftVillage);
+        stage.appendChild(leftVillage);
 
+        // ZONE B: ต้นคริสต์มาส 3D + บ้านขนมปังขิง + Gingerbread Man + ครูดรีม มุมขวาล่าง
         const rightCorner = document.createElement('div');
         rightCorner.className = 'krudream-right-corner';
         rightCorner.innerHTML = KRUDREAM_AND_VILLAGE_RIGHT_SVG;
-        container.appendChild(rightCorner);
+        stage.appendChild(rightCorner);
 
-        document.body.appendChild(container);
+        const bubble = document.createElement('div');
+        bubble.id = 'kd-speech-bubble';
+        bubble.className = 'kd-speech-bubble';
+        bubble.textContent = 'Merry Christmas! ขอให้ได้คะแนนเต็มทุกวิชาเลยนะ!';
+        stage.appendChild(bubble);
 
-        activePhysicsEngine = new FestivePhysicsEngine(canvas);
-        activePhysicsEngine.resize();
+        document.body.appendChild(stage);
 
-        santaController = new SantaSleighController(sleigh);
-        santaController.startCycle(1200);
+        const physics = new FestivePhysicsEngine(canvas);
+        activePhysicsEngine = physics;
+        const santaFlight = new SantaFlightController(sleigh, physics);
 
-        bindInteractiveCharacters();
-        bindDocumentPointerFX();
+        // ผูกคลิกโต้ตอบ: ครูดรีม
+        const kdChar = document.getElementById('krudreamCharacter');
+        if (kdChar) {
+            kdChar.addEventListener('click', (e) => {
+                e.stopPropagation();
+                soundEngine.playCharacterNote('krudream');
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 15, '#fbbf24');
+                playMultiActionAnimation(kdChar, 'krudream', 'right');
+            });
+        }
+
+        // ผูกคลิกโต้ตอบ: มนุษย์ขนมปังขิง
+        const gingerChar = document.getElementById('festiveGingerbread');
+        if (gingerChar) {
+            gingerChar.addEventListener('click', (e) => {
+                e.stopPropagation();
+                soundEngine.playCharacterNote('gingerbread');
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 10, '#f59e0b');
+                playMultiActionAnimation(gingerChar, 'gingerbread', 'right');
+            });
+        }
+
+        // [FEATURE 3] ผูกคลิกโต้ตอบ: ต้นคริสต์มาส 3D (จุดไฟ 3 ระดับ + ดาวตกอวยพร)
+        const treeChar = document.getElementById('festive3DTree');
+        let treeClickCount = 0;
+        if (treeChar) {
+            treeChar.addEventListener('click', (e) => {
+                e.stopPropagation();
+                treeClickCount += 1;
+                const level = treeClickCount % 3;
+
+                treeChar.classList.remove('tree-glow-lv1', 'tree-glow-lv2');
+                if (level === 1) {
+                    treeChar.classList.add('tree-glow-lv1');
+                    soundEngine.playCharacterNote('tree');
+                    physics.spawnSparkleBurst(e.clientX, e.clientY - 25, '#fde047');
+                    playMultiActionAnimation(treeChar, 'tree', 'right', '✨ จุดไฟต้นคริสต์มาสระดับที่ 1! กดอีก 2 ครั้งเพื่อเรียกพรดาวตก!');
+                } else if (level === 2) {
+                    treeChar.classList.add('tree-glow-lv2');
+                    soundEngine.playCharacterNote('tree');
+                    physics.spawnSparkleBurst(e.clientX, e.clientY - 30, '#38bdf8');
+                    playMultiActionAnimation(treeChar, 'tree', 'right', '🌟 สว่างไสวระดับที่ 2! อีกครั้งเดียวดาวตกจะมาแล้ว!');
+                } else {
+                    // ครบ 3 ครั้ง: ดาวตกพุ่งผ่านหน้าจอ + พรพิเศษ
+                    soundEngine.playCharacterNote('wishStar');
+                    physics.spawnShootingStar();
+                    physics.spawnSparkleBurst(e.clientX, e.clientY - 35, '#ffffff');
+                    const blessing = WISH_STAR_BLESSINGS[Math.floor(Math.random() * WISH_STAR_BLESSINGS.length)];
+                    playMultiActionAnimation(treeChar, 'tree', 'right', blessing);
+                }
+            });
+        }
+
+        // ผูกคลิกโต้ตอบ: หมีขั้วโลกมุมซ้ายล่าง
+        const polarBear = document.getElementById('festivePolarBear');
+        if (polarBear) {
+            polarBear.addEventListener('click', (e) => {
+                e.stopPropagation();
+                soundEngine.playCharacterNote('polarBear');
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 15, '#38bdf8');
+                playMultiActionAnimation(polarBear, 'polarBear', 'left');
+            });
+        }
+
+        // ผูกคลิกโต้ตอบ: ตุ๊กตาหิมะมุมซ้ายล่าง
+        const snowman = document.getElementById('festiveSnowman');
+        if (snowman) {
+            snowman.addEventListener('click', (e) => {
+                e.stopPropagation();
+                soundEngine.playCharacterNote('snowman');
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 15, '#bae6fd');
+                playMultiActionAnimation(snowman, 'snowman', 'left');
+            });
+        }
+
+        // ผูกคลิกโต้ตอบ: กระท่อมน้ำแข็ง Igloo
+        const igloo = document.getElementById('festiveIgloo');
+        if (igloo) {
+            igloo.addEventListener('click', (e) => {
+                e.stopPropagation();
+                soundEngine.playCharacterNote('igloo');
+                physics.spawnSparkleBurst(e.clientX, e.clientY - 15, '#e0f2fe');
+                playMultiActionAnimation(igloo, 'igloo', 'left');
+            });
+        }
+
+        setTimeout(() => {
+            showCharacterBubble('Merry Christmas! ครูดรีมเป็นกำลังใจให้นะ!', 'right');
+        }, 1200);
 
         resizeHandler = () => {
-            if (activePhysicsEngine) activePhysicsEngine.resize();
+            physics.resize();
+            lightsBar.innerHTML = buildFairyLightsSVG();
         };
         window.addEventListener('resize', resizeHandler);
 
-        const onMouseMove = (e) => {
-            if (activePhysicsEngine) activePhysicsEngine.updateMouse(e.clientX, e.clientY);
-        };
-        const onMouseLeave = () => {
-            if (activePhysicsEngine) activePhysicsEngine.clearMouse();
-        };
-        const onTouchMove = (e) => {
-            if (activePhysicsEngine && e.touches && e.touches[0]) {
-                activePhysicsEngine.updateMouse(e.touches[0].clientX, e.touches[0].clientY);
-            }
-        };
-        const onTouchEnd = () => {
-            if (activePhysicsEngine) activePhysicsEngine.clearMouse();
-        };
+        function loop(now) {
+            physics.updateAndDraw();
+            santaFlight.update(now);
+            mainAnimationFrameId = requestAnimationFrame(loop);
+        }
+        mainAnimationFrameId = requestAnimationFrame(loop);
 
-        window.addEventListener('mousemove', onMouseMove, { passive: true });
-        window.addEventListener('mouseleave', onMouseLeave, { passive: true });
-        window.addEventListener('touchmove', onTouchMove, { passive: true });
-        window.addEventListener('touchend', onTouchEnd, { passive: true });
-
-        const onVisibilityChange = () => {
-            if (!santaController) return;
-            if (document.hidden) {
-                santaController.isPaused = true;
-                santaController.active = false;
-                if (santaController.el) santaController.el.style.opacity = '0';
-                santaController.stopCycle();
-            } else {
-                santaController.isPaused = false;
-                santaController.startCycle(1800);
-            }
-        };
-        document.addEventListener('visibilitychange', onVisibilityChange);
-
-        const renderLoop = () => {
-            if (activePhysicsEngine) activePhysicsEngine.step();
-            if (santaController) santaController.step();
-            mainAnimationFrameId = requestAnimationFrame(renderLoop);
-        };
-        mainAnimationFrameId = requestAnimationFrame(renderLoop);
-
-        container._cleanup = () => {
+        stage._cleanup = () => {
             if (mainAnimationFrameId) {
                 cancelAnimationFrame(mainAnimationFrameId);
                 mainAnimationFrameId = null;
             }
-            if (santaController) {
-                santaController.stopCycle();
-                santaController = null;
-            }
-            activePhysicsEngine = null;
+            santaFlight.destroy();
             if (resizeHandler) {
                 window.removeEventListener('resize', resizeHandler);
                 resizeHandler = null;
             }
-            window.removeEventListener('mousemove', onMouseMove);
-            window.removeEventListener('mouseleave', onMouseLeave);
-            window.removeEventListener('touchmove', onTouchMove);
-            window.removeEventListener('touchend', onTouchEnd);
-            document.removeEventListener('visibilitychange', onVisibilityChange);
+            activePhysicsEngine = null;
+            clearTimeout(bubbleTimeout);
         };
     }
 
-    function unmountChristmasStage() {
-        const container = document.getElementById('festive-stage-container');
-        if (container) {
-            if (typeof container._cleanup === 'function') {
-                container._cleanup();
-            }
-            container.remove();
+    function unmountFestiveStage() {
+        const stage = document.getElementById('festive-stage-container');
+        if (stage) {
+            if (typeof stage._cleanup === 'function') stage._cleanup();
+            stage.remove();
         }
-        const bubble = document.getElementById('krudreamSpeechBubble');
-        if (bubble) bubble.remove();
-        const fortuneModal = document.getElementById('festiveFortuneModal');
-        if (fortuneModal) fortuneModal.remove();
     }
 
-    function applyGlobalTheme(themeMode) {
-        const raw = String(themeMode || '').toLowerCase().trim();
-        const normalized = raw === 'christmas' ? 'christmas' : 'default';
+    function applyTheme(themeName) {
+        const normalized = themeName === 'christmas' ? 'christmas' : 'standard';
         localStorage.setItem(THEME_CACHE_KEY, normalized);
 
         if (normalized === 'christmas') {
             document.documentElement.classList.add('theme-christmas');
-            if (document.body) {
-                mountChristmasStage();
-            } else {
-                window.addEventListener('DOMContentLoaded', mountChristmasStage, { once: true });
-            }
+            mountFestiveStage();
         } else {
             document.documentElement.classList.remove('theme-christmas');
-            unmountChristmasStage();
+            unmountFestiveStage();
         }
 
-        window.dispatchEvent(new CustomEvent('krudream:themeChanged', { detail: { theme: normalized } }));
+        window.dispatchEvent(new CustomEvent('krudream-theme-changed', { detail: { theme: normalized } }));
     }
 
-    function createThemeSupabaseClient() {
-        if (window.mySupabase && typeof window.mySupabase.channel === 'function') {
-            return window.mySupabase;
-        }
-        if (window.supabase && typeof window.supabase.createClient === 'function') {
-            return window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-        }
-        return null;
+    const cachedTheme = localStorage.getItem(THEME_CACHE_KEY) || 'standard';
+    if (cachedTheme === 'christmas') {
+        document.documentElement.classList.add('theme-christmas');
     }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        applyTheme(localStorage.getItem(THEME_CACHE_KEY) || 'standard');
+        syncThemeFromDatabase();
+    });
 
     async function syncThemeFromDatabase() {
         try {
-            const client = createThemeSupabaseClient();
-            if (!client) return;
+            if (!window.supabase || typeof window.supabase.createClient !== 'function') return;
+            const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-            const { data, error } = await client
+            const { data } = await client
                 .from('system_settings')
                 .select('setting_value')
                 .eq('setting_key', 'active_theme')
                 .maybeSingle();
 
-            if (!error && data && data.setting_value) {
-                applyGlobalTheme(data.setting_value);
+            if (data && data.setting_value) {
+                applyTheme(data.setting_value);
             }
-        } catch (err) {
-            // ข้ามกรณีตารางยังไม่ถูกสร้างหรือเครือข่ายขัดข้อง
-        }
-    }
-
-    function subscribeThemeRealtime() {
-        try {
-            const client = createThemeSupabaseClient();
-            if (!client || typeof client.channel !== 'function') return;
 
             client
                 .channel('global-theme-sync')
-                .on(
-                    'postgres_changes',
-                    {
-                        event: '*',
-                        schema: 'public',
-                        table: 'system_settings'
-                    },
-                    (payload) => {
-                        const row = payload?.new || payload?.old;
-                        if (row && row.setting_key === 'active_theme' && row.setting_value) {
-                            applyGlobalTheme(row.setting_value);
-                        }
+                .on('postgres_changes', {
+                    event: '*',
+                    schema: 'public',
+                    table: 'system_settings',
+                    filter: 'setting_key=eq.active_theme'
+                }, (payload) => {
+                    const nextVal = payload.new?.setting_value;
+                    if (nextVal) {
+                        applyTheme(nextVal);
                     }
-                )
+                })
                 .subscribe();
         } catch (err) {
-            // ข้ามหาก Realtime ยังไม่เปิดใช้งานบนตารางนี้
+            console.warn('GlobalThemeManager sync info:', err.message);
         }
-    }
-
-    // เริ่มต้นจากค่าที่แคชไว้ก่อน (ถ้ายังไม่เคยตั้งค่าให้ลองเปิดเช็กจาก DB เมื่อโหลดเสร็จ)
-    const cachedTheme = localStorage.getItem(THEME_CACHE_KEY);
-    if (cachedTheme) {
-        applyGlobalTheme(cachedTheme);
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => {
-            if (!cachedTheme) {
-                mountChristmasStage();
-            }
-            syncThemeFromDatabase();
-            subscribeThemeRealtime();
-        });
-    } else {
-        if (!cachedTheme) {
-            mountChristmasStage();
-        }
-        syncThemeFromDatabase();
-        subscribeThemeRealtime();
     }
 
     window.GlobalThemeManager = {
-        applyTheme: applyGlobalTheme,
-        syncFromDatabase: syncThemeFromDatabase,
-        getCurrentTheme: () => localStorage.getItem(THEME_CACHE_KEY) || 'default',
-        toggleSound: () => soundEngine.toggle(),
-        toggleSnowballMode: () => {
-            isSnowballMode = !isSnowballMode;
-            return isSnowballMode;
-        },
+        applyTheme,
+        getCurrentTheme: () => localStorage.getItem(THEME_CACHE_KEY) || 'standard',
         spawnSparkle: (x, y, color = '#fde047') => {
-            if (activePhysicsEngine) activePhysicsEngine.spawnSparkle(x, y, color, 14);
+            if (activePhysicsEngine) {
+                activePhysicsEngine.spawnSparkleBurst(x, y, color);
+            }
         },
-        showToastGreeting: (msg) => showCharacterBubble(`✨ ${msg}`, false)
+        showToastGreeting: (msg, side = 'right') => {
+            showCharacterBubble(msg, side);
+        }
     };
 })();
