@@ -799,25 +799,30 @@
             applyChristmasThemeToRoot(resolved, { syncManager: Boolean(eventTheme) });
         }
 
-        async function fetchActiveThemeFromDatabase() {
-            try {
-                const { data, error } = await mySupabase
-                    .from('system_settings')
-                    .select('setting_value')
-                    .eq('setting_key', 'active_theme')
-                    .maybeSingle();
+async function fetchActiveThemeFromDatabase() {
+  try {
+    const { data, error } = await mySupabase
+      .from('system_settings')
+      .select('*')
+      .in('setting_key', ['active_theme', 'theme', 'global_theme']);
 
-                if (!error && data && data.setting_value) {
-                    const dbTheme = normalizeThemeValue(data.setting_value);
-                    const prevTheme = resolveSystemTheme();
-                    applyChristmasThemeToRoot(dbTheme, { syncManager: true });
-                    return prevTheme !== dbTheme;
-                }
-            } catch (err) {
-                console.warn('Theme DB fetch warning:', err);
-            }
-            return false;
-        }
+    if (error) {
+      console.warn('Theme DB query error:', error);
+      return false;
+    }
+
+    const matched = (data || []).find(r => r.setting_value);
+    if (matched) {
+      const dbTheme = normalizeThemeValue(matched.setting_value);
+      const prevTheme = resolveSystemTheme();
+      applyChristmasThemeToRoot(dbTheme, { syncManager: true });
+      return prevTheme !== dbTheme;
+    }
+  } catch (err) {
+    console.warn('Theme DB fetch warning:', err);
+  }
+  return false;
+}
 
         function watchChristmasThemeChanges() {
             syncChristmasThemeUI();
