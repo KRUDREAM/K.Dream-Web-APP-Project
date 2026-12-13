@@ -9,6 +9,7 @@
     let resizeHandler = null;
     let activePhysicsEngine = null;
     let isSnowballMode = false;
+    let isMotionPermissionBound = false;
 
     // =========================================================================
     // [FEATURE 4] ระบบเสียงกล่องดนตรี (Web Audio API - No External Audio Files)
@@ -91,613 +92,615 @@
     const soundEngine = new FestiveSoundEngine();
 
     // 1. ฉีด CSS สำหรับธีม Christmas และ Standard Blue
-    const styleEl = document.createElement('style');
-    styleEl.id = 'global-festive-theme-styles';
-    styleEl.textContent = `
-        /* =========================================================
-           1. STANDARD BLUE THEME UPGRADE (Deep Royal & Ocean Navy)
-           ========================================================= */
-        html:not(.theme-christmas) .standard-banner-bg {
-            background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 48%, #0369a1 100%) !important;
-            border: 1px solid rgba(56, 189, 248, 0.25) !important;
-            box-shadow: 0 18px 38px -12px rgba(15, 23, 42, 0.35) !important;
-        }
-        html:not(.theme-christmas) .standard-primary-btn {
-            background: linear-gradient(135deg, #1e40af 0%, #0369a1 100%) !important;
-            box-shadow: 0 6px 16px -4px rgba(3, 105, 161, 0.35) !important;
-        }
-        html:not(.theme-christmas) .standard-primary-btn:hover {
-            background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%) !important;
-        }
-        html:not(.theme-christmas) .glass-nav {
-            border-bottom: 1px solid rgba(3, 105, 161, 0.18) !important;
-        }
-        html.dark:not(.theme-christmas) .glass-nav {
-            border-bottom: 1px solid rgba(30, 58, 138, 0.45) !important;
-        }
+    if (!document.getElementById('global-festive-theme-styles')) {
+        const styleEl = document.createElement('style');
+        styleEl.id = 'global-festive-theme-styles';
+        styleEl.textContent = `
+            /* =========================================================
+    1. STANDARD BLUE THEME UPGRADE (Deep Royal & Ocean Navy)
+               ========================================================= */
+            html:not(.theme-christmas) .standard-banner-bg {
+                background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 48%, #0369a1 100%) !important;
+                border: 1px solid rgba(56, 189, 248, 0.25) !important;
+                box-shadow: 0 18px 38px -12px rgba(15, 23, 42, 0.35) !important;
+            }
+            html:not(.theme-christmas) .standard-primary-btn {
+                background: linear-gradient(135deg, #1e40af 0%, #0369a1 100%) !important;
+                box-shadow: 0 6px 16px -4px rgba(3, 105, 161, 0.35) !important;
+            }
+            html:not(.theme-christmas) .standard-primary-btn:hover {
+                background: linear-gradient(135deg, #1d4ed8 0%, #0284c7 100%) !important;
+            }
+            html:not(.theme-christmas) .glass-nav {
+                border-bottom: 1px solid rgba(3, 105, 161, 0.18) !important;
+            }
+            html.dark:not(.theme-christmas) .glass-nav {
+                border-bottom: 1px solid rgba(30, 58, 138, 0.45) !important;
+            }
 
-        /* =========================================================
-           2. FESTIVE STAGE & 3D ART CHARACTER ANIMATIONS
-           ========================================================= */
-        #festive-stage-container {
-            position: fixed;
-            inset: 0;
-            pointer-events: none;
-            z-index: 9998;
-            overflow: hidden;
-        }
+            /* =========================================================
+    2. FESTIVE STAGE & 3D ART CHARACTER ANIMATIONS
+               ========================================================= */
+            #festive-stage-container {
+                position: fixed;
+                inset: 0;
+                pointer-events: none;
+                z-index: 9998;
+                overflow: hidden;
+            }
 
-        #festive-physics-canvas {
-            position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            display: block;
-            transition: opacity 0.35s ease;
-        }
+            #festive-physics-canvas {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                display: block;
+                transition: opacity 0.35s ease;
+            }
 
-        /* แถบปุ่มควบคุมมุมขวาบน (เสียง + โหมดปาหิมะ) */
-        .festive-controls-bar {
-            position: fixed;
-            top: 94px;
-            right: 14px;
-            pointer-events: auto;
-            z-index: 10000;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-        }
-        .festive-pill-btn {
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 5px 11px;
-            border-radius: 9999px;
-            font-size: 11px;
-            font-weight: 700;
-            background: rgba(255, 255, 255, 0.92);
-            color: #881337;
-            border: 1.5px solid rgba(251, 191, 36, 0.65);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-            backdrop-filter: blur(6px);
-            transition: all 0.2s ease;
-        }
-        .festive-pill-btn:hover {
-            transform: scale(1.05);
-            background: #fffbeb;
-        }
-        .festive-pill-btn.active-snowball {
-            background: linear-gradient(135deg, #0284c7, #0369a1);
-            color: #ffffff;
-            border-color: #7dd3fc;
-            box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
-        }
-        html.dark .festive-pill-btn {
-            background: rgba(30, 41, 59, 0.88);
-            color: #fde047;
-            border-color: rgba(251, 191, 36, 0.45);
-        }
-        html.dark .festive-pill-btn.active-snowball {
-            background: linear-gradient(135deg, #0284c7, #0ea5e9);
-            color: #ffffff;
-            border-color: #bae6fd;
-        }
-        @media (max-width: 640px) {
+            /* แถบปุ่มควบคุมมุมขวาบน (เสียง + โหมดปาหิมะ) */
             .festive-controls-bar {
-                top: 86px;
-                right: 8px;
-                gap: 4px;
+                position: fixed;
+                top: 94px;
+                right: 14px;
+                pointer-events: auto;
+                z-index: 10000;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
             }
             .festive-pill-btn {
-                padding: 4px 8px;
-                font-size: 10px;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 5px 11px;
+                border-radius: 9999px;
+                font-size: 11px;
+                font-weight: 700;
+                background: rgba(255, 255, 255, 0.92);
+                color: #881337;
+                border: 1.5px solid rgba(251, 191, 36, 0.65);
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+                backdrop-filter: blur(6px);
+                transition: all 0.2s ease;
             }
-        }
+            .festive-pill-btn:hover {
+                transform: scale(1.05);
+                background: #fffbeb;
+            }
+            .festive-pill-btn.active-snowball {
+                background: linear-gradient(135deg, #0284c7, #0369a1);
+                color: #ffffff;
+                border-color: #7dd3fc;
+                box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+            }
+            html.dark .festive-pill-btn {
+                background: rgba(30, 41, 59, 0.88);
+                color: #fde047;
+                border-color: rgba(251, 191, 36, 0.45);
+            }
+            html.dark .festive-pill-btn.active-snowball {
+                background: linear-gradient(135deg, #0284c7, #0ea5e9);
+                color: #ffffff;
+                border-color: #bae6fd;
+            }
+            @media (max-width: 640px) {
+                .festive-controls-bar {
+                    top: 86px;
+                    right: 8px;
+                    gap: 4px;
+                }
+                .festive-pill-btn {
+                    padding: 4px 8px;
+                    font-size: 10px;
+                }
+            }
 
-        /* [FEATURE 2] การ์ดป๊อปอัปคำทำนายเมื่อรับกล่องของขวัญได้ */
-        .festive-fortune-modal {
-            position: fixed;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%) scale(0.88);
-            z-index: 10005;
-            width: min(90vw, 340px);
-            background: linear-gradient(145deg, #fffbeb 0%, #ffffff 55%, #fff1f2 100%);
-            border: 2px solid #fbbf24;
-            border-radius: 22px;
-            padding: 20px 18px;
-            text-align: center;
-            box-shadow: 0 24px 50px -12px rgba(76, 5, 25, 0.45), 0 0 25px rgba(251, 191, 36, 0.4);
-            opacity: 0;
-            pointer-events: none;
-            transition: all 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-        .festive-fortune-modal.show {
-            opacity: 1;
-            pointer-events: auto;
-            transform: translate(-50%, -50%) scale(1);
-        }
-        html.dark .festive-fortune-modal {
-            background: linear-gradient(145deg, #1e293b 0%, #0f172a 60%, #4c0519 100%);
-            color: #f8fafc;
-            border-color: #f59e0b;
-        }
+            /* [FEATURE 2] การ์ดป๊อปอัปคำทำนายเมื่อรับกล่องของขวัญได้ */
+            .festive-fortune-modal {
+                position: fixed;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%) scale(0.88);
+                z-index: 10005;
+                width: min(90vw, 340px);
+                background: linear-gradient(145deg, #fffbeb 0%, #ffffff 55%, #fff1f2 100%);
+                border: 2px solid #fbbf24;
+                border-radius: 22px;
+                padding: 20px 18px;
+                text-align: center;
+                box-shadow: 0 24px 50px -12px rgba(76, 5, 25, 0.45), 0 0 25px rgba(251, 191, 36, 0.4);
+                opacity: 0;
+                pointer-events: none;
+                transition: all 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+            }
+            .festive-fortune-modal.show {
+                opacity: 1;
+                pointer-events: auto;
+                transform: translate(-50%, -50%) scale(1);
+            }
+            html.dark .festive-fortune-modal {
+                background: linear-gradient(145deg, #1e293b 0%, #0f172a 60%, #4c0519 100%);
+                color: #f8fafc;
+                border-color: #f59e0b;
+            }
 
-        /* [FEATURE 4] ขอบเกล็ดน้ำแข็ง (Frost Border) เมื่อเอาเมาส์ชี้การ์ดในธีมคริสต์มาส */
-        html.theme-christmas .hitech-card:hover,
-        html.theme-christmas .exam-card-hover:hover {
-            border-color: #7dd3fc !important;
-            box-shadow: 0 14px 32px -10px rgba(14, 116, 144, 0.25), inset 0 0 14px rgba(186, 230, 253, 0.35) !important;
-        }
-        html.dark.theme-christmas .hitech-card:hover,
-        html.dark.theme-christmas .exam-card-hover:hover {
-            border-color: #38bdf8 !important;
-            box-shadow: 0 14px 32px -10px rgba(56, 189, 248, 0.28), inset 0 0 16px rgba(125, 211, 252, 0.2) !important;
-        }
+            /* [FEATURE 4] ขอบเกล็ดน้ำแข็ง (Frost Border) เมื่อเอาเมาส์ชี้การ์ดในธีมคริสต์มาส */
+            html.theme-christmas .hitech-card:hover,
+            html.theme-christmas .exam-card-hover:hover {
+                border-color: #7dd3fc !important;
+                box-shadow: 0 14px 32px -10px rgba(14, 116, 144, 0.25), inset 0 0 14px rgba(186, 230, 253, 0.35) !important;
+            }
+            html.dark.theme-christmas .hitech-card:hover,
+            html.dark.theme-christmas .exam-card-hover:hover {
+                border-color: #38bdf8 !important;
+                box-shadow: 0 14px 32px -10px rgba(56, 189, 248, 0.28), inset 0 0 16px rgba(125, 211, 252, 0.2) !important;
+            }
 
-        /* สายไฟประดับด้านบน (Fairy Lights) */
-        .festive-fairy-lights {
-            position: fixed;
-            top: 64px;
-            left: 0;
-            width: 100%;
-            height: 26px;
-            pointer-events: none;
-            z-index: 9997;
-            overflow: hidden;
-        }
-        @media (min-width: 640px) {
+            /* สายไฟประดับด้านบน (Fairy Lights) */
             .festive-fairy-lights {
-                top: 72px;
+                position: fixed;
+                top: 64px;
+                left: 0;
+                width: 100%;
+                height: 26px;
+                pointer-events: none;
+                z-index: 9997;
+                overflow: hidden;
             }
-        }
-        .bulb-glow-gold { animation: bulbPulse 2.4s ease-in-out infinite alternate; }
-        .bulb-glow-crimson { animation: bulbPulse 2.8s ease-in-out 0.6s infinite alternate; }
-        .bulb-glow-emerald { animation: bulbPulse 2.6s ease-in-out 1.2s infinite alternate; }
-        .bulb-glow-ice { animation: bulbPulse 3.0s ease-in-out 1.8s infinite alternate; }
+            @media (min-width: 640px) {
+                .festive-fairy-lights {
+                    top: 72px;
+                }
+            }
+            .bulb-glow-gold { animation: bulbPulse 2.4s ease-in-out infinite alternate; }
+            .bulb-glow-crimson { animation: bulbPulse 2.8s ease-in-out 0.6s infinite alternate; }
+            .bulb-glow-emerald { animation: bulbPulse 2.6s ease-in-out 1.2s infinite alternate; }
+            .bulb-glow-ice { animation: bulbPulse 3.0s ease-in-out 1.8s infinite alternate; }
 
-        @keyframes bulbPulse {
-            0% { opacity: 0.45; transform: scale(0.92); }
-            100% { opacity: 1; transform: scale(1.08); }
-        }
+            @keyframes bulbPulse {
+                0% { opacity: 0.45; transform: scale(0.92); }
+                100% { opacity: 1; transform: scale(1.08); }
+            }
 
-        html.dark .warm-window-glow {
-            filter: drop-shadow(0 0 7px rgba(251, 191, 36, 0.95));
-        }
+            html.dark .warm-window-glow {
+                filter: drop-shadow(0 0 7px rgba(251, 191, 36, 0.95));
+            }
 
-        /* =========================================================
-           ZONE A: หมู่บ้านขั้วโลกมุมซ้ายล่าง
-           ========================================================= */
-        .north-pole-left-village {
-            position: fixed;
-            bottom: 0px;
-            left: 6px;
-            width: 285px;
-            height: 145px;
-            pointer-events: none;
-            z-index: 9999;
-            transform-origin: bottom left;
-        }
-        @media (max-width: 640px) {
+            /* =========================================================
+               ZONE A: หมู่บ้านขั้วโลกมุมซ้ายล่าง
+               ========================================================= */
             .north-pole-left-village {
-                transform: scale(0.64);
-                left: 2px;
+                position: fixed;
                 bottom: 0px;
+                left: 6px;
+                width: 285px;
+                height: 145px;
+                pointer-events: none;
+                z-index: 9999;
+                transform-origin: bottom left;
             }
-        }
+            @media (max-width: 640px) {
+                .north-pole-left-village {
+                    transform: scale(0.64);
+                    left: 2px;
+                    bottom: 0px;
+                }
+            }
 
-        .igloo-group {
-            pointer-events: auto;
-            cursor: pointer;
-            transform-origin: 62px 134px;
-        }
-        .igloo-group.is-open .igloo-door-glow {
-            filter: drop-shadow(0 0 10px rgba(253, 224, 71, 1));
-        }
-        .igloo-smoke-1 { animation: smokeRise 3.2s ease-out infinite; }
-        .igloo-smoke-2 { animation: smokeRise 3.2s ease-out 1.1s infinite; }
-        .igloo-smoke-3 { animation: smokeRise 3.2s ease-out 2.2s infinite; }
-        @keyframes smokeRise {
-            0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
-            30% { opacity: 0.8; }
-            100% { opacity: 0; transform: translate(12px, -28px) scale(1.5); }
-        }
+            .igloo-group {
+                pointer-events: auto;
+                cursor: pointer;
+                transform-origin: 62px 134px;
+            }
+            .igloo-group.is-open .igloo-door-glow {
+                filter: drop-shadow(0 0 10px rgba(253, 224, 71, 1));
+            }
+            .igloo-smoke-1 { animation: smokeRise 3.2s ease-out infinite; }
+            .igloo-smoke-2 { animation: smokeRise 3.2s ease-out 1.1s infinite; }
+            .igloo-smoke-3 { animation: smokeRise 3.2s ease-out 2.2s infinite; }
+            @keyframes smokeRise {
+                0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+                30% { opacity: 0.8; }
+                100% { opacity: 0; transform: translate(12px, -28px) scale(1.5); }
+            }
 
-        .polar-bear-group {
-            pointer-events: auto;
-            cursor: pointer;
-            transform-origin: 162px 132px;
-            animation: polarBearGroundedIdle 3.2s ease-in-out infinite alternate;
-        }
-        .polar-bear-group.is-interacting {
-            animation: none !important;
-        }
-        @keyframes polarBearGroundedIdle {
-            0% { transform: rotate(-1.5deg) scaleY(1); }
-            50% { transform: rotate(1deg) scaleY(0.975); }
-            100% { transform: rotate(-0.8deg) scaleY(1.015); }
-        }
-        .polar-bear-head {
-            transform-origin: 162px 92px;
-            animation: bearHeadTilt 2.4s ease-in-out infinite alternate;
-        }
-        @keyframes bearHeadTilt {
-            0% { transform: rotate(-4deg); }
-            100% { transform: rotate(5deg); }
-        }
+            .polar-bear-group {
+                pointer-events: auto;
+                cursor: pointer;
+                transform-origin: 162px 132px;
+                animation: polarBearGroundedIdle 3.2s ease-in-out infinite alternate;
+            }
+            .polar-bear-group.is-interacting {
+                animation: none !important;
+            }
+            @keyframes polarBearGroundedIdle {
+                0% { transform: rotate(-1.5deg) scaleY(1); }
+                50% { transform: rotate(1deg) scaleY(0.975); }
+                100% { transform: rotate(-0.8deg) scaleY(1.015); }
+            }
+            .polar-bear-head {
+                transform-origin: 162px 92px;
+                animation: bearHeadTilt 2.4s ease-in-out infinite alternate;
+            }
+            @keyframes bearHeadTilt {
+                0% { transform: rotate(-4deg); }
+                100% { transform: rotate(5deg); }
+            }
 
-        .snowman-group {
-            pointer-events: auto;
-            cursor: pointer;
-            transform-origin: 232px 132px;
-            animation: snowmanGroundedSway 3.2s ease-in-out infinite alternate;
-        }
-        .snowman-group.is-interacting {
-            animation: none !important;
-        }
-        @keyframes snowmanGroundedSway {
-            0% { transform: rotate(-3deg) scaleY(0.99); }
-            50% { transform: rotate(0deg) scaleY(1.02); }
-            100% { transform: rotate(3.5deg) scaleY(0.99); }
-        }
-        .snowman-arm-wave {
-            transform-origin: 244px 92px;
-            animation: armWaveGentle 1.6s ease-in-out infinite alternate;
-        }
+            .snowman-group {
+                pointer-events: auto;
+                cursor: pointer;
+                transform-origin: 232px 132px;
+                animation: snowmanGroundedSway 3.2s ease-in-out infinite alternate;
+            }
+            .snowman-group.is-interacting {
+                animation: none !important;
+            }
+            @keyframes snowmanGroundedSway {
+                0% { transform: rotate(-3deg) scaleY(0.99); }
+                50% { transform: rotate(0deg) scaleY(1.02); }
+                100% { transform: rotate(3.5deg) scaleY(0.99); }
+            }
+            .snowman-arm-wave {
+                transform-origin: 244px 92px;
+                animation: armWaveGentle 1.6s ease-in-out infinite alternate;
+            }
 
-        /* =========================================================
-           ZONE B: ต้นคริสต์มาส 3D + บ้านขนมปังขิง + Gingerbread Man + ครูดรีม
-           ========================================================= */
-        .krudream-right-corner {
-            position: fixed;
-            bottom: 0px;
-            right: 8px;
-            width: 390px;
-            height: 205px;
-            pointer-events: none;
-            z-index: 9999;
-            transform-origin: bottom right;
-        }
-        @media (max-width: 640px) {
+            /* =========================================================
+               ZONE B: ต้นคริสต์มาส 3D + บ้านขนมปังขิง + Gingerbread Man + ครูดรีม
+               ========================================================= */
             .krudream-right-corner {
-                transform: scale(0.62);
-                right: 2px;
+                position: fixed;
                 bottom: 0px;
+                right: 8px;
+                width: 390px;
+                height: 205px;
+                pointer-events: none;
+                z-index: 9999;
+                transform-origin: bottom right;
             }
-        }
+            @media (max-width: 640px) {
+                .krudream-right-corner {
+                    transform: scale(0.62);
+                    right: 2px;
+                    bottom: 0px;
+                }
+            }
 
-        .corner-tree-group {
-            pointer-events: auto;
-            cursor: pointer;
-            transform-origin: 64px 196px;
-            transition: filter 0.4s ease;
-        }
-        .corner-tree-group.tree-glow-lv1 {
-            filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.55));
-        }
-        .corner-tree-group.tree-glow-lv2 {
-            filter: drop-shadow(0 0 16px rgba(253, 224, 71, 0.9));
-        }
-        .tree-star-glow {
-            transform-origin: 64px 28px;
-            animation: treeStarPulse 1.8s ease-in-out infinite alternate;
-        }
-        @keyframes treeStarPulse {
-            0% { transform: scale(0.92) rotate(-4deg); opacity: 0.85; }
-            100% { transform: scale(1.12) rotate(4deg); opacity: 1; }
-        }
-        .tree-light-blink-1 { animation: bulbPulse 1.5s ease-in-out infinite alternate; }
-        .tree-light-blink-2 { animation: bulbPulse 1.8s ease-in-out 0.6s infinite alternate; }
-        .tree-light-blink-3 { animation: bulbPulse 1.6s ease-in-out 1.2s infinite alternate; }
+            .corner-tree-group {
+                pointer-events: auto;
+                cursor: pointer;
+                transform-origin: 64px 196px;
+                transition: filter 0.4s ease;
+            }
+            .corner-tree-group.tree-glow-lv1 {
+                filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.55));
+            }
+            .corner-tree-group.tree-glow-lv2 {
+                filter: drop-shadow(0 0 16px rgba(253, 224, 71, 0.9));
+            }
+            .tree-star-glow {
+                transform-origin: 64px 28px;
+                animation: treeStarPulse 1.8s ease-in-out infinite alternate;
+            }
+            @keyframes treeStarPulse {
+                0% { transform: scale(0.92) rotate(-4deg); opacity: 0.85; }
+                100% { transform: scale(1.12) rotate(4deg); opacity: 1; }
+            }
+            .tree-light-blink-1 { animation: bulbPulse 1.5s ease-in-out infinite alternate; }
+            .tree-light-blink-2 { animation: bulbPulse 1.8s ease-in-out 0.6s infinite alternate; }
+            .tree-light-blink-3 { animation: bulbPulse 1.6s ease-in-out 1.2s infinite alternate; }
 
-        /* [FEATURE 6] บ้านขนมปังขิงเปิดประตูได้ */
-        .ginger-house-group {
-            pointer-events: auto;
-            cursor: pointer;
-        }
-        .ginger-door-leaf {
-            transform-origin: 37px 74px;
-            transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-        .ginger-house-group.door-opened .ginger-door-leaf {
-            transform: scaleX(0.22);
-        }
-        .ginger-kitty-peek {
-            opacity: 0;
-            transform: translateY(8px);
-            transition: all 0.35s ease;
-        }
-        .ginger-house-group.door-opened .ginger-kitty-peek {
-            opacity: 1;
-            transform: translateY(0);
-        }
+            /* [FEATURE 6] บ้านขนมปังขิงเปิดประตูได้ */
+            .ginger-house-group {
+                pointer-events: auto;
+                cursor: pointer;
+            }
+            .ginger-door-leaf {
+                transform-origin: 37px 74px;
+                transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+            }
+            .ginger-house-group.door-opened .ginger-door-leaf {
+                transform: scaleX(0.22);
+            }
+            .ginger-kitty-peek {
+                opacity: 0;
+                transform: translateY(8px);
+                transition: all 0.35s ease;
+            }
+            .ginger-house-group.door-opened .ginger-kitty-peek {
+                opacity: 1;
+                transform: translateY(0);
+            }
 
-        .krudream-character-root {
-            pointer-events: auto;
-            cursor: pointer;
-            transform-origin: 325px 195px;
-            animation: characterGroundedBreathing 2.8s ease-in-out infinite alternate;
-        }
-        .krudream-character-root.is-interacting {
-            animation: none !important;
-        }
-        @keyframes characterGroundedBreathing {
-            0% { transform: scale(1.01, 0.985); }
-            100% { transform: scale(0.99, 1.015); }
-        }
+            .krudream-character-root {
+                pointer-events: auto;
+                cursor: pointer;
+                transform-origin: 325px 195px;
+                animation: characterGroundedBreathing 2.8s ease-in-out infinite alternate;
+            }
+            .krudream-character-root.is-interacting {
+                animation: none !important;
+            }
+            @keyframes characterGroundedBreathing {
+                0% { transform: scale(1.01, 0.985); }
+                100% { transform: scale(0.99, 1.015); }
+            }
 
-        .kd-head-group {
-            transform-origin: 325px 104px;
-            animation: kdHeadSway 3.2s ease-in-out infinite alternate;
-        }
-        @keyframes kdHeadSway {
-            0% { transform: rotate(-3.5deg); }
-            100% { transform: rotate(3.5deg); }
-        }
-        .kd-ponytail-hair {
-            transform-origin: 348px 56px;
-            animation: kdPonytailSwing 2.2s ease-in-out infinite alternate;
-        }
-        @keyframes kdPonytailSwing {
-            0% { transform: rotate(-6deg); }
-            100% { transform: rotate(8deg); }
-        }
-        .kd-santa-pom {
-            transform-origin: 300px 32px;
-            animation: kdPonytailSwing 1.8s ease-in-out infinite alternate;
-        }
-        .kd-waving-arm {
-            transform-origin: 302px 115px;
-            animation: kdHandWave 1.1s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
-        }
-        @keyframes kdHandWave {
-            0% { transform: rotate(-16deg); }
-            100% { transform: rotate(22deg); }
-        }
-        @keyframes armWaveGentle {
-            0% { transform: rotate(-12deg); }
-            100% { transform: rotate(18deg); }
-        }
+            .kd-head-group {
+                transform-origin: 325px 104px;
+                animation: kdHeadSway 3.2s ease-in-out infinite alternate;
+            }
+            @keyframes kdHeadSway {
+                0% { transform: rotate(-3.5deg); }
+                100% { transform: rotate(3.5deg); }
+            }
+            .kd-ponytail-hair {
+                transform-origin: 348px 56px;
+                animation: kdPonytailSwing 2.2s ease-in-out infinite alternate;
+            }
+            @keyframes kdPonytailSwing {
+                0% { transform: rotate(-6deg); }
+                100% { transform: rotate(8deg); }
+            }
+            .kd-santa-pom {
+                transform-origin: 300px 32px;
+                animation: kdPonytailSwing 1.8s ease-in-out infinite alternate;
+            }
+            .kd-waving-arm {
+                transform-origin: 302px 115px;
+                animation: kdHandWave 1.1s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+            }
+            @keyframes kdHandWave {
+                0% { transform: rotate(-16deg); }
+                100% { transform: rotate(22deg); }
+            }
+            @keyframes armWaveGentle {
+                0% { transform: rotate(-12deg); }
+                100% { transform: rotate(18deg); }
+            }
 
-        .kd-speech-bubble {
-            position: fixed;
-            bottom: 196px;
-            right: 22px;
-            background: rgba(255, 255, 255, 0.97);
-            color: #881337;
-            border: 1.5px solid #fbbf24;
-            box-shadow: 0 10px 25px -5px rgba(76, 5, 25, 0.28);
-            border-radius: 16px 16px 4px 16px;
-            padding: 8px 14px;
-            font-size: 11.5px;
-            font-weight: 700;
-            white-space: nowrap;
-            pointer-events: none;
-            z-index: 10000;
-            opacity: 0;
-            transform: translateY(8px) scale(0.92);
-            transition: all 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
-        }
-        .kd-speech-bubble.visible {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-        }
-        .kd-speech-bubble.left-mode {
-            right: auto;
-            left: 22px;
-            border-radius: 16px 16px 16px 4px;
-            color: #0369a1;
-            border-color: #38bdf8;
-        }
-        @media (max-width: 640px) {
             .kd-speech-bubble {
-                bottom: 126px;
-                right: 10px;
-                font-size: 10px;
-                padding: 6px 10px;
+                position: fixed;
+                bottom: 196px;
+                right: 22px;
+                background: rgba(255, 255, 255, 0.97);
+                color: #881337;
+                border: 1.5px solid #fbbf24;
+                box-shadow: 0 10px 25px -5px rgba(76, 5, 25, 0.28);
+                border-radius: 16px 16px 4px 16px;
+                padding: 8px 14px;
+                font-size: 11.5px;
+                font-weight: 700;
+                white-space: nowrap;
+                pointer-events: none;
+                z-index: 10000;
+                opacity: 0;
+                transform: translateY(8px) scale(0.92);
+                transition: all 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+            }
+            .kd-speech-bubble.visible {
+                opacity: 1;
+                transform: translateY(0) scale(1);
             }
             .kd-speech-bubble.left-mode {
                 right: auto;
-                left: 10px;
+                left: 22px;
+                border-radius: 16px 16px 16px 4px;
+                color: #0369a1;
+                border-color: #38bdf8;
             }
-        }
+            @media (max-width: 640px) {
+                .kd-speech-bubble {
+                    bottom: 126px;
+                    right: 10px;
+                    font-size: 10px;
+                    padding: 6px 10px;
+                }
+                .kd-speech-bubble.left-mode {
+                    right: auto;
+                    left: 10px;
+                }
+            }
 
-        .gingerbread-group {
-            pointer-events: auto;
-            cursor: pointer;
-            transform-origin: 244px 165px;
-            animation: gingerGroundedDance 1.6s ease-in-out infinite alternate;
-        }
-        .gingerbread-group.is-interacting {
-            animation: none !important;
-        }
-        @keyframes gingerGroundedDance {
-            0% { transform: rotate(-5deg) scaleY(0.98); }
-            50% { transform: rotate(0deg) scaleY(1.03); }
-            100% { transform: rotate(5deg) scaleY(0.98); }
-        }
+            .gingerbread-group {
+                pointer-events: auto;
+                cursor: pointer;
+                transform-origin: 244px 165px;
+                animation: gingerGroundedDance 1.6s ease-in-out infinite alternate;
+            }
+            .gingerbread-group.is-interacting {
+                animation: none !important;
+            }
+            @keyframes gingerGroundedDance {
+                0% { transform: rotate(-5deg) scaleY(0.98); }
+                50% { transform: rotate(0deg) scaleY(1.03); }
+                100% { transform: rotate(5deg) scaleY(0.98); }
+            }
 
-        /* =========================================================
-           ขบวนกวางเรนเดียร์ 3 ตัวและเลื่อนซานต้า (+ ป้ายแบนเนอร์ลับ)
-           ========================================================= */
-        #festive-santa-sleigh {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 455px;
-            height: 135px;
-            pointer-events: auto;
-            cursor: pointer;
-            z-index: 9999;
-            will-change: transform, opacity;
-            filter: drop-shadow(0 12px 20px rgba(15, 23, 42, 0.35));
-            opacity: 0;
-        }
-        #festive-santa-sleigh:active {
-            filter: drop-shadow(0 0 22px rgba(251, 191, 36, 0.85));
-        }
-        @media (max-width: 640px) {
+            /* =========================================================
+               ขบวนกวางเรนเดียร์ 3 ตัวและเลื่อนซานต้า (+ ป้ายแบนเนอร์ลับ)
+               ========================================================= */
             #festive-santa-sleigh {
-                width: 295px;
-                height: 88px;
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 455px;
+                height: 135px;
+                pointer-events: auto;
+                cursor: pointer;
+                z-index: 9999;
+                will-change: transform, opacity;
+                filter: drop-shadow(0 12px 20px rgba(15, 23, 42, 0.35));
+                opacity: 0;
             }
-        }
+            #festive-santa-sleigh:active {
+                filter: drop-shadow(0 0 22px rgba(251, 191, 36, 0.85));
+            }
+            @media (max-width: 640px) {
+                #festive-santa-sleigh {
+                    width: 295px;
+                    height: 88px;
+                }
+            }
 
-        .santa-secret-banner {
-            position: absolute;
-            top: 38px;
-            right: calc(100% - 14px);
-            display: flex;
-            align-items: center;
-            pointer-events: none;
-            transform-origin: right center;
-            animation: bannerFlutter 1.4s ease-in-out infinite alternate;
-        }
-        .santa-secret-banner-rope {
-            width: 24px;
-            height: 2px;
-            background: linear-gradient(90deg, #fde047, #f59e0b);
-        }
-        .santa-secret-banner-flag {
-            background: linear-gradient(135deg, #881337 0%, #9f1239 50%, #064e3b 100%);
-            color: #fef08a;
-            border: 1.5px solid #fbbf24;
-            border-radius: 8px;
-            padding: 5px 12px;
-            font-size: 11px;
-            font-weight: 800;
-            white-space: nowrap;
-            box-shadow: 0 6px 16px rgba(76, 5, 25, 0.4);
-        }
-        #festive-santa-sleigh.flying-left .santa-secret-banner-text {
-            display: inline-block;
-            transform: scaleX(-1);
-        }
-        @keyframes bannerFlutter {
-            0% { transform: rotate(-2deg) translateY(0px); }
-            100% { transform: rotate(2.5deg) translateY(-3px); }
-        }
-        @media (max-width: 640px) {
             .santa-secret-banner {
-                top: 22px;
+                position: absolute;
+                top: 38px;
+                right: calc(100% - 14px);
+                display: flex;
+                align-items: center;
+                pointer-events: none;
+                transform-origin: right center;
+                animation: bannerFlutter 1.4s ease-in-out infinite alternate;
+            }
+            .santa-secret-banner-rope {
+                width: 24px;
+                height: 2px;
+                background: linear-gradient(90deg, #fde047, #f59e0b);
             }
             .santa-secret-banner-flag {
-                font-size: 9px;
-                padding: 3px 8px;
+                background: linear-gradient(135deg, #881337 0%, #9f1239 50%, #064e3b 100%);
+                color: #fef08a;
+                border: 1.5px solid #fbbf24;
+                border-radius: 8px;
+                padding: 5px 12px;
+                font-size: 11px;
+                font-weight: 800;
+                white-space: nowrap;
+                box-shadow: 0 6px 16px rgba(76, 5, 25, 0.4);
             }
-        }
+            #festive-santa-sleigh.flying-left .santa-secret-banner-text {
+                display: inline-block;
+                transform: scaleX(-1);
+            }
+            @keyframes bannerFlutter {
+                0% { transform: rotate(-2deg) translateY(0px); }
+                100% { transform: rotate(2.5deg) translateY(-3px); }
+            }
+            @media (max-width: 640px) {
+                .santa-secret-banner {
+                    top: 22px;
+                }
+                .santa-secret-banner-flag {
+                    font-size: 9px;
+                    padding: 3px 8px;
+                }
+            }
 
-        .reindeer-body-1 {
-            transform-origin: center;
-            animation: deerFloat 0.65s cubic-bezier(0.42, 0, 0.58, 1) infinite alternate;
-        }
-        .reindeer-body-2 {
-            transform-origin: center;
-            animation: deerFloat 0.65s cubic-bezier(0.42, 0, 0.58, 1) 0.2s infinite alternate;
-        }
-        .reindeer-body-3 {
-            transform-origin: center;
-            animation: deerFloat 0.65s cubic-bezier(0.42, 0, 0.58, 1) 0.4s infinite alternate;
-        }
-        @keyframes deerFloat {
-            0% { transform: translateY(3px) rotate(-3.5deg); }
-            100% { transform: translateY(-5px) rotate(3.5deg); }
-        }
+            .reindeer-body-1 {
+                transform-origin: center;
+                animation: deerFloat 0.65s cubic-bezier(0.42, 0, 0.58, 1) infinite alternate;
+            }
+            .reindeer-body-2 {
+                transform-origin: center;
+                animation: deerFloat 0.65s cubic-bezier(0.42, 0, 0.58, 1) 0.2s infinite alternate;
+            }
+            .reindeer-body-3 {
+                transform-origin: center;
+                animation: deerFloat 0.65s cubic-bezier(0.42, 0, 0.58, 1) 0.4s infinite alternate;
+            }
+            @keyframes deerFloat {
+                0% { transform: translateY(3px) rotate(-3.5deg); }
+                100% { transform: translateY(-5px) rotate(3.5deg); }
+            }
 
-        .deer-front-legs {
-            transform-origin: 38px 34px;
-            animation: frontLegKick 0.65s ease-in-out infinite alternate;
-        }
-        .deer-back-legs {
-            transform-origin: 18px 34px;
-            animation: backLegKick 0.65s ease-in-out infinite alternate;
-        }
-        @keyframes frontLegKick {
-            0% { transform: rotate(20deg); }
-            100% { transform: rotate(-25deg); }
-        }
-        @keyframes backLegKick {
-            0% { transform: rotate(-22deg); }
-            100% { transform: rotate(24deg); }
-        }
+            .deer-front-legs {
+                transform-origin: 38px 34px;
+                animation: frontLegKick 0.65s ease-in-out infinite alternate;
+            }
+            .deer-back-legs {
+                transform-origin: 18px 34px;
+                animation: backLegKick 0.65s ease-in-out infinite alternate;
+            }
+            @keyframes frontLegKick {
+                0% { transform: rotate(20deg); }
+                100% { transform: rotate(-25deg); }
+            }
+            @keyframes backLegKick {
+                0% { transform: rotate(-22deg); }
+                100% { transform: rotate(24deg); }
+            }
 
-        .santa-bounce-motion {
-            transform-origin: 68px 48px;
-            animation: santaBob 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) infinite alternate;
-        }
-        @keyframes santaBob {
-            0% { transform: translateY(0px) rotate(-2deg); }
-            100% { transform: translateY(-3.5px) rotate(2.5deg); }
-        }
+            .santa-bounce-motion {
+                transform-origin: 68px 48px;
+                animation: santaBob 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) infinite alternate;
+            }
+            @keyframes santaBob {
+                0% { transform: translateY(0px) rotate(-2deg); }
+                100% { transform: translateY(-3.5px) rotate(2.5deg); }
+            }
 
-        .stardust-twinkle {
-            animation: starTwinkle 1.1s ease-in-out infinite alternate;
-        }
-        @keyframes starTwinkle {
-            0% { opacity: 0.25; transform: scale(0.75); }
-            100% { opacity: 1; transform: scale(1.25); }
-        }
+            .stardust-twinkle {
+                animation: starTwinkle 1.1s ease-in-out infinite alternate;
+            }
+            @keyframes starTwinkle {
+                0% { opacity: 0.25; transform: scale(0.75); }
+                100% { opacity: 1; transform: scale(1.25); }
+            }
 
-        /* =========================================================
-           3. CHRISTMAS THEME PALETTE (Deep Crimson & Deep Pine)
-           ========================================================= */
-        html.theme-christmas body {
-            background-image:
-                radial-gradient(circle at top right, rgba(127, 29, 29, 0.08), transparent 45%),
-                radial-gradient(circle at bottom left, rgba(6, 78, 59, 0.08), transparent 45%);
-        }
-        html.dark.theme-christmas body {
-            background-image:
-                radial-gradient(circle at top right, rgba(136, 19, 55, 0.16), transparent 48%),
-                radial-gradient(circle at bottom left, rgba(4, 47, 46, 0.18), transparent 48%);
-        }
-        html.theme-christmas .glass-nav {
-            border-bottom: 1.5px solid rgba(153, 27, 27, 0.45) !important;
-            box-shadow: 0 8px 25px -5px rgba(88, 10, 28, 0.14) !important;
-        }
-        html.theme-christmas .festive-top-bar {
-            background: linear-gradient(90deg, #5c0a1e 0%, #881337 30%, #b45309 50%, #064e3b 75%, #022c22 100%) !important;
-        }
-        html.theme-christmas .festive-banner-bg {
-            background: linear-gradient(125deg, #4c0519 0%, #7f1d1d 45%, #064e3b 100%) !important;
-            border: 1px solid rgba(251, 191, 36, 0.35) !important;
-            box-shadow: 0 20px 42px -12px rgba(76, 5, 25, 0.45) !important;
-        }
-        html.theme-christmas .hitech-card {
-            border-color: rgba(159, 18, 57, 0.25) !important;
-        }
-        html.dark.theme-christmas .hitech-card {
-            border-color: rgba(159, 18, 57, 0.32) !important;
-        }
-        html.theme-christmas .festive-accent-badge {
-            background: linear-gradient(90deg, #7f1d1d, #92400e) !important;
-            border: 1px solid rgba(251, 191, 36, 0.35);
-            color: #fef3c7 !important;
-        }
-        html.theme-christmas .festive-cat-header {
-            background: linear-gradient(90deg, rgba(136, 19, 55, 0.10), rgba(6, 78, 59, 0.10)) !important;
-            border-bottom-color: rgba(159, 18, 57, 0.22) !important;
-        }
-        html.dark.theme-christmas .festive-cat-header {
-            background: linear-gradient(90deg, rgba(76, 5, 25, 0.55), rgba(4, 47, 46, 0.50)) !important;
-        }
-        html.theme-christmas .festive-primary-btn {
-            background: linear-gradient(135deg, #7f1d1d 0%, #881337 52%, #064e3b 100%) !important;
-            border: 1px solid rgba(251, 191, 36, 0.25) !important;
-            box-shadow: 0 8px 20px -4px rgba(127, 29, 29, 0.42) !important;
-        }
-        html.theme-christmas .festive-primary-btn:hover {
-            background: linear-gradient(135deg, #991b1b 0%, #9f1239 52%, #047857 100%) !important;
-        }
-        html.theme-christmas .festive-only {
-            display: inline-flex !important;
-        }
-        html:not(.theme-christmas) .festive-only {
-            display: none !important;
-        }
-    `;
-    document.head.appendChild(styleEl);
+            /* =========================================================
+    3. CHRISTMAS THEME PALETTE (Deep Crimson & Deep Pine)
+               ========================================================= */
+            html.theme-christmas body {
+                background-image:
+                    radial-gradient(circle at top right, rgba(127, 29, 29, 0.08), transparent 45%),
+                    radial-gradient(circle at bottom left, rgba(6, 78, 59, 0.08), transparent 45%);
+            }
+            html.dark.theme-christmas body {
+                background-image:
+                    radial-gradient(circle at top right, rgba(136, 19, 55, 0.16), transparent 48%),
+                    radial-gradient(circle at bottom left, rgba(4, 47, 46, 0.18), transparent 48%);
+            }
+            html.theme-christmas .glass-nav {
+                border-bottom: 1.5px solid rgba(153, 27, 27, 0.45) !important;
+                box-shadow: 0 8px 25px -5px rgba(88, 10, 28, 0.14) !important;
+            }
+            html.theme-christmas .festive-top-bar {
+                background: linear-gradient(90deg, #5c0a1e 0%, #881337 30%, #b45309 50%, #064e3b 75%, #022c22 100%) !important;
+            }
+            html.theme-christmas .festive-banner-bg {
+                background: linear-gradient(125deg, #4c0519 0%, #7f1d1d 45%, #064e3b 100%) !important;
+                border: 1px solid rgba(251, 191, 36, 0.35) !important;
+                box-shadow: 0 20px 42px -12px rgba(76, 5, 25, 0.45) !important;
+            }
+            html.theme-christmas .hitech-card {
+                border-color: rgba(159, 18, 57, 0.25) !important;
+            }
+            html.dark.theme-christmas .hitech-card {
+                border-color: rgba(159, 18, 57, 0.32) !important;
+            }
+            html.theme-christmas .festive-accent-badge {
+                background: linear-gradient(90deg, #7f1d1d, #92400e) !important;
+                border: 1px solid rgba(251, 191, 36, 0.35);
+                color: #fef3c7 !important;
+            }
+            html.theme-christmas .festive-cat-header {
+                background: linear-gradient(90deg, rgba(136, 19, 55, 0.10), rgba(6, 78, 59, 0.10)) !important;
+                border-bottom-color: rgba(159, 18, 57, 0.22) !important;
+            }
+            html.dark.theme-christmas .festive-cat-header {
+                background: linear-gradient(90deg, rgba(76, 5, 25, 0.55), rgba(4, 47, 46, 0.50)) !important;
+            }
+            html.theme-christmas .festive-primary-btn {
+                background: linear-gradient(135deg, #7f1d1d 0%, #881337 52%, #064e3b 100%) !important;
+                border: 1px solid rgba(251, 191, 36, 0.25) !important;
+                box-shadow: 0 8px 20px -4px rgba(127, 29, 29, 0.42) !important;
+            }
+            html.theme-christmas .festive-primary-btn:hover {
+                background: linear-gradient(135deg, #991b1b 0%, #9f1239 52%, #047857 100%) !important;
+            }
+            html.theme-christmas .festive-only {
+                display: inline-flex !important;
+            }
+            html:not(.theme-christmas) .festive-only {
+                display: none !important;
+            }
+        `;
+        document.head.appendChild(styleEl);
+    }
 
     // =========================================================================
     // CUSTOM VECTOR SVG 1: ขบวนซานต้า & กวางเรนเดียร์ 3D Soft-Shading
@@ -1520,8 +1523,31 @@
             this.blizzardUntil = 0; // [FEATURE 5] เวลาสิ้นสุดพายุหิมะ
             this.time = 0;
 
+            // [OPTIMIZATION] Pre-render เกล็ดหิมะทรงกลมเบลอบน Offscreen Canvas เพื่อลดการสร้าง RadialGradient ทุกเฟรม
+            this.snowSprite = this.createSnowflakeSprite();
+
             this.resize();
             this.initSnowflakes();
+        }
+
+        createSnowflakeSprite() {
+            const spriteSize = 32;
+            const half = spriteSize / 2;
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = spriteSize;
+            offCanvas.height = spriteSize;
+            const offCtx = offCanvas.getContext('2d');
+
+            const grad = offCtx.createRadialGradient(half, half, 0, half, half, half);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+            grad.addColorStop(0.65, 'rgba(224, 242, 254, 0.7)');
+            grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            offCtx.fillStyle = grad;
+            offCtx.beginPath();
+            offCtx.arc(half, half, half, 0, Math.PI * 2);
+            offCtx.fill();
+
+            return offCanvas;
         }
 
         resize() {
@@ -1735,23 +1761,17 @@
                 if (f.x < -15) f.x = this.width + 15;
 
                 ctx.save();
-                ctx.translate(f.x, f.y);
-                ctx.rotate(f.rotation);
                 ctx.globalAlpha = f.opacity;
 
                 if (f.isCrystal) {
+                    ctx.translate(f.x, f.y);
+                    ctx.rotate(f.rotation);
                     ctx.strokeStyle = '#ffffff';
                     ctx.lineWidth = 1.1;
                     this.drawCrystal(ctx, f.radius);
                 } else {
-                    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, f.radius);
-                    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-                    grad.addColorStop(0.65, 'rgba(224, 242, 254, 0.7)');
-                    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-                    ctx.fillStyle = grad;
-                    ctx.beginPath();
-                    ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
-                    ctx.fill();
+                    const size = f.radius * 2;
+                    ctx.drawImage(this.snowSprite, f.x - f.radius, f.y - f.radius, size, size);
                 }
                 ctx.restore();
             }
@@ -2198,6 +2218,7 @@
         snowballBtn.innerHTML = '❄️ ปาหิมะ: ปิด';
         snowballBtn.addEventListener('click', (e) => {
             e.stopPropagation();
+            requestMotionPermissionIfNeeded();
             isSnowballMode = !isSnowballMode;
             snowballBtn.classList.toggle('active-snowball', isSnowballMode);
             snowballBtn.innerHTML = isSnowballMode ? '❄️ ปาหิมะ: เปิด' : '❄️ ปาหิมะ: ปิด';
@@ -2217,6 +2238,7 @@
         soundBtn.innerHTML = soundEngine.enabled ? '🔔 เสียง: เปิด' : '🔕 เสียง: ปิด';
         soundBtn.addEventListener('click', (e) => {
             e.stopPropagation();
+            requestMotionPermissionIfNeeded();
             const isNowOn = soundEngine.toggle();
             soundBtn.innerHTML = isNowOn ? '🔔 เสียง: เปิด' : '🔕 เสียง: ปิด';
         });
@@ -2385,11 +2407,12 @@
             });
         }
 
-        // [FEATURE 1] ผูกเหตุการณ์ปาบอลหิมะเมื่อเปิดโหมดปาหิมะ
+        // [FEATURE 1] ผูกเหตุการณ์ปาบอลหิมะเมื่อเปิดโหมดปาหิมะ (ไม่รบกวนปุ่ม ลิงก์ หรือการ์ดที่คลิกได้)
         const documentClickHandler = (e) => {
             if (!isSnowballMode) return;
-            // ไม่ทำงานถ้ากดปุ่ม ลิงก์ หรือช่องพิมพ์ข้อความ
-            if (e.target.closest('button, a, input, textarea, select')) return;
+            if (e.target.closest('button, a, input, textarea, select, [role="button"], [onclick], .hitech-card, .exam-card-hover')) {
+                return;
+            }
             physics.throwSnowball(e.clientX, e.clientY);
         };
         document.addEventListener('click', documentClickHandler);
@@ -2405,7 +2428,7 @@
         };
         window.addEventListener('mousemove', mouseMoveHandler, { passive: true });
 
-        // [FEATURE 5] พายุหิมะลับเมื่อพิมพ์ "snow" หรือ "ho" หรือเขย่ามือถือ
+        // [FEATURE 5] พายุหิมะลับเมื่อพิมพ์ "snow" หรือ "hoho" หรือเขย่ามือถือ
         let keyBuffer = '';
         const activateSecretBlizzard = () => {
             physics.triggerBlizzard(5000);
@@ -2437,7 +2460,25 @@
                 activateSecretBlizzard();
             }
         };
-        window.addEventListener('devicemotion', deviceMotionHandler);
+
+        // ขอสิทธิ์ DeviceMotion บน iOS 13+ เมื่อผู้ใช้แตะปุ่มควบคุมครั้งแรก
+        function requestMotionPermissionIfNeeded() {
+            if (isMotionPermissionBound) return;
+            isMotionPermissionBound = true;
+            if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+                DeviceMotionEvent.requestPermission()
+                    .then((state) => {
+                        if (state === 'granted') {
+                            window.addEventListener('devicemotion', deviceMotionHandler);
+                        }
+                    })
+                    .catch(() => { /* ผู้ใช้ปฏิเสธสิทธิ์ */ });
+            }
+        }
+
+        if (typeof DeviceMotionEvent === 'undefined' || typeof DeviceMotionEvent.requestPermission !== 'function') {
+            window.addEventListener('devicemotion', deviceMotionHandler);
+        }
 
         setTimeout(() => {
             showCharacterBubble('Merry Christmas! ครูดรีมเป็นกำลังใจให้นะ!', 'right');
@@ -2472,6 +2513,7 @@
             window.removeEventListener('devicemotion', deviceMotionHandler);
             activePhysicsEngine = null;
             isSnowballMode = false;
+            isMotionPermissionBound = false;
             clearTimeout(bubbleTimeout);
             clearTimeout(fortuneAutoCloseTimer);
         };
@@ -2505,10 +2547,16 @@
         document.documentElement.classList.add('theme-christmas');
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
+    function initThemeManager() {
         applyTheme(localStorage.getItem(THEME_CACHE_KEY) || 'standard');
         syncThemeFromDatabase();
-    });
+    }
+
+    if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', initThemeManager);
+    } else {
+        initThemeManager();
+    }
 
     async function syncThemeFromDatabase() {
         try {
