@@ -143,38 +143,40 @@
         mjx-container[display="true"] { display: block !important; margin: 0.4rem 0 !important; text-align: center; }
 
         /* =========================================================
-           THEME CHRISTMAS SYNC (ตรงกับหน้า admin_theme)
+           THEME CHRISTMAS SYNC (ทำงานร่วมกับ theme_manager.js เหมือน admin.html)
            ========================================================= */
-        html:not(.theme-christmas) .festive-only {
+        html:not(.theme-christmas) .festive-only,
+        html:not(.theme-christmas) .festive-only-inline {
             display: none !important;
         }
         html.theme-christmas .festive-only-inline {
             display: inline !important;
         }
-        html:not(.theme-christmas) .festive-only-inline {
-            display: none !important;
-        }
 
-        /* โทนสี Deep Royal Christmas & New Year ให้ตรงกับ admin_theme */
+        /* โทนสี Deep Royal Christmas & New Year ให้ตรงกับ admin.html */
         html.theme-christmas .glass-nav {
-            border-bottom-color: rgba(217, 119, 6, 0.35);
+            border-bottom: 1px solid rgba(159, 18, 57, 0.35) !important;
+        }
+        html.dark.theme-christmas .glass-nav {
+            border-bottom: 1px solid rgba(251, 191, 36, 0.25) !important;
         }
         html.theme-christmas .festive-banner-bg {
             background-image: linear-gradient(135deg, #4c0519 0%, #7f1d1d 48%, #022c22 100%) !important;
-            border-color: rgba(251, 191, 36, 0.45) !important;
+            border: 1px solid rgba(251, 191, 36, 0.45) !important;
         }
         html.theme-christmas .festive-primary-btn,
         html.theme-christmas .festive-accent-badge {
             background-image: linear-gradient(135deg, #991b1b 0%, #7f1d1d 55%, #064e3b 100%) !important;
             color: #fef3c7 !important;
-            border: 1px solid rgba(251, 191, 36, 0.45);
+            border: 1px solid rgba(251, 191, 36, 0.45) !important;
         }
         html.theme-christmas .festive-cat-header {
-            background: linear-gradient(90deg, rgba(127, 29, 29, 0.08), rgba(6, 78, 59, 0.08)) !important;
-            border-bottom-color: rgba(217, 119, 6, 0.25) !important;
+            background: linear-gradient(90deg, rgba(76, 5, 25, 0.10), rgba(4, 47, 46, 0.10)) !important;
+            border-bottom-color: rgba(159, 18, 57, 0.28) !important;
         }
         html.dark.theme-christmas .festive-cat-header {
-            background: linear-gradient(90deg, rgba(127, 29, 29, 0.22), rgba(6, 78, 59, 0.22)) !important;
+            background: linear-gradient(90deg, rgba(76, 5, 25, 0.35), rgba(4, 47, 46, 0.35)) !important;
+            border-bottom-color: rgba(251, 191, 36, 0.25) !important;
         }
 
         /* กรอบอวาตาร์สีทอง-แดงเข้มเมื่อเปิดธีม Christmas */
@@ -751,108 +753,53 @@
         let overdueNotifiedExams = new Set();
         let activeModalExamId = null;
 
-        // แปลงค่าธีมจากแหล่งต่างๆ ให้ตรงกับระบบกลางและหน้า admin_theme ('christmas' | 'standard')
-        function normalizeThemeValue(rawTheme) {
-            const val = String(rawTheme || '').trim().toLowerCase();
-            return val === 'christmas' ? 'christmas' : 'standard';
-        }
-
-        function resolveSystemTheme() {
-            const root = document.documentElement;
-            if (root.classList.contains('theme-christmas')) {
-                return 'christmas';
-            }
-            const stored = localStorage.getItem('krudream_global_theme') || localStorage.getItem('krudream_theme');
-            if (stored) {
-                return normalizeThemeValue(stored);
-            }
-            if (window.GlobalThemeManager && typeof window.GlobalThemeManager.getCurrentTheme === 'function') {
-                return normalizeThemeValue(window.GlobalThemeManager.getCurrentTheme());
-            }
-            return 'standard';
-        }
-
+        // ตรวจสอบสถานะธีมปัจจุบันจาก class บน <html> หรือ theme_manager.js
         function isChristmasThemeActive() {
-            return resolveSystemTheme() === 'christmas';
+            if (document.documentElement.classList.contains('theme-christmas')) return true;
+            if (window.GlobalThemeManager && typeof window.GlobalThemeManager.getCurrentTheme === 'function') {
+                return String(window.GlobalThemeManager.getCurrentTheme()).trim().toLowerCase() === 'christmas';
+            }
+            const saved = localStorage.getItem('krudream_global_theme') || localStorage.getItem('krudream_theme');
+            return String(saved || '').trim().toLowerCase() === 'christmas';
         }
 
-        function applyChristmasThemeToRoot(themeName, { syncManager = false } = {}) {
-            const normalized = normalizeThemeValue(themeName);
-            const isChristmas = normalized === 'christmas';
-            const root = document.documentElement;
+        function applyGlobalThemeSafe(rawTheme) {
+            const themeName = String(rawTheme || '').trim().toLowerCase() === 'christmas' ? 'christmas' : 'standard';
+            document.documentElement.classList.toggle('theme-christmas', themeName === 'christmas');
+            localStorage.setItem('krudream_global_theme', themeName);
+            localStorage.setItem('krudream_theme', themeName);
 
-            root.classList.toggle('theme-christmas', isChristmas);
-            localStorage.setItem('krudream_global_theme', normalized);
-            localStorage.setItem('krudream_theme', normalized);
-
-            if (syncManager && window.GlobalThemeManager && typeof window.GlobalThemeManager.applyTheme === 'function') {
-                const currentMgrTheme = normalizeThemeValue(window.GlobalThemeManager.getCurrentTheme?.());
-                if (currentMgrTheme !== normalized) {
-                    window.GlobalThemeManager.applyTheme(normalized);
+            if (window.GlobalThemeManager && typeof window.GlobalThemeManager.applyTheme === 'function') {
+                const currentMgr = String(window.GlobalThemeManager.getCurrentTheme?.() || '').trim().toLowerCase();
+                if (currentMgr !== themeName) {
+                    window.GlobalThemeManager.applyTheme(themeName);
                 }
             }
+            return themeName;
         }
 
-        function syncChristmasThemeUI(eventTheme = null) {
-            const resolved = eventTheme ? normalizeThemeValue(eventTheme) : resolveSystemTheme();
-            applyChristmasThemeToRoot(resolved, { syncManager: Boolean(eventTheme) });
-        }
-
-        async function fetchActiveThemeFromDatabase() {
+        // ดึงค่าธีมจากฐานข้อมูลแบบปลอดภัย (ใช้ select('*') เพื่อรองรับทุกชื่อคอลัมน์ใน system_settings)
+        async function syncThemeFromDatabaseSafe() {
             try {
-                const { data, error } = await mySupabase
-                    .from('system_settings')
-                    .select('key, value, updated_at')
-                    .in('key', ['active_theme', 'theme', 'global_theme', 'krudream_theme', 'krudream_global_theme']);
+                const { data, error } = await mySupabase.from('system_settings').select('*');
+                if (error || !Array.isArray(data)) return false;
 
-                if (error) {
-                    console.warn('Theme DB query error:', error);
-                    return false;
-                }
+                const themeKeys = ['active_theme', 'theme', 'global_theme', 'krudream_theme', 'krudream_global_theme'];
+                const row = data.find(r => {
+                    const k = String(r.key ?? r.setting_key ?? r.name ?? r.id ?? '').trim().toLowerCase();
+                    return themeKeys.includes(k);
+                });
 
-                const matched = (data || []).find(r => r && r.value != null && String(r.value).trim() !== '');
-                if (matched) {
-                    const dbTheme = normalizeThemeValue(matched.value);
-                    const prevTheme = resolveSystemTheme();
-                    applyChristmasThemeToRoot(dbTheme, { syncManager: true });
-                    return prevTheme !== dbTheme;
+                if (row) {
+                    const rawVal = row.value ?? row.setting_value ?? row.data ?? '';
+                    const prev = isChristmasThemeActive() ? 'christmas' : 'standard';
+                    const next = applyGlobalThemeSafe(rawVal);
+                    return prev !== next;
                 }
-            } catch (err) {
-                console.warn('Theme DB fetch warning:', err);
+            } catch (e) {
+                console.warn('Theme DB sync note:', e);
             }
             return false;
-        }
-
-        async function watchChristmasThemeChanges() {
-            syncChristmasThemeUI();
-            await fetchActiveThemeFromDatabase();
-
-            if (window._christmasThemeObserver) return;
-            window._christmasThemeObserver = new MutationObserver(() => {
-                const hasClass = document.documentElement.classList.contains('theme-christmas');
-                const expected = isChristmasThemeActive();
-                if (hasClass !== expected) {
-                    document.documentElement.classList.toggle('theme-christmas', expected);
-                }
-            });
-            window._christmasThemeObserver.observe(document.documentElement, {
-                attributes: true,
-                attributeFilter: ['class']
-            });
-
-            window.addEventListener('storage', (e) => {
-                if (!e.key || e.key === 'krudream_global_theme' || e.key === 'krudream_theme') {
-                    syncChristmasThemeUI();
-                }
-            });
-
-            window.addEventListener('krudream-theme-changed', (e) => {
-                syncChristmasThemeUI(e?.detail?.theme);
-            });
-
-            window.addEventListener('krudream:themeChanged', (e) => {
-                syncChristmasThemeUI(e?.detail?.theme);
-            });
         }
 
         // ฟังก์ชันกดที่ต้นคริสต์มาสใน Welcome Banner เพื่อส่งประกายพร
@@ -2319,7 +2266,7 @@
                 let needCatalogRender = false;
 
                 if (tables.includes('system_settings')) {
-                    await fetchActiveThemeFromDatabase();
+                    await syncThemeFromDatabaseSafe();
                 }
 
                 if (tables.includes('exam_categories')) {
@@ -2386,7 +2333,7 @@
         }
 
         async function initStudentPortal() {
-            await watchChristmasThemeChanges();
+            await syncThemeFromDatabaseSafe();
 
             const isAuthValid = await authenticateStudent();
             if (!isAuthValid) return;
@@ -2425,7 +2372,6 @@
 
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState === 'visible' && currentStudentId) {
-                    syncChristmasThemeUI();
                     scheduleLiveSync('system_settings');
                     scheduleLiveSync('exams');
                     scheduleLiveSync('exam_attempts');
@@ -2456,17 +2402,18 @@
 
             window._studentPortalChannel = mySupabase
                 .channel(`student-portal-live-${currentStudentId || 'guest'}`)
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'system_settings' }, (payload) => {
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'system_settings' }, async (payload) => {
                     const row = payload.new || payload.old;
-                    const rowKey = row?.key ?? row?.setting_key;
+                    const rowKey = String(row?.key ?? row?.setting_key ?? row?.name ?? '').toLowerCase();
                     const nextTheme = row?.value ?? row?.setting_value;
 
-                    if (!row || ['active_theme', 'theme', 'global_theme', 'krudream_theme', 'krudream_global_theme'].includes(String(rowKey || '').toLowerCase())) {
+                    if (!row || ['active_theme', 'theme', 'global_theme', 'krudream_theme', 'krudream_global_theme'].includes(rowKey)) {
                         if (nextTheme != null) {
-                            applyChristmasThemeToRoot(nextTheme, { syncManager: true });
-                            showLiveToast(normalizeThemeValue(nextTheme) === 'christmas' ? 'เปิดใช้งานธีม Christmas & New Year แล้ว' : 'เปลี่ยนเป็นธีมมาตรฐานแล้ว');
+                            const applied = applyGlobalThemeSafe(nextTheme);
+                            showLiveToast(applied === 'christmas' ? 'เปิดใช้งานธีม Christmas & New Year แล้ว' : 'เปลี่ยนเป็นธีมมาตรฐานแล้ว');
                         } else {
-                            scheduleLiveSync('system_settings', 'อัปเดตธีมระบบแล้ว');
+                            await syncThemeFromDatabaseSafe();
+                            showLiveToast('อัปเดตธีมระบบแล้ว');
                         }
                     }
                 })
