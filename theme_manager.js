@@ -4,12 +4,21 @@
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
     const THEME_CACHE_KEY = 'krudream_global_theme';
     const SOUND_CACHE_KEY = 'krudream_festive_sound';
+    const DB_THEME_KEY = 'global_theme';
 
     let mainAnimationFrameId = null;
     let resizeHandler = null;
     let activePhysicsEngine = null;
     let isSnowballMode = false;
     let isMotionPermissionBound = false;
+    let supabaseClient = null;
+
+    function getSupabaseClient() {
+        if (!supabaseClient && window.supabase && typeof window.supabase.createClient === 'function') {
+            supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        }
+        return supabaseClient;
+    }
 
     // =========================================================================
     // [FEATURE 4] ระบบเสียงกล่องดนตรี (Web Audio API - No External Audio Files)
@@ -97,7 +106,7 @@
         styleEl.id = 'global-festive-theme-styles';
         styleEl.textContent = `
             /* =========================================================
-    1. STANDARD BLUE THEME UPGRADE (Deep Royal & Ocean Navy)
+               1. STANDARD BLUE THEME UPGRADE (Deep Royal & Ocean Navy)
                ========================================================= */
             html:not(.theme-christmas) .standard-banner-bg {
                 background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 48%, #0369a1 100%) !important;
@@ -119,7 +128,7 @@
             }
 
             /* =========================================================
-    2. FESTIVE STAGE & 3D ART CHARACTER ANIMATIONS
+               2. FESTIVE STAGE & 3D ART CHARACTER ANIMATIONS
                ========================================================= */
             #festive-stage-container {
                 position: fixed;
@@ -642,7 +651,7 @@
             }
 
             /* =========================================================
-    3. CHRISTMAS THEME PALETTE (Deep Crimson & Deep Pine)
+               3. CHRISTMAS THEME PALETTE (Deep Crimson & Deep Pine)
                ========================================================= */
             html.theme-christmas body {
                 background-image:
@@ -1523,7 +1532,6 @@
             this.blizzardUntil = 0; // [FEATURE 5] เวลาสิ้นสุดพายุหิมะ
             this.time = 0;
 
-            // [OPTIMIZATION] Pre-render เกล็ดหิมะทรงกลมเบลอบน Offscreen Canvas เพื่อลดการสร้าง RadialGradient ทุกเฟรม
             this.snowSprite = this.createSnowflakeSprite();
 
             this.resize();
@@ -1594,7 +1602,7 @@
         throwSnowball(targetX, targetY) {
             const startX = this.width * 0.5 + (Math.random() - 0.5) * 160;
             const startY = this.height + 10;
-            const duration = 36; // เฟรม
+            const duration = 36;
             this.snowballs.push({
                 x: startX,
                 y: startY,
@@ -1745,7 +1753,6 @@
             this.drawAuroraBorealis(ctx);
             this.drawBottomSnowDrifts(ctx);
 
-            // วาดเกล็ดหิมะ (เร่งความเร็วถ้าอยู่ในโหมดพายุหิมะ)
             const speedMultiplier = isBlizzard ? 2.6 : 1.0;
             for (let i = 0; i < this.snowflakes.length; i++) {
                 const f = this.snowflakes[i];
@@ -1783,7 +1790,6 @@
                 const t = sb.frame / sb.duration;
 
                 if (t >= 1) {
-                    // แตกกระจายเป็นเกล็ดหิมะตรงเป้าหมาย
                     this.spawnSparkleBurst(sb.targetX, sb.targetY, '#ffffff', 18);
                     this.spawnSparkleBurst(sb.targetX, sb.targetY, '#bae6fd', 10);
                     checkSnowballHitCharacter(sb.targetX, sb.targetY);
@@ -1795,7 +1801,7 @@
                 const linearY = sb.startY + (sb.targetY - sb.startY) * t;
                 const arcOffset = Math.sin(t * Math.PI) * sb.arcHeight;
                 const curY = linearY - arcOffset;
-                const radius = 14 * (1 - t * 0.55); // เล็กลงตามระยะทาง (3D Depth)
+                const radius = 14 * (1 - t * 0.55);
 
                 ctx.save();
                 const ballGrad = ctx.createRadialGradient(curX - radius * 0.3, curY - radius * 0.3, 1, curX, curY, radius);
@@ -2407,7 +2413,7 @@
             });
         }
 
-        // [FEATURE 1] ผูกเหตุการณ์ปาบอลหิมะเมื่อเปิดโหมดปาหิมะ (ไม่รบกวนปุ่ม ลิงก์ หรือการ์ดที่คลิกได้)
+        // [FEATURE 1] ผูกเหตุการณ์ปาบอลหิมะเมื่อเปิดโหมดปาหิมะ
         const documentClickHandler = (e) => {
             if (!isSnowballMode) return;
             if (e.target.closest('button, a, input, textarea, select, [role="button"], [onclick], .hitech-card, .exam-card-hover')) {
@@ -2417,7 +2423,7 @@
         };
         document.addEventListener('click', documentClickHandler);
 
-        // [FEATURE 4] ละอองดาวตามปลายเมาส์ (Throttle เพื่อความลื่นไหล)
+        // [FEATURE 4] ละอองดาวตามปลายเมาส์
         let lastTrailTime = 0;
         const mouseMoveHandler = (e) => {
             const now = performance.now();
@@ -2461,7 +2467,6 @@
             }
         };
 
-        // ขอสิทธิ์ DeviceMotion บน iOS 13+ เมื่อผู้ใช้แตะปุ่มควบคุมครั้งแรก
         function requestMotionPermissionIfNeeded() {
             if (isMotionPermissionBound) return;
             isMotionPermissionBound = true;
@@ -2560,30 +2565,41 @@
 
     async function syncThemeFromDatabase() {
         try {
-            if (!window.supabase || typeof window.supabase.createClient !== 'function') return;
-            const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            const client = getSupabaseClient();
+            if (!client) return;
 
-            const { data } = await client
+            // ดึงค่าธีมโดยรองรับทั้ง key/setting_key และ global_theme/active_theme
+            const { data, error } = await client
                 .from('system_settings')
-                .select('setting_value')
-                .eq('setting_key', 'active_theme')
-                .maybeSingle();
+                .select('key, value, setting_key, setting_value')
+                .or('key.in.(global_theme,active_theme),setting_key.in.(global_theme,active_theme)');
 
-            if (data && data.setting_value) {
-                applyTheme(data.setting_value);
+            if (!error && Array.isArray(data) && data.length > 0) {
+                const targetRow =
+                    data.find(r => r.key === DB_THEME_KEY || r.setting_key === DB_THEME_KEY) ||
+                    data[0];
+                const dbTheme = targetRow.setting_value || targetRow.value;
+                if (dbTheme) {
+                    applyTheme(dbTheme);
+                }
             }
 
+            // ฟังการเปลี่ยนแปลง Real-time จากตาราง system_settings
             client
                 .channel('global-theme-sync')
                 .on('postgres_changes', {
                     event: '*',
                     schema: 'public',
-                    table: 'system_settings',
-                    filter: 'setting_key=eq.active_theme'
+                    table: 'system_settings'
                 }, (payload) => {
-                    const nextVal = payload.new?.setting_value;
-                    if (nextVal) {
-                        applyTheme(nextVal);
+                    const row = payload.new;
+                    if (!row) return;
+                    const rowKey = row.key || row.setting_key;
+                    if (rowKey === 'global_theme' || rowKey === 'active_theme') {
+                        const nextVal = row.setting_value || row.value;
+                        if (nextVal) {
+                            applyTheme(nextVal);
+                        }
                     }
                 })
                 .subscribe();
@@ -2592,8 +2608,35 @@
         }
     }
 
+    // ฟังก์ชันสำหรับหน้า Admin กดบันทึกเปลี่ยนธีมทั่วทั้งระบบ (ใส่ครบทั้ง key และ setting_key กัน Error 23502)
+    async function saveThemeToDatabase(themeName) {
+        const normalized = themeName === 'christmas' ? 'christmas' : 'standard';
+        applyTheme(normalized);
+
+        const client = getSupabaseClient();
+        if (!client) {
+            throw new Error('ไม่พบการเชื่อมต่อ Supabase');
+        }
+
+        const { error } = await client
+            .from('system_settings')
+            .upsert({
+                key: DB_THEME_KEY,
+                value: normalized,
+                setting_key: DB_THEME_KEY,
+                setting_value: normalized,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'key' });
+
+        if (error) {
+            throw error;
+        }
+        return normalized;
+    }
+
     window.GlobalThemeManager = {
         applyTheme,
+        saveThemeToDatabase,
         getCurrentTheme: () => localStorage.getItem(THEME_CACHE_KEY) || 'standard',
         spawnSparkle: (x, y, color = '#fde047') => {
             if (activePhysicsEngine) {
