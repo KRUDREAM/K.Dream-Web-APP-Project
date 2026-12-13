@@ -145,8 +145,7 @@
         /* =========================================================
            THEME CHRISTMAS SYNC (ตรงกับหน้า admin_theme)
            ========================================================= */
-        html:not(.theme-christmas) .festive-only,
-        html.theme-christmas .festive-only.hidden {
+        html:not(.theme-christmas) .festive-only {
             display: none !important;
         }
         html.theme-christmas .festive-only-inline {
@@ -760,15 +759,15 @@
 
         function resolveSystemTheme() {
             const root = document.documentElement;
-            if (window.GlobalThemeManager && typeof window.GlobalThemeManager.getCurrentTheme === 'function') {
-                return normalizeThemeValue(window.GlobalThemeManager.getCurrentTheme());
-            }
             if (root.classList.contains('theme-christmas')) {
                 return 'christmas';
             }
             const stored = localStorage.getItem('krudream_global_theme') || localStorage.getItem('krudream_theme');
             if (stored) {
                 return normalizeThemeValue(stored);
+            }
+            if (window.GlobalThemeManager && typeof window.GlobalThemeManager.getCurrentTheme === 'function') {
+                return normalizeThemeValue(window.GlobalThemeManager.getCurrentTheme());
             }
             return 'standard';
         }
@@ -799,34 +798,34 @@
             applyChristmasThemeToRoot(resolved, { syncManager: Boolean(eventTheme) });
         }
 
-async function fetchActiveThemeFromDatabase() {
-    try {
-        const { data, error } = await mySupabase
-            .from('system_settings')
-            .select('key, value, updated_at')
-            .in('key', ['active_theme', 'theme', 'global_theme', 'krudream_theme', 'krudream_global_theme']);
+        async function fetchActiveThemeFromDatabase() {
+            try {
+                const { data, error } = await mySupabase
+                    .from('system_settings')
+                    .select('key, value, updated_at')
+                    .in('key', ['active_theme', 'theme', 'global_theme', 'krudream_theme', 'krudream_global_theme']);
 
-        if (error) {
-            console.warn('Theme DB query error:', error);
+                if (error) {
+                    console.warn('Theme DB query error:', error);
+                    return false;
+                }
+
+                const matched = (data || []).find(r => r && r.value != null && String(r.value).trim() !== '');
+                if (matched) {
+                    const dbTheme = normalizeThemeValue(matched.value);
+                    const prevTheme = resolveSystemTheme();
+                    applyChristmasThemeToRoot(dbTheme, { syncManager: true });
+                    return prevTheme !== dbTheme;
+                }
+            } catch (err) {
+                console.warn('Theme DB fetch warning:', err);
+            }
             return false;
         }
 
-        const matched = (data || []).find(r => r && r.value != null && String(r.value).trim() !== '');
-        if (matched) {
-            const dbTheme = normalizeThemeValue(matched.value);
-            const prevTheme = resolveSystemTheme();
-            applyChristmasThemeToRoot(dbTheme, { syncManager: true });
-            return prevTheme !== dbTheme;
-        }
-    } catch (err) {
-        console.warn('Theme DB fetch warning:', err);
-    }
-    return false;
-}
-
-        function watchChristmasThemeChanges() {
+        async function watchChristmasThemeChanges() {
             syncChristmasThemeUI();
-            fetchActiveThemeFromDatabase();
+            await fetchActiveThemeFromDatabase();
 
             if (window._christmasThemeObserver) return;
             window._christmasThemeObserver = new MutationObserver(() => {
@@ -2387,7 +2386,7 @@ async function fetchActiveThemeFromDatabase() {
         }
 
         async function initStudentPortal() {
-            watchChristmasThemeChanges();
+            await watchChristmasThemeChanges();
 
             const isAuthValid = await authenticateStudent();
             if (!isAuthValid) return;
@@ -2459,9 +2458,11 @@ async function fetchActiveThemeFromDatabase() {
                 .channel(`student-portal-live-${currentStudentId || 'guest'}`)
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'system_settings' }, (payload) => {
                     const row = payload.new || payload.old;
-                    if (!row || row.setting_key === 'active_theme') {
-                        const nextTheme = row?.setting_value;
-                        if (nextTheme) {
+                    const rowKey = row?.key ?? row?.setting_key;
+                    const nextTheme = row?.value ?? row?.setting_value;
+
+                    if (!row || ['active_theme', 'theme', 'global_theme', 'krudream_theme', 'krudream_global_theme'].includes(String(rowKey || '').toLowerCase())) {
+                        if (nextTheme != null) {
                             applyChristmasThemeToRoot(nextTheme, { syncManager: true });
                             showLiveToast(normalizeThemeValue(nextTheme) === 'christmas' ? 'เปิดใช้งานธีม Christmas & New Year แล้ว' : 'เปลี่ยนเป็นธีมมาตรฐานแล้ว');
                         } else {
