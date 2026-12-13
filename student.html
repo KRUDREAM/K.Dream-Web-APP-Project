@@ -803,46 +803,17 @@ async function fetchActiveThemeFromDatabase() {
     try {
         const { data, error } = await mySupabase
             .from('system_settings')
-            .select('*')
-            .limit(20);
+            .select('key, value, updated_at')
+            .in('key', ['active_theme', 'theme', 'global_theme', 'krudream_theme', 'krudream_global_theme']);
 
         if (error) {
             console.warn('Theme DB query error:', error);
             return false;
         }
 
-        const rows = Array.isArray(data) ? data : [];
-        if (rows.length > 0 && !window._loggedSystemSettingsSchema) {
-            window._loggedSystemSettingsSchema = true;
-            console.info('system_settings columns:', Object.keys(rows[0]));
-        }
-
-        const themeKeys = new Set(['active_theme', 'theme', 'global_theme', 'krudream_theme', 'krudream_global_theme']);
-        let rawTheme = null;
-
-        for (const row of rows) {
-            if (!row || typeof row !== 'object') continue;
-
-            const keyField = row.setting_key ?? row.key ?? row.name ?? row.setting_name ?? row.id;
-            const valField = row.setting_value ?? row.value ?? row.setting ?? row.val;
-
-            if (keyField && themeKeys.has(String(keyField).trim().toLowerCase()) && valField != null) {
-                rawTheme = valField;
-                break;
-            }
-
-            if (row.active_theme != null) {
-                rawTheme = row.active_theme;
-                break;
-            }
-            if (row.theme != null) {
-                rawTheme = row.theme;
-                break;
-            }
-        }
-
-        if (rawTheme != null) {
-            const dbTheme = normalizeThemeValue(rawTheme);
+        const matched = (data || []).find(r => r && r.value != null && String(r.value).trim() !== '');
+        if (matched) {
+            const dbTheme = normalizeThemeValue(matched.value);
             const prevTheme = resolveSystemTheme();
             applyChristmasThemeToRoot(dbTheme, { syncManager: true });
             return prevTheme !== dbTheme;
