@@ -434,6 +434,7 @@
         const LOCAL_TAGS_KEY = 'lms_exam_tags_fallback_v1';
         const LOCAL_ASSIGN_KEY = 'lms_exam_tag_assignments_fallback_v1';
         const LOCAL_EXAM_DESC_KEY = 'lms_exam_descriptions_fallback_v1';
+        const GLOBAL_THEME_STORAGE_KEY = 'krudream_global_theme';
         const DEFAULT_AVATAR_URL = 'ChatGPT Image 18 ต.ค. 2569 22_41_55.jpg';
 
         let currentStudentId = null;
@@ -466,6 +467,34 @@
         let countdownExpiredExams = new Set();
         let overdueNotifiedExams = new Set();
         let activeModalExamId = null;
+
+        // ซิงก์ธีมกลางจากฐานข้อมูล Supabase ให้ทุกเครื่องตรงกัน
+        async function syncGlobalThemeFromSupabase() {
+            try {
+                const { data, error } = await mySupabase
+                    .from('system_settings')
+                    .select('*')
+                    .limit(20);
+
+                if (error || !Array.isArray(data)) return;
+
+                const themeRow = data.find(row =>
+                    row.setting_key === 'global_theme' ||
+                    row.key === 'global_theme' ||
+                    row.id === 'global_theme'
+                );
+
+                const themeName = themeRow ? (themeRow.setting_value || themeRow.value || themeRow.theme) : null;
+                if (themeName) {
+                    localStorage.setItem(GLOBAL_THEME_STORAGE_KEY, themeName);
+                    if (window.GlobalThemeManager && typeof window.GlobalThemeManager.applyTheme === 'function') {
+                        window.GlobalThemeManager.applyTheme(themeName);
+                    }
+                }
+            } catch (err) {
+                console.warn('Global theme sync warning:', err);
+            }
+        }
 
         function goToStudentProfilePage() {
             const studentId = currentStudentId || localStorage.getItem('student_id') || localStorage.getItem('id');
@@ -1919,6 +1948,10 @@
                 let needTagRender = false;
                 let needCatalogRender = false;
 
+                if (tables.includes('system_settings')) {
+                    await syncGlobalThemeFromSupabase();
+                }
+
                 if (tables.includes('exam_categories')) {
                     await loadSortedCategories();
                     needCatalogRender = true;
@@ -1983,6 +2016,9 @@
         }
 
         async function initStudentPortal() {
+            // ดึงธีมล่าสุดจากฐานข้อมูลทันทีที่เข้าหน้าเว็บ
+            syncGlobalThemeFromSupabase();
+
             const isAuthValid = await authenticateStudent();
             if (!isAuthValid) return;
 
@@ -2019,13 +2055,17 @@
             window._studentResyncBound = true;
 
             document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible' && currentStudentId) {
-                    scheduleLiveSync('exams');
-                    scheduleLiveSync('exam_attempts');
+                if (document.visibilityState === 'visible') {
+                    syncGlobalThemeFromSupabase();
+                    if (currentStudentId) {
+                        scheduleLiveSync('exams');
+                        scheduleLiveSync('exam_attempts');
+                    }
                 }
             });
 
             window.addEventListener('online', () => {
+                syncGlobalThemeFromSupabase();
                 if (currentStudentId) {
                     initStudentRealtime();
                     scheduleLiveSync('exams');
@@ -2048,6 +2088,9 @@
 
             window._studentPortalChannel = mySupabase
                 .channel(`student-portal-live-${currentStudentId || 'guest'}`)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'system_settings' }, () => {
+                    scheduleLiveSync('system_settings');
+                })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'exams' }, () => {
                     scheduleLiveSync('exams', 'ข้อสอบ (กำหนดส่ง/โควต้า/การเปิดสอบ) อัปเดตแล้ว');
                 })
