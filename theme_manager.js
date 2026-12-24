@@ -12,9 +12,45 @@
     let isSnowballMode = false;
     let isMotionPermissionBound = false;
     let supabaseClient = null;
+    let themeSyncChannel = null;
+    let themeSyncInFlight = false;
+    let welcomeBubbleTimer = null;
+    let pendingMountOnReady = false;
+
+    function normalizeThemeName(themeName) {
+        return String(themeName || '').trim().toLowerCase() === 'christmas' ? 'christmas' : 'standard';
+    }
+
+    function getDefaultTheme() {
+        const attr = document.documentElement ? document.documentElement.getAttribute('data-default-theme') : null;
+        return normalizeThemeName(attr || 'standard');
+    }
+
+    function getStoredOrDefaultTheme() {
+        const cached = localStorage.getItem(THEME_CACHE_KEY);
+        if (cached !== null && String(cached).trim() !== '') {
+            return normalizeThemeName(cached);
+        }
+        return getDefaultTheme();
+    }
+
+    function setSupabaseClient(client) {
+        if (client && typeof client.from === 'function') {
+            supabaseClient = client;
+        }
+    }
 
     function getSupabaseClient() {
-        if (!supabaseClient && window.supabase && typeof window.supabase.createClient === 'function') {
+        if (supabaseClient) return supabaseClient;
+        if (window.mySupabase && typeof window.mySupabase.from === 'function') {
+            supabaseClient = window.mySupabase;
+            return supabaseClient;
+        }
+        if (window.supabaseClient && typeof window.supabaseClient.from === 'function') {
+            supabaseClient = window.supabaseClient;
+            return supabaseClient;
+        }
+        if (window.supabase && typeof window.supabase.createClient === 'function') {
             supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         }
         return supabaseClient;
@@ -134,7 +170,7 @@
                 position: fixed;
                 inset: 0;
                 pointer-events: none;
-                z-index: 9998;
+                z-index: 45;
                 overflow: hidden;
             }
 
@@ -150,10 +186,10 @@
             /* แถบปุ่มควบคุมมุมขวาบน (เสียง + โหมดปาหิมะ) */
             .festive-controls-bar {
                 position: fixed;
-                top: 94px;
+                top: var(--festive-controls-top, 96px);
                 right: 14px;
                 pointer-events: auto;
-                z-index: 10000;
+                z-index: 46;
                 display: inline-flex;
                 align-items: center;
                 gap: 6px;
@@ -196,7 +232,7 @@
             }
             @media (max-width: 640px) {
                 .festive-controls-bar {
-                    top: 86px;
+                    top: var(--festive-controls-top, 88px);
                     right: 8px;
                     gap: 4px;
                 }
@@ -250,17 +286,17 @@
             /* สายไฟประดับด้านบน (Fairy Lights) */
             .festive-fairy-lights {
                 position: fixed;
-                top: 64px;
+                top: var(--festive-nav-offset, 64px);
                 left: 0;
                 width: 100%;
                 height: 26px;
                 pointer-events: none;
-                z-index: 9997;
+                z-index: 44;
                 overflow: hidden;
             }
             @media (min-width: 640px) {
                 .festive-fairy-lights {
-                    top: 72px;
+                    top: var(--festive-nav-offset, 72px);
                 }
             }
             .bulb-glow-gold { animation: bulbPulse 2.4s ease-in-out infinite alternate; }
@@ -700,9 +736,6 @@
             }
             html.theme-christmas .festive-primary-btn:hover {
                 background: linear-gradient(135deg, #991b1b 0%, #9f1239 52%, #047857 100%) !important;
-            }
-            html.theme-christmas .festive-only {
-                display: inline-flex !important;
             }
             html:not(.theme-christmas) .festive-only {
                 display: none !important;
@@ -1618,6 +1651,9 @@
 
         // [FEATURE 4] ละอองดาวสีทองตามปลายเมาส์
         spawnCursorTrail(x, y) {
+            if (this.sparkles.length > 180) {
+                this.sparkles.splice(0, this.sparkles.length - 160);
+            }
             this.sparkles.push({
                 x: x + (Math.random() - 0.5) * 8,
                 y: y + (Math.random() - 0.5) * 8,
@@ -1631,6 +1667,9 @@
         }
 
         spawnSparkleBurst(x, y, color = '#fde047', count = 16) {
+            if (this.sparkles.length > 180) {
+                this.sparkles.splice(0, this.sparkles.length - 140);
+            }
             for (let i = 0; i < count; i++) {
                 const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
                 const speed = 1.6 + Math.random() * 3.2;
@@ -1969,7 +2008,7 @@
             });
 
             function fallStep() {
-                if (!alive) return;
+                if (!alive || !giftBtn.isConnected) return;
                 gx += vx;
                 gy += vy;
                 vy += 0.025;
@@ -2195,9 +2234,32 @@
         }, 4200);
     }
 
+    function syncFestiveNavbarOffsets() {
+        const navEl = document.querySelector('nav.glass-nav, nav');
+        let navBottom = window.innerWidth < 640 ? 64 : 72;
+        if (navEl) {
+            const rect = navEl.getBoundingClientRect();
+            if (rect.height > 20 && rect.height < 220) {
+                navBottom = Math.round(rect.bottom);
+            }
+        }
+        document.documentElement.style.setProperty('--festive-nav-offset', `${navBottom}px`);
+        document.documentElement.style.setProperty('--festive-controls-top', `${navBottom + 24}px`);
+    }
+
     // 4. สร้างและติดตั้งเวทีแอนิเมชันคริสต์มาส + ผูกเหตุการณ์โต้ตอบทั้งหมด
     function mountFestiveStage() {
-        if (document.getElementById('festive-stage-container')) return;
+        if (!document.body) {
+            pendingMountOnReady = true;
+            return;
+        }
+        pendingMountOnReady = false;
+        if (document.getElementById('festive-stage-container')) {
+            syncFestiveNavbarOffsets();
+            return;
+        }
+
+        syncFestiveNavbarOffsets();
 
         const stage = document.createElement('div');
         stage.id = 'festive-stage-container';
@@ -2251,7 +2313,9 @@
         controlsBar.appendChild(soundBtn);
         stage.appendChild(controlsBar);
 
-        // [FEATURE 2] การ์ดป๊อปอัปคำทำนายจากกล่องของขวัญ
+        // [FEATURE 2] การ์ดป๊อปอัปคำทำนายจากกล่องของขวัญ (ติดบน document.body เพื่อให้แสดงเหนือทุก Modal)
+        const existingFortuneModal = document.getElementById('festive-fortune-modal');
+        if (existingFortuneModal) existingFortuneModal.remove();
         const fortuneModal = document.createElement('div');
         fortuneModal.id = 'festive-fortune-modal';
         fortuneModal.className = 'festive-fortune-modal';
@@ -2267,7 +2331,7 @@
             e.stopPropagation();
             fortuneModal.classList.remove('show');
         });
-        stage.appendChild(fortuneModal);
+        document.body.appendChild(fortuneModal);
 
         // เลื่อนซานต้า
         const sleigh = document.createElement('div');
@@ -2415,8 +2479,8 @@
 
         // [FEATURE 1] ผูกเหตุการณ์ปาบอลหิมะเมื่อเปิดโหมดปาหิมะ
         const documentClickHandler = (e) => {
-            if (!isSnowballMode) return;
-            if (e.target.closest('button, a, input, textarea, select, [role="button"], [onclick], .hitech-card, .exam-card-hover')) {
+            if (!isSnowballMode || !e.target || typeof e.target.closest !== 'function') return;
+            if (e.target.closest('button, a, input, textarea, select, [role="button"], [onclick], .hitech-card, .exam-card-hover, .swal2-container')) {
                 return;
             }
             physics.throwSnowball(e.clientX, e.clientY);
@@ -2444,6 +2508,7 @@
         };
 
         const keyDownHandler = (e) => {
+            if (!e.target) return;
             const tag = (e.target.tagName || '').toLowerCase();
             if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return;
             if (e.key && e.key.length === 1) {
@@ -2485,11 +2550,13 @@
             window.addEventListener('devicemotion', deviceMotionHandler);
         }
 
-        setTimeout(() => {
+        clearTimeout(welcomeBubbleTimer);
+        welcomeBubbleTimer = setTimeout(() => {
             showCharacterBubble('Merry Christmas! ครูดรีมเป็นกำลังใจให้นะ!', 'right');
         }, 1200);
 
         resizeHandler = () => {
+            syncFestiveNavbarOffsets();
             physics.resize();
             lightsBar.innerHTML = buildFairyLightsSVG();
         };
@@ -2516,9 +2583,13 @@
             window.removeEventListener('mousemove', mouseMoveHandler);
             window.removeEventListener('keydown', keyDownHandler);
             window.removeEventListener('devicemotion', deviceMotionHandler);
+            const fm = document.getElementById('festive-fortune-modal');
+            if (fm) fm.remove();
             activePhysicsEngine = null;
             isSnowballMode = false;
             isMotionPermissionBound = false;
+            clearTimeout(welcomeBubbleTimer);
+            welcomeBubbleTimer = null;
             clearTimeout(bubbleTimeout);
             clearTimeout(fortuneAutoCloseTimer);
         };
@@ -2530,30 +2601,37 @@
             if (typeof stage._cleanup === 'function') stage._cleanup();
             stage.remove();
         }
+        const fm = document.getElementById('festive-fortune-modal');
+        if (fm) fm.remove();
     }
 
-    function applyTheme(themeName) {
-        const normalized = themeName === 'christmas' ? 'christmas' : 'standard';
-        localStorage.setItem(THEME_CACHE_KEY, normalized);
+    function applyTheme(themeName, { persist = true } = {}) {
+        const normalized = normalizeThemeName(themeName);
+        if (persist) {
+            localStorage.setItem(THEME_CACHE_KEY, normalized);
+        }
 
         if (normalized === 'christmas') {
             document.documentElement.classList.add('theme-christmas');
             mountFestiveStage();
         } else {
             document.documentElement.classList.remove('theme-christmas');
+            pendingMountOnReady = false;
             unmountFestiveStage();
         }
 
         window.dispatchEvent(new CustomEvent('krudream-theme-changed', { detail: { theme: normalized } }));
     }
 
-    const cachedTheme = localStorage.getItem(THEME_CACHE_KEY) || 'standard';
-    if (cachedTheme === 'christmas') {
+    // ตั้งค่าธีมเริ่มต้นบน <html> ทันทีเพื่อลดอาการกะพริบ (Flicker)
+    const initialTheme = getStoredOrDefaultTheme();
+    if (initialTheme === 'christmas') {
         document.documentElement.classList.add('theme-christmas');
     }
 
     function initThemeManager() {
-        applyTheme(localStorage.getItem(THEME_CACHE_KEY) || 'standard');
+        const themeToApply = pendingMountOnReady ? 'christmas' : getStoredOrDefaultTheme();
+        applyTheme(themeToApply, { persist: localStorage.getItem(THEME_CACHE_KEY) !== null });
         syncThemeFromDatabase();
     }
 
@@ -2563,54 +2641,70 @@
         initThemeManager();
     }
 
+    function extractThemeFromRows(rows) {
+        if (!Array.isArray(rows) || rows.length === 0) return null;
+        const findByKey = (targetKey) => rows.find(r =>
+            r && (r.key === targetKey || r.setting_key === targetKey || r.id === targetKey)
+        );
+        const targetRow = findByKey(DB_THEME_KEY) || findByKey('active_theme');
+        if (!targetRow) return null;
+        return targetRow.setting_value || targetRow.value || targetRow.theme || null;
+    }
+
     async function syncThemeFromDatabase() {
+        if (themeSyncInFlight) return null;
+        themeSyncInFlight = true;
         try {
             const client = getSupabaseClient();
-            if (!client) return;
+            if (!client) return null;
 
-            // ดึงค่าธีมโดยรองรับทั้ง key/setting_key และ global_theme/active_theme
+            // ดึงค่าธีมแบบปลอดภัยด้วย select('*') เพื่อรองรับทุกโครงสร้างตาราง system_settings
             const { data, error } = await client
                 .from('system_settings')
-                .select('key, value, setting_key, setting_value')
-                .or('key.in.(global_theme,active_theme),setting_key.in.(global_theme,active_theme)');
+                .select('*')
+                .limit(50);
 
             if (!error && Array.isArray(data) && data.length > 0) {
-                const targetRow =
-                    data.find(r => r.key === DB_THEME_KEY || r.setting_key === DB_THEME_KEY) ||
-                    data[0];
-                const dbTheme = targetRow.setting_value || targetRow.value;
+                const dbTheme = extractThemeFromRows(data);
                 if (dbTheme) {
                     applyTheme(dbTheme);
                 }
             }
 
-            // ฟังการเปลี่ยนแปลง Real-time จากตาราง system_settings
-            client
-                .channel('global-theme-sync')
-                .on('postgres_changes', {
-                    event: '*',
-                    schema: 'public',
-                    table: 'system_settings'
-                }, (payload) => {
-                    const row = payload.new;
-                    if (!row) return;
-                    const rowKey = row.key || row.setting_key;
-                    if (rowKey === 'global_theme' || rowKey === 'active_theme') {
-                        const nextVal = row.setting_value || row.value;
-                        if (nextVal) {
-                            applyTheme(nextVal);
+            // ฟังการเปลี่ยนแปลง Real-time จากตาราง system_settings (กันการ subscribe ซ้ำ)
+            if (!themeSyncChannel) {
+                themeSyncChannel = client
+                    .channel('global-theme-sync')
+                    .on('postgres_changes', {
+                        event: '*',
+                        schema: 'public',
+                        table: 'system_settings'
+                    }, (payload) => {
+                        const row = payload.new;
+                        if (!row) return;
+                        const rowKey = row.key || row.setting_key || row.id;
+                        if (rowKey === DB_THEME_KEY || rowKey === 'active_theme') {
+                            const nextVal = row.setting_value || row.value || row.theme;
+                            if (nextVal) {
+                                applyTheme(nextVal);
+                            }
                         }
-                    }
-                })
-                .subscribe();
+                    })
+                    .subscribe();
+            }
+
+            return getStoredOrDefaultTheme();
         } catch (err) {
             console.warn('GlobalThemeManager sync info:', err.message);
+            return null;
+        } finally {
+            themeSyncInFlight = false;
         }
     }
 
-    // ฟังก์ชันสำหรับหน้า Admin กดบันทึกเปลี่ยนธีมทั่วทั้งระบบ (ใส่ครบทั้ง key และ setting_key กัน Error 23502)
+    // ฟังก์ชันสำหรับหน้า Admin กดบันทึกเปลี่ยนธีมทั่วทั้งระบบ (รองรับหลายโครงสร้างตาราง กัน Error 23502 / 42703 / 42P10)
     async function saveThemeToDatabase(themeName) {
-        const normalized = themeName === 'christmas' ? 'christmas' : 'standard';
+        const normalized = normalizeThemeName(themeName);
         applyTheme(normalized);
 
         const client = getSupabaseClient();
@@ -2618,26 +2712,52 @@
             throw new Error('ไม่พบการเชื่อมต่อ Supabase');
         }
 
-        const { error } = await client
-            .from('system_settings')
-            .upsert({
-                key: DB_THEME_KEY,
-                value: normalized,
-                setting_key: DB_THEME_KEY,
-                setting_value: normalized,
-                updated_at: new Date().toISOString()
-            }, { onConflict: 'key' });
+        const nowIso = new Date().toISOString();
+        const attempts = [
+            {
+                payload: { key: DB_THEME_KEY, value: normalized, setting_key: DB_THEME_KEY, setting_value: normalized, updated_at: nowIso },
+                onConflict: 'key'
+            },
+            {
+                payload: { key: DB_THEME_KEY, value: normalized, setting_key: DB_THEME_KEY, setting_value: normalized, updated_at: nowIso },
+                onConflict: 'setting_key'
+            },
+            {
+                payload: { setting_key: 'active_theme', setting_value: normalized, updated_at: nowIso },
+                onConflict: 'setting_key'
+            },
+            {
+                payload: { key: DB_THEME_KEY, value: normalized, updated_at: nowIso },
+                onConflict: 'key'
+            }
+        ];
 
-        if (error) {
-            throw error;
+        let lastError = null;
+        for (const attempt of attempts) {
+            const { error } = await client
+                .from('system_settings')
+                .upsert(attempt.payload, { onConflict: attempt.onConflict });
+            if (!error) {
+                return normalized;
+            }
+            lastError = error;
+            // หยุดลองซ้ำหากไม่ใช่ข้อผิดพลาดด้านคอลัมน์/constraint
+            const code = String(error.code || '');
+            if (!['23502', '42703', '42P10', 'PGRST204'].includes(code)) {
+                break;
+            }
         }
-        return normalized;
+
+        throw lastError || new Error('ไม่สามารถบันทึกธีมลงฐานข้อมูลได้');
     }
 
     window.GlobalThemeManager = {
         applyTheme,
         saveThemeToDatabase,
-        getCurrentTheme: () => localStorage.getItem(THEME_CACHE_KEY) || 'standard',
+        syncThemeFromDatabase,
+        setSupabaseClient,
+        syncNavbarOffsets: syncFestiveNavbarOffsets,
+        getCurrentTheme: () => getStoredOrDefaultTheme(),
         spawnSparkle: (x, y, color = '#fde047') => {
             if (activePhysicsEngine) {
                 activePhysicsEngine.spawnSparkleBurst(x, y, color);
