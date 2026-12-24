@@ -35,7 +35,7 @@
 <body class="bg-slate-50 dark:bg-darkbg min-h-screen text-slate-900 dark:text-slate-100 pb-20">
 
     <nav class="glass-nav fixed w-full top-0 z-40">
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-18 py-4 flex justify-between items-center">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-[72px] py-4 flex justify-between items-center">
             <div class="flex items-center gap-3">
                 <button onclick="window.location.href='admin.html'" class="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-darkinput hover:bg-sky-700 hover:text-white flex items-center justify-center transition-all">
                     <i class="fas fa-arrow-left text-sm"></i>
@@ -121,6 +121,10 @@
         const SUPABASE_URL = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
         const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        window.supabaseClient = supabaseClient;
+        if (window.GlobalThemeManager && typeof window.GlobalThemeManager.setSupabaseClient === 'function') {
+            window.GlobalThemeManager.setSupabaseClient(supabaseClient);
+        }
 
         if (localStorage.getItem('theme') === 'dark') {
             document.documentElement.classList.add('dark');
@@ -191,29 +195,39 @@
             // 1. เปลี่ยนในเครื่องทันที (ไม่ต้องรอ network)
             applyLocalThemeFast(normalizedTheme);
 
-            // 2. แจ้งเตือนสั้น ๆ แบบไม่ค้างนาน
-            Swal.fire({
-                icon: 'success',
-                title: normalizedTheme === 'christmas' ? 'เปิดใช้งานธีม Christmas & New Year แล้ว' : 'เปลี่ยนเป็นธีมมาตรฐานเรียบร้อยแล้ว',
-                text: 'กำลังบันทึกและซิงก์ไปยังทุกหน้าในระบบ',
-                timer: 1100,
-                showConfirmButton: false
-            });
+            // 2. บันทึกลงฐานข้อมูลผ่าน GlobalThemeManager (รองรับ key/setting_key และส่ง Realtime Sync)
+            try {
+                if (window.GlobalThemeManager && typeof window.GlobalThemeManager.saveThemeToDatabase === 'function') {
+                    await window.GlobalThemeManager.saveThemeToDatabase(normalizedTheme);
+                } else {
+                    const { error } = await supabaseClient
+                        .from('system_settings')
+                        .upsert(
+                            { key: 'global_theme', value: normalizedTheme, setting_key: 'global_theme', setting_value: normalizedTheme, updated_at: new Date().toISOString() },
+                            { onConflict: 'key' }
+                        );
+                    if (error) throw error;
+                }
 
-            // 3. บันทึกลงฐานข้อมูลเบื้องหลัง
-            const { error } = await supabaseClient
-                .from('system_settings')
-                .upsert(
-                    { setting_key: 'active_theme', setting_value: normalizedTheme, updated_at: new Date().toISOString() },
-                    { onConflict: 'setting_key' }
-                );
-
-            if (error) {
-                console.warn('Supabase upsert warning:', error.message);
+                Swal.fire({
+                    icon: 'success',
+                    title: normalizedTheme === 'christmas' ? 'เปิดใช้งานธีม Christmas & New Year แล้ว' : 'เปลี่ยนเป็นธีมมาตรฐานเรียบร้อยแล้ว',
+                    text: 'บันทึกและซิงก์ไปยังทุกหน้าในระบบเรียบร้อยแล้ว',
+                    timer: 1200,
+                    showConfirmButton: false
+                });
+            } catch (error) {
+                console.warn('Supabase theme save warning:', error?.message || error);
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'เปลี่ยนธีมในเครื่องนี้แล้ว',
+                    text: 'แต่ไม่สามารถบันทึกลงฐานข้อมูลเพื่อซิงก์ทุกเครื่องได้: ' + (error?.message || 'กรุณาตรวจสอบสิทธิ์หรือโครงสร้างตาราง system_settings'),
+                    confirmButtonColor: '#0369a1'
+                });
             }
         }
 
-        updateThemeCardsUI(localStorage.getItem('krudream_global_theme') || 'standard');
+        updateThemeCardsUI(window.GlobalThemeManager?.getCurrentTheme ? window.GlobalThemeManager.getCurrentTheme() : (localStorage.getItem('krudream_global_theme') || 'standard'));
     </script>
 </body>
 </html>
