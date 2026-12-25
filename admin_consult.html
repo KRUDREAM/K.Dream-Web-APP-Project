@@ -2412,7 +2412,7 @@
                                 </div>
                             </div>
                             <div class="flex gap-1.5 shrink-0" onclick="event.stopPropagation()">
-                                <button type="button" onclick="cancelStudentBooking('${escapeHtml(idStr)}', '${studentId}', '${escapeHtml(studentName)}')" class="px-2.5 py-1 bg-amber-500/10 text-amber-500 hover:bg-amber-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ยกเลิก</button>
+                                <button type="button" onclick="cancelStudentBooking('${escapeHtml(idStr)}', ${studentId ? `'${escapeHtml(String(studentId))}'` : 'null'}, '${escapeHtml(studentName)}')" class="px-2.5 py-1 bg-amber-500/10 text-amber-500 hover:bg-amber-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ยกเลิก</button>
                                 <button type="button" onclick="deleteSlot('${escapeHtml(idStr)}')" class="px-2.5 py-1 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ลบ</button>
                             </div>
                         </div>
@@ -2572,7 +2572,7 @@
 
             if (res.isConfirmed) {
                 Swal.fire({ title: 'กำลังลบข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-                await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null });
+                await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null }).neq('student_id', '00000000-0000-0000-0000-000000000000');
                 const { error } = await mySupabase.from('consult_slots').delete().neq('id', '00000000-0000-0000-0000-000000000000');
                 if (!error) {
                     selectedDailySlotIds.clear();
@@ -2771,7 +2771,7 @@
                         </div>
                         <div class="flex gap-1.5 shrink-0">
                             <button onclick="openRescheduleModal('${s.id}', '${s.student_id}', '${escapeHtml(studentName)}')" class="px-2.5 py-1 bg-sky-500/10 text-sky-500 hover:bg-sky-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ย้าย</button>
-                            <button onclick="cancelStudentBooking('${s.id}', '${s.student_id}', '${escapeHtml(studentName)}')" class="px-2.5 py-1 bg-amber-500/10 text-amber-500 hover:bg-amber-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ยกเลิก</button>
+                            <button type="button" onclick="cancelStudentBooking('${escapeHtml(String(s.id))}', ${studentId ? `'${escapeHtml(String(studentId))}'` : 'null'}, '${escapeHtml(studentName)}')" class="px-2.5 py-1 bg-amber-500/10 text-amber-500 hover:bg-amber-500 hover:text-white rounded-lg font-bold transition-all text-[11px]">ยกเลิก</button>
                         </div>
                     </div>
                 `;
@@ -4783,9 +4783,23 @@
             if (newSlotId) {
                 Swal.fire({ title: 'กำลังย้ายคิว...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-                await mySupabase.from('consult_slots').update({ status: 'available', student_id: null, booked_at: null }).eq('id', oldSlotId);
-                await mySupabase.from('consult_slots').update({ status: 'booked', student_id: studentId, booked_at: new Date().toISOString() }).eq('id', newSlotId);
-                await mySupabase.from('consult_quotas').upsert({ user_id: studentId, has_booked: true, booked_slot_id: newSlotId }, { onConflict: 'user_id' });
+                const validRescheduleStudentId = (studentId && studentId !== 'null' && studentId !== 'undefined') ? studentId : null;
+                const { error: oldSlotErr } = await mySupabase.from('consult_slots').update({ status: 'available', student_id: null }).eq('id', oldSlotId);
+                if (oldSlotErr) {
+                    console.error('openRescheduleModal oldSlotErr:', oldSlotErr);
+                    Swal.fire('ไม่สามารถย้ายคิวได้', oldSlotErr.message || 'เกิดข้อผิดพลาดในการคืนคิวเดิม', 'error');
+                    return;
+                }
+                const { error: newSlotErr } = await mySupabase.from('consult_slots').update({ status: 'booked', student_id: validRescheduleStudentId }).eq('id', newSlotId);
+                if (newSlotErr) {
+                    console.error('openRescheduleModal newSlotErr:', newSlotErr);
+                    Swal.fire('ไม่สามารถย้ายคิวได้', newSlotErr.message || 'เกิดข้อผิดพลาดในการบันทึกคิวใหม่', 'error');
+                    return;
+                }
+                if (validRescheduleStudentId) {
+                    const { error: quotaErr } = await mySupabase.from('consult_quotas').upsert({ student_id: validRescheduleStudentId, has_booked: true, booked_slot_id: newSlotId }, { onConflict: 'student_id' });
+                    if (quotaErr) console.warn('openRescheduleModal quotaErr:', quotaErr);
+                }
 
                 await logHistory(`ย้ายคิวของ ${studentName} ไปยัง Slot ใหม่`);
 
@@ -4821,30 +4835,59 @@
             if (res.isConfirmed) {
                 Swal.fire({ title: 'กำลังดำเนินการ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-                await mySupabase.from('consult_slots').update({ status: 'available', student_id: null, booked_at: null }).eq('id', slotId);
-                if (studentId) {
-                    await mySupabase.from('consult_quotas').upsert({ user_id: studentId, has_booked: false, booked_slot_id: null }, { onConflict: 'user_id' });
+                const validStudentId = (studentId && studentId !== 'null' && studentId !== 'undefined') ? studentId : null;
+
+                const { error: slotErr } = await mySupabase
+                    .from('consult_slots')
+                    .update({ status: 'available', student_id: null })
+                    .eq('id', slotId);
+
+                if (slotErr) {
+                    console.error('cancelStudentBooking slotErr:', slotErr);
+                    Swal.fire('ไม่สามารถยกเลิกคิวได้', slotErr.message || 'เกิดข้อผิดพลาดในการอัปเดตสถานะช่วงเวลา', 'error');
+                    return;
                 }
 
-                await logHistory(`ยกเลิกการจองของ ${studentName}`);
+                if (validStudentId) {
+                    const { error: quotaErr } = await mySupabase
+                        .from('consult_quotas')
+                        .upsert({ student_id: validStudentId, has_booked: false, booked_slot_id: null }, { onConflict: 'student_id' });
+                    if (quotaErr) {
+                        console.warn('cancelStudentBooking quotaErr:', quotaErr);
+                    }
+                }
+
+                try {
+                    await logHistory(`ยกเลิกการจองของ ${studentName}`);
+                } catch (e) {
+                    console.warn('logHistory error:', e);
+                }
 
                 if (typeof logSystemAction === 'function') {
-                    await logSystemAction('ADMIN_CANCEL_CONSULT_BOOKING', `แอดมินยกเลิกการจองคิว Consult ของ ${studentName}`, { slot_id: slotId, student_id: studentId });
+                    try {
+                        await logSystemAction('ADMIN_CANCEL_CONSULT_BOOKING', `แอดมินยกเลิกการจองคิว Consult ของ ${studentName}`, { slot_id: slotId, student_id: validStudentId });
+                    } catch (e) {
+                        console.warn('logSystemAction error:', e);
+                    }
                 }
 
-                if (studentId) {
-                    await autoPostAnnouncement(
-                        'consult',
-                        '❌ แจ้งการยกเลิกคิว Consult ของคุณ',
-                        `อาจารย์ได้ทำการยกเลิกคิวการ Consult ของคุณ (${studentName}) และคืนสิทธิ์การจองให้แล้ว หากต้องการจองเวลาใหม่สามารถเข้าไปเลือกช่วงเวลาว่างได้ทันที`,
-                        'user',
-                        studentId
-                    );
+                if (validStudentId) {
+                    try {
+                        await autoPostAnnouncement(
+                            'consult',
+                            '❌ แจ้งการยกเลิกคิว Consult ของคุณ',
+                            `อาจารย์ได้ทำการยกเลิกคิวการ Consult ของคุณ (${studentName}) และคืนสิทธิ์การจองให้แล้ว หากต้องการจองเวลาใหม่สามารถเข้าไปเลือกช่วงเวลาว่างได้ทันที`,
+                            'user',
+                            validStudentId
+                        );
+                    } catch (e) {
+                        console.warn('autoPostAnnouncement error:', e);
+                    }
                 }
 
                 Swal.fire({ icon: 'success', title: 'ยกเลิกการจองสำเร็จ', timer: 1200, showConfirmButton: false });
-                loadAllSlots();
-                loadBookedStudents();
+                await loadAllSlots();
+                await loadBookedStudents();
             }
         }
 
@@ -4885,7 +4928,12 @@
             });
 
             if (res.isConfirmed) {
-                await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null }).neq('user_id', '00000000-0000-0000-0000-000000000000');
+                const { error: resetErr } = await mySupabase.from('consult_quotas').update({ has_booked: false, booked_slot_id: null }).neq('student_id', '00000000-0000-0000-0000-000000000000');
+                if (resetErr) {
+                    console.error('resetAllQuotas resetErr:', resetErr);
+                    Swal.fire('ไม่สามารถรีเซ็ตโควต้าได้', resetErr.message || 'เกิดข้อผิดพลาด', 'error');
+                    return;
+                }
                 await logHistory('รีเซ็ตโควต้านักเรียนทุกคน');
 
                 if (typeof logSystemAction === 'function') {
