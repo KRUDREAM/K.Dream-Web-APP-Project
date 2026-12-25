@@ -164,13 +164,43 @@
             }
 
             /* =========================================================
-               2. FESTIVE STAGE & 3D ART CHARACTER ANIMATIONS
+               2. LAYERED FESTIVE ARCHITECTURE (TRUE DEPTH STACKING)
+                  Layer 0 (z: 0)  : Sky backdrop, stars, aurora, mountains, far snow
+                  Layer 1 (z: 10) : Page content (main, frosted glass cards)
+                  Layer 2 (z: 42) : Under-nav glowing fairy lights
+                  Layer 3 (z: 43) : Foreground snow, sleigh, villages, snowballs
+                  Layer 4 (z: 46) : Controls bar (below nav z-50 & dropdowns)
+                  Layer 5 (z: 50) : Navbar, dropdowns
+                  Layer 6 (z: 10005): Gift fortune popup modal
                ========================================================= */
+            #festive-bg-stage {
+                position: fixed;
+                inset: 0;
+                pointer-events: none;
+                z-index: 0;
+                overflow: hidden;
+            }
+
+            #festive-bg-canvas {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                display: block;
+                transition: opacity 0.45s ease;
+            }
+
+            html.theme-christmas main,
+            html.theme-christmas .festive-content-layer {
+                position: relative;
+                z-index: 10;
+            }
+
             #festive-stage-container {
                 position: fixed;
                 inset: 0;
                 pointer-events: none;
-                z-index: 45;
+                z-index: 43;
                 overflow: hidden;
             }
 
@@ -183,7 +213,18 @@
                 transition: opacity 0.35s ease;
             }
 
-            /* แถบปุ่มควบคุมมุมขวาบน (เสียง + โหมดปาหิมะ) */
+            /* ขอบหิมะด้านหน้าของหมู่บ้านเพื่อให้ตัวละครดูยืนอยู่ในหิมะจริง */
+            .festive-corner-snow-bank {
+                position: absolute;
+                bottom: -2px;
+                left: 0;
+                right: 0;
+                height: 22px;
+                pointer-events: none;
+                z-index: 2;
+            }
+
+            /* แถบปุ่มควบคุมมุมขวาบน (ปาหิมะ + เสียง + เปิด/ปิดหิมะ) */
             .festive-controls-bar {
                 position: fixed;
                 top: var(--festive-controls-top, 96px);
@@ -289,10 +330,11 @@
                 top: var(--festive-nav-offset, 64px);
                 left: 0;
                 width: 100%;
-                height: 26px;
+                height: 36px;
                 pointer-events: none;
-                z-index: 44;
+                z-index: 42;
                 overflow: hidden;
+                filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.14));
             }
             @media (min-width: 640px) {
                 .festive-fairy-lights {
@@ -323,8 +365,10 @@
                 width: 285px;
                 height: 145px;
                 pointer-events: none;
-                z-index: 9999;
+                z-index: 44;
                 transform-origin: bottom left;
+                filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.22));
+                will-change: transform;
             }
             @media (max-width: 640px) {
                 .north-pole-left-village {
@@ -403,8 +447,10 @@
                 width: 390px;
                 height: 205px;
                 pointer-events: none;
-                z-index: 9999;
+                z-index: 44;
                 transform-origin: bottom right;
+                filter: drop-shadow(0 12px 22px rgba(15, 23, 42, 0.24));
+                will-change: transform;
             }
             @media (max-width: 640px) {
                 .krudream-right-corner {
@@ -521,7 +567,7 @@
                 font-weight: 700;
                 white-space: nowrap;
                 pointer-events: none;
-                z-index: 10000;
+                z-index: 45;
                 opacity: 0;
                 transform: translateY(8px) scale(0.92);
                 transition: all 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -576,7 +622,7 @@
                 height: 135px;
                 pointer-events: auto;
                 cursor: pointer;
-                z-index: 9999;
+                z-index: 43;
                 will-change: transform, opacity;
                 filter: drop-shadow(0 12px 20px rgba(15, 23, 42, 0.35));
                 opacity: 0;
@@ -690,32 +736,81 @@
                3. CHRISTMAS THEME PALETTE (Deep Crimson & Deep Pine)
                ========================================================= */
             html.theme-christmas body {
+                background-color: #f4f7fb !important;
                 background-image:
-                    radial-gradient(circle at top right, rgba(127, 29, 29, 0.08), transparent 45%),
-                    radial-gradient(circle at bottom left, rgba(6, 78, 59, 0.08), transparent 45%);
+                    radial-gradient(ellipse at 12% 8%, rgba(16, 185, 129, 0.08), transparent 42%),
+                    radial-gradient(ellipse at 88% 12%, rgba(136, 19, 55, 0.09), transparent 44%),
+                    radial-gradient(ellipse at 50% 100%, rgba(186, 230, 253, 0.38), transparent 55%);
+                background-attachment: fixed;
             }
             html.dark.theme-christmas body {
+                background-color: #050a18 !important;
                 background-image:
-                    radial-gradient(circle at top right, rgba(136, 19, 55, 0.16), transparent 48%),
-                    radial-gradient(circle at bottom left, rgba(4, 47, 46, 0.18), transparent 48%);
+                    radial-gradient(ellipse at 15% 5%, rgba(16, 185, 129, 0.14), transparent 45%),
+                    radial-gradient(ellipse at 86% 10%, rgba(159, 18, 57, 0.16), transparent 46%),
+                    radial-gradient(ellipse at 50% 100%, rgba(14, 116, 144, 0.22), transparent 56%);
+                background-attachment: fixed;
             }
             html.theme-christmas .glass-nav {
-                border-bottom: 1.5px solid rgba(153, 27, 27, 0.45) !important;
-                box-shadow: 0 8px 25px -5px rgba(88, 10, 28, 0.14) !important;
+                background: rgba(255, 255, 255, 0.84) !important;
+                border-bottom: 1.5px solid rgba(190, 24, 93, 0.28) !important;
+                box-shadow: 0 8px 25px -5px rgba(88, 10, 28, 0.12) !important;
+            }
+            html.dark.theme-christmas .glass-nav {
+                background: rgba(6, 12, 26, 0.82) !important;
+                border-bottom: 1.5px solid rgba(251, 191, 36, 0.26) !important;
+                box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.52) !important;
             }
             html.theme-christmas .festive-top-bar {
                 background: linear-gradient(90deg, #5c0a1e 0%, #881337 30%, #b45309 50%, #064e3b 75%, #022c22 100%) !important;
             }
             html.theme-christmas .festive-banner-bg {
-                background: linear-gradient(125deg, #4c0519 0%, #7f1d1d 45%, #064e3b 100%) !important;
-                border: 1px solid rgba(251, 191, 36, 0.35) !important;
-                box-shadow: 0 20px 42px -12px rgba(76, 5, 25, 0.45) !important;
+                background: linear-gradient(128deg, #3f0416 0%, #7f1d1d 42%, #0f4c3a 78%, #064e3b 100%) !important;
+                border: 1.5px solid rgba(251, 191, 36, 0.42) !important;
+                box-shadow: 0 22px 46px -14px rgba(76, 5, 25, 0.46), inset 0 1px 0 rgba(254, 240, 138, 0.3) !important;
+            }
+            .festive-banner-aurora {
+                position: absolute;
+                inset: -40% -20%;
+                background:
+                    radial-gradient(ellipse at 25% 30%, rgba(52, 211, 153, 0.26), transparent 52%),
+                    radial-gradient(ellipse at 72% 20%, rgba(251, 191, 36, 0.22), transparent 48%),
+                    radial-gradient(ellipse at 82% 85%, rgba(56, 189, 248, 0.18), transparent 45%);
+                filter: blur(22px);
+                animation: bannerAuroraShift 9s ease-in-out infinite alternate;
+            }
+            @keyframes bannerAuroraShift {
+                0% { transform: translateX(-4%) translateY(0%) scale(1); opacity: 0.78; }
+                100% { transform: translateX(4%) translateY(-5%) scale(1.06); opacity: 1; }
+            }
+            .festive-banner-snowflake {
+                position: absolute;
+                color: rgba(255, 255, 255, 0.24);
+                font-weight: 400;
+                user-select: none;
+                pointer-events: none;
+                animation: bannerFlakeDrift 7s ease-in-out infinite alternate;
+            }
+            .festive-banner-snowflake.sf-1 { top: 14%; right: 8%; font-size: 38px; animation-duration: 7.5s; }
+            .festive-banner-snowflake.sf-2 { bottom: 18%; right: 24%; font-size: 24px; color: rgba(254, 240, 138, 0.32); animation-duration: 5.5s; animation-delay: 0.8s; }
+            .festive-banner-snowflake.sf-3 { top: 22%; left: 48%; font-size: 20px; animation-duration: 8.5s; animation-delay: 1.4s; }
+            @keyframes bannerFlakeDrift {
+                0% { transform: translateY(0px) rotate(0deg); }
+                100% { transform: translateY(10px) rotate(18deg); }
             }
             html.theme-christmas .hitech-card {
-                border-color: rgba(159, 18, 57, 0.25) !important;
+                background: rgba(255, 255, 255, 0.88) !important;
+                backdrop-filter: blur(14px);
+                -webkit-backdrop-filter: blur(14px);
+                border-color: rgba(159, 18, 57, 0.20) !important;
+                box-shadow: 0 12px 30px -10px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
             }
             html.dark.theme-christmas .hitech-card {
-                border-color: rgba(159, 18, 57, 0.32) !important;
+                background: rgba(10, 16, 32, 0.80) !important;
+                backdrop-filter: blur(16px);
+                -webkit-backdrop-filter: blur(16px);
+                border-color: rgba(251, 191, 36, 0.16) !important;
+                box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
             }
             html.theme-christmas .festive-accent-badge {
                 background: linear-gradient(90deg, #7f1d1d, #92400e) !important;
@@ -1549,26 +1644,58 @@
 
     // 2. Canvas Physics Engine (หิมะตก + พายุหิมะ + แสงเหนือ + ดาวตก + ปาบอลหิมะ + ละอองดาวเมาส์)
     class FestivePhysicsEngine {
-        constructor(canvas) {
-            this.canvas = canvas;
-            this.ctx = canvas.getContext('2d');
+        constructor(fgCanvas, bgCanvas) {
+            this.canvas = fgCanvas;
+            this.ctx = fgCanvas.getContext('2d');
+            this.bgCanvas = bgCanvas || null;
+            this.bgCtx = bgCanvas ? bgCanvas.getContext('2d') : null;
             this.width = window.innerWidth;
             this.height = window.innerHeight;
             this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+            this.stars = [];
             this.snowflakes = [];
             this.sparkles = [];
             this.shootingStars = [];
             this.snowballs = []; // [FEATURE 1] บอลหิมะที่ปาออกไป
-            this.wind = 0.25;
-            this.targetWind = 0.25;
+            this.wind = 0.22;
+            this.targetWind = 0.22;
             this.blizzardUntil = 0; // [FEATURE 5] เวลาสิ้นสุดพายุหิมะ
             this.time = 0;
+            this.scrollY = window.scrollY || 0;
+            this.smoothScrollY = this.scrollY;
+            this.snowEnabled = localStorage.getItem('krudream_snow_enabled') !== 'false';
+            this.reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
             this.snowSprite = this.createSnowflakeSprite();
 
             this.resize();
+            this.initStars();
             this.initSnowflakes();
+        }
+
+        setSnowEnabled(enabled) {
+            this.snowEnabled = !!enabled;
+            localStorage.setItem('krudream_snow_enabled', this.snowEnabled ? 'true' : 'false');
+            this.canvas.style.opacity = this.snowEnabled ? '1' : '0';
+            if (this.bgCanvas) {
+                this.bgCanvas.style.opacity = this.snowEnabled ? '1' : '0.45';
+            }
+        }
+
+        initStars() {
+            const count = this.width < 640 ? 42 : 85;
+            this.stars = [];
+            for (let i = 0; i < count; i++) {
+                this.stars.push({
+                    x: Math.random() * this.width,
+                    y: Math.random() * (this.height * 0.62),
+                    r: 0.6 + Math.random() * 1.65,
+                    phase: Math.random() * Math.PI * 2,
+                    speed: 0.015 + Math.random() * 0.032,
+                    tint: Math.random() > 0.72 ? '#fef08a' : (Math.random() > 0.45 ? '#e0f2fe' : '#ffffff')
+                });
+            }
         }
 
         createSnowflakeSprite() {
@@ -1597,10 +1724,16 @@
             this.canvas.width = this.width * this.dpr;
             this.canvas.height = this.height * this.dpr;
             this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+            if (this.bgCanvas && this.bgCtx) {
+                this.bgCanvas.width = this.width * this.dpr;
+                this.bgCanvas.height = this.height * this.dpr;
+                this.bgCtx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+            }
+            this.initStars();
         }
 
         initSnowflakes() {
-            const count = this.width < 640 ? 52 : 95;
+            const count = this.width < 640 ? 64 : 118;
             this.snowflakes = [];
             for (let i = 0; i < count; i++) {
                 this.snowflakes.push(this.createSnowflake(true));
@@ -1608,19 +1741,24 @@
         }
 
         createSnowflake(randomY = false) {
-            const layer = Math.random();
-            const isCrystal = layer > 0.78;
+            const depth = Math.random(); // 0..0.54 = background, 0.54..1.0 = foreground
+            const isForeground = depth > 0.54;
+            const isCrystal = depth > 0.84;
             return {
                 x: Math.random() * this.width,
-                y: randomY ? Math.random() * this.height : -15,
-                radius: isCrystal ? (3.5 + Math.random() * 3) : (1.5 + layer * 3.2),
-                speedY: 0.55 + layer * 1.35,
-                swayAmp: 0.4 + Math.random() * 1.1,
-                swayFreq: 0.01 + Math.random() * 0.02,
+                y: randomY ? Math.random() * this.height : -18,
+                depth,
+                isForeground,
+                radius: isCrystal
+                    ? (3.6 + Math.random() * 3.2)
+                    : (isForeground ? (2.2 + (depth - 0.54) * 5.2) : (1.1 + depth * 2.8)),
+                speedY: isForeground ? (0.85 + depth * 1.15) : (0.35 + depth * 0.75),
+                swayAmp: 0.3 + Math.random() * (isForeground ? 1.15 : 0.65),
+                swayFreq: 0.008 + Math.random() * 0.018,
                 phase: Math.random() * Math.PI * 2,
                 rotation: Math.random() * Math.PI * 2,
                 rotSpeed: (Math.random() - 0.5) * 0.025,
-                opacity: 0.35 + layer * 0.55,
+                opacity: isForeground ? (0.48 + (depth - 0.5) * 0.85) : (0.24 + depth * 0.45),
                 isCrystal
             };
         }
@@ -1715,30 +1853,125 @@
             ctx.stroke();
         }
 
+        drawStarfield(ctx) {
+            const isDark = document.documentElement.classList.contains('dark');
+            const alphaBase = isDark ? 0.92 : 0.28;
+            ctx.save();
+            for (let i = 0; i < this.stars.length; i++) {
+                const s = this.stars[i];
+                const twinkle = 0.45 + 0.55 * Math.sin(this.time * s.speed + s.phase);
+                ctx.globalAlpha = alphaBase * twinkle;
+                ctx.fillStyle = s.tint;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y - this.smoothScrollY * 0.04, s.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
         drawAuroraBorealis(ctx) {
             const isDark = document.documentElement.classList.contains('dark');
-            if (!isDark) return;
-
             const w = this.width;
-            const t = this.time * 0.012;
+            const t = this.time * 0.011;
+            const parallaxShift = this.smoothScrollY * 0.06;
+
+            const ribbons = isDark
+                ? [
+                    { y: 120, amp: 28, freq: 0.0036, speed: 1.0, h: 175, c1: 'rgba(16, 185, 129, 0.02)', c2: 'rgba(52, 211, 153, 0.16)', c3: 'rgba(56, 189, 248, 0.06)' },
+                    { y: 165, amp: 22, freq: 0.0048, speed: -0.85, h: 155, c1: 'rgba(56, 189, 248, 0.02)', c2: 'rgba(56, 189, 248, 0.14)', c3: 'rgba(168, 85, 247, 0.10)' },
+                    { y: 95, amp: 18, freq: 0.0029, speed: 0.65, h: 135, c1: 'rgba(167, 243, 208, 0.0)', c2: 'rgba(253, 224, 71, 0.05)', c3: 'rgba(16, 185, 129, 0.09)' }
+                ]
+                : [
+                    { y: 125, amp: 22, freq: 0.0034, speed: 0.8, h: 145, c1: 'rgba(14, 165, 233, 0.0)', c2: 'rgba(56, 189, 248, 0.11)', c3: 'rgba(16, 185, 129, 0.07)' },
+                    { y: 158, amp: 18, freq: 0.0045, speed: -0.65, h: 130, c1: 'rgba(244, 63, 94, 0.0)', c2: 'rgba(251, 191, 36, 0.06)', c3: 'rgba(125, 211, 252, 0.08)' }
+                ];
 
             ctx.save();
-            const auroraGrad = ctx.createLinearGradient(0, 55, w, 210);
-            auroraGrad.addColorStop(0, 'rgba(16, 185, 129, 0.03)');
-            auroraGrad.addColorStop(0.3, 'rgba(52, 211, 153, 0.14)');
-            auroraGrad.addColorStop(0.65, 'rgba(56, 189, 248, 0.12)');
-            auroraGrad.addColorStop(1, 'rgba(168, 85, 247, 0.05)');
+            for (const rb of ribbons) {
+                const grad = ctx.createLinearGradient(0, rb.y - rb.h * 0.5, 0, rb.y + rb.h * 0.6);
+                grad.addColorStop(0, 'rgba(0,0,0,0)');
+                grad.addColorStop(0.38, rb.c2);
+                grad.addColorStop(0.72, rb.c3);
+                grad.addColorStop(1, rb.c1);
 
-            ctx.fillStyle = auroraGrad;
-            ctx.beginPath();
-            ctx.moveTo(0, 55);
-            for (let x = 0; x <= w; x += 40) {
-                const wave = Math.sin(x * 0.004 + t) * 24 + Math.cos(x * 0.009 - t * 0.7) * 14;
-                ctx.lineTo(x, 145 + wave);
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                for (let x = 0; x <= w + 40; x += 36) {
+                    const wave = Math.sin(x * rb.freq + t * rb.speed) * rb.amp
+                        + Math.cos(x * rb.freq * 1.9 - t * rb.speed * 0.7) * (rb.amp * 0.45);
+                    ctx.lineTo(x, rb.y + wave - parallaxShift);
+                }
+                ctx.lineTo(w, 0);
+                ctx.closePath();
+                ctx.fill();
             }
-            ctx.lineTo(w, 55);
+            ctx.restore();
+        }
+
+        drawParallaxMountains(ctx) {
+            const w = this.width;
+            const h = this.height;
+            const isDark = document.documentElement.classList.contains('dark');
+            const pFar = Math.min(28, this.smoothScrollY * 0.035);
+            const pMid = Math.min(40, this.smoothScrollY * 0.06);
+
+            ctx.save();
+            const farGrad = ctx.createLinearGradient(0, h - 185, 0, h);
+            farGrad.addColorStop(0, isDark ? 'rgba(30, 58, 138, 0.36)' : 'rgba(186, 230, 253, 0.45)');
+            farGrad.addColorStop(1, isDark ? 'rgba(15, 23, 42, 0.62)' : 'rgba(224, 242, 254, 0.72)');
+            ctx.fillStyle = farGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            ctx.lineTo(0, h - 110 + pFar);
+            ctx.quadraticCurveTo(w * 0.12, h - 185 + pFar, w * 0.24, h - 122 + pFar);
+            ctx.quadraticCurveTo(w * 0.38, h - 62 + pFar, w * 0.52, h - 148 + pFar);
+            ctx.quadraticCurveTo(w * 0.66, h - 205 + pFar, w * 0.80, h - 118 + pFar);
+            ctx.quadraticCurveTo(w * 0.91, h - 75 + pFar, w, h - 132 + pFar);
+            ctx.lineTo(w, h);
             ctx.closePath();
             ctx.fill();
+
+            const midGrad = ctx.createLinearGradient(0, h - 110, 0, h);
+            midGrad.addColorStop(0, isDark ? 'rgba(6, 78, 59, 0.28)' : 'rgba(167, 243, 208, 0.26)');
+            midGrad.addColorStop(1, isDark ? 'rgba(15, 23, 42, 0.72)' : 'rgba(241, 245, 249, 0.88)');
+            ctx.fillStyle = midGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            ctx.lineTo(0, h - 62 + pMid);
+            ctx.quadraticCurveTo(w * 0.18, h - 98 + pMid, w * 0.36, h - 48 + pMid);
+            ctx.quadraticCurveTo(w * 0.58, h - 16 + pMid, w * 0.78, h - 76 + pMid);
+            ctx.quadraticCurveTo(w * 0.92, h - 102 + pMid, w, h - 56 + pMid);
+            ctx.lineTo(w, h);
+            ctx.closePath();
+            ctx.fill();
+
+            const pineColor = isDark ? 'rgba(6, 78, 59, 0.42)' : 'rgba(15, 118, 110, 0.16)';
+            ctx.fillStyle = pineColor;
+            const trees = [
+                { x: w * 0.06, y: h - 54 + pMid, s: 1.0 },
+                { x: w * 0.11, y: h - 68 + pMid, s: 0.78 },
+                { x: w * 0.16, y: h - 60 + pMid, s: 0.9 },
+                { x: w * 0.84, y: h - 62 + pMid, s: 0.85 },
+                { x: w * 0.89, y: h - 74 + pMid, s: 1.08 },
+                { x: w * 0.94, y: h - 58 + pMid, s: 0.75 }
+            ];
+            for (const tr of trees) {
+                const sz = 22 * tr.s;
+                ctx.beginPath();
+                ctx.moveTo(tr.x, tr.y - sz * 1.9);
+                ctx.lineTo(tr.x - sz * 0.65, tr.y - sz * 0.4);
+                ctx.lineTo(tr.x + sz * 0.65, tr.y - sz * 0.4);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(tr.x, tr.y - sz * 1.25);
+                ctx.lineTo(tr.x - sz * 0.82, tr.y + sz * 0.35);
+                ctx.lineTo(tr.x + sz * 0.82, tr.y + sz * 0.35);
+                ctx.closePath();
+                ctx.fill();
+            }
             ctx.restore();
         }
 
@@ -1748,30 +1981,30 @@
             const isDark = document.documentElement.classList.contains('dark');
 
             ctx.save();
-            const backGrad = ctx.createLinearGradient(0, h - 22, 0, h);
-            backGrad.addColorStop(0, isDark ? 'rgba(186, 230, 253, 0.22)' : 'rgba(224, 242, 254, 0.72)');
+            const backGrad = ctx.createLinearGradient(0, h - 26, 0, h);
+            backGrad.addColorStop(0, isDark ? 'rgba(186, 230, 253, 0.20)' : 'rgba(224, 242, 254, 0.76)');
             backGrad.addColorStop(1, isDark ? 'rgba(125, 211, 252, 0.34)' : 'rgba(186, 230, 253, 0.92)');
             ctx.fillStyle = backGrad;
             ctx.beginPath();
             ctx.moveTo(0, h);
-            ctx.lineTo(0, h - 12);
-            ctx.quadraticCurveTo(w * 0.14, h - 24, w * 0.3, h - 10);
-            ctx.quadraticCurveTo(w * 0.52, h - 3, w * 0.72, h - 13);
-            ctx.quadraticCurveTo(w * 0.88, h - 23, w, h - 11);
+            ctx.lineTo(0, h - 14);
+            ctx.quadraticCurveTo(w * 0.14, h - 28, w * 0.30, h - 11);
+            ctx.quadraticCurveTo(w * 0.52, h - 3, w * 0.70, h - 15);
+            ctx.quadraticCurveTo(w * 0.86, h - 29, w, h - 12);
             ctx.lineTo(w, h);
             ctx.closePath();
             ctx.fill();
 
-            const frontGrad = ctx.createLinearGradient(0, h - 14, 0, h);
-            frontGrad.addColorStop(0, isDark ? 'rgba(241, 245, 249, 0.58)' : 'rgba(255, 255, 255, 0.96)');
-            frontGrad.addColorStop(1, isDark ? 'rgba(203, 213, 225, 0.78)' : 'rgba(240, 249, 255, 1)');
+            const frontGrad = ctx.createLinearGradient(0, h - 15, 0, h);
+            frontGrad.addColorStop(0, isDark ? 'rgba(241, 245, 249, 0.62)' : 'rgba(255, 255, 255, 0.98)');
+            frontGrad.addColorStop(1, isDark ? 'rgba(203, 213, 225, 0.82)' : 'rgba(240, 249, 255, 1)');
             ctx.fillStyle = frontGrad;
             ctx.beginPath();
             ctx.moveTo(0, h);
-            ctx.lineTo(0, h - 8);
-            ctx.quadraticCurveTo(w * 0.12, h - 16, w * 0.25, h - 7);
-            ctx.quadraticCurveTo(w * 0.5, h - 2, w * 0.76, h - 8);
-            ctx.quadraticCurveTo(w * 0.9, h - 17, w, h - 8);
+            ctx.lineTo(0, h - 9);
+            ctx.quadraticCurveTo(w * 0.12, h - 18, w * 0.26, h - 7);
+            ctx.quadraticCurveTo(w * 0.50, h - 1, w * 0.74, h - 9);
+            ctx.quadraticCurveTo(w * 0.89, h - 19, w, h - 8);
             ctx.lineTo(w, h);
             ctx.closePath();
             ctx.fill();
@@ -1780,24 +2013,35 @@
 
         updateAndDraw() {
             const ctx = this.ctx;
+            const bgCtx = this.bgCtx;
             ctx.clearRect(0, 0, this.width, this.height);
+            if (bgCtx) {
+                bgCtx.clearRect(0, 0, this.width, this.height);
+            }
+
             this.time += 1;
+            this.smoothScrollY += (this.scrollY - this.smoothScrollY) * 0.08;
 
             const isBlizzard = performance.now() < this.blizzardUntil;
             if (!isBlizzard && this.time % 240 === 0) {
-                this.targetWind = (Math.random() - 0.35) * 0.9;
+                this.targetWind = (Math.random() - 0.35) * 0.85;
             }
             this.wind += (this.targetWind - this.wind) * (isBlizzard ? 0.08 : 0.01);
 
-            this.drawAuroraBorealis(ctx);
+            if (bgCtx) {
+                this.drawStarfield(bgCtx);
+                this.drawAuroraBorealis(bgCtx);
+                this.drawParallaxMountains(bgCtx);
+            }
+
             this.drawBottomSnowDrifts(ctx);
 
-            const speedMultiplier = isBlizzard ? 2.6 : 1.0;
+            const speedMultiplier = (isBlizzard ? 2.6 : 1.0) * (this.reducedMotion ? 0.35 : 1.0);
             for (let i = 0; i < this.snowflakes.length; i++) {
                 const f = this.snowflakes[i];
                 f.phase += f.swayFreq * speedMultiplier;
                 f.rotation += f.rotSpeed * speedMultiplier;
-                f.x += Math.sin(f.phase) * f.swayAmp + this.wind;
+                f.x += (Math.sin(f.phase) * f.swayAmp + this.wind) * (f.isForeground ? 1.0 : 0.65);
                 f.y += f.speedY * speedMultiplier;
 
                 if (f.y > this.height - 6) {
@@ -1806,20 +2050,23 @@
                 if (f.x > this.width + 15) f.x = -15;
                 if (f.x < -15) f.x = this.width + 15;
 
-                ctx.save();
-                ctx.globalAlpha = f.opacity;
+                if (!this.snowEnabled) continue;
+
+                const targetCtx = (!f.isForeground && bgCtx) ? bgCtx : ctx;
+                targetCtx.save();
+                targetCtx.globalAlpha = f.opacity;
 
                 if (f.isCrystal) {
-                    ctx.translate(f.x, f.y);
-                    ctx.rotate(f.rotation);
-                    ctx.strokeStyle = '#ffffff';
-                    ctx.lineWidth = 1.1;
-                    this.drawCrystal(ctx, f.radius);
+                    targetCtx.translate(f.x, f.y);
+                    targetCtx.rotate(f.rotation);
+                    targetCtx.strokeStyle = '#ffffff';
+                    targetCtx.lineWidth = 1.15;
+                    this.drawCrystal(targetCtx, f.radius);
                 } else {
                     const size = f.radius * 2;
-                    ctx.drawImage(this.snowSprite, f.x - f.radius, f.y - f.radius, size, size);
+                    targetCtx.drawImage(this.snowSprite, f.x - f.radius, f.y - f.radius, size, size);
                 }
-                ctx.restore();
+                targetCtx.restore();
             }
 
             // [FEATURE 1] วาดลูกบอลหิมะที่พุ่งออกไป
@@ -1879,28 +2126,29 @@
                     continue;
                 }
 
-                ctx.save();
-                ctx.globalAlpha = Math.max(0, st.life);
-                const tailX = st.x - st.vx * 11;
-                const tailY = st.y - st.vy * 11;
-                const grad = ctx.createLinearGradient(st.x, st.y, tailX, tailY);
+                const starCtx = bgCtx || ctx;
+                starCtx.save();
+                starCtx.globalAlpha = Math.max(0, st.life);
+                const tailX = st.x - st.vx * 12;
+                const tailY = st.y - st.vy * 12;
+                const grad = starCtx.createLinearGradient(st.x, st.y, tailX, tailY);
                 grad.addColorStop(0, '#ffffff');
-                grad.addColorStop(0.3, '#fde047');
+                grad.addColorStop(0.32, '#fde047');
                 grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
 
-                ctx.strokeStyle = grad;
-                ctx.lineWidth = 3.5;
-                ctx.lineCap = 'round';
-                ctx.beginPath();
-                ctx.moveTo(st.x, st.y);
-                ctx.lineTo(tailX, tailY);
-                ctx.stroke();
+                starCtx.strokeStyle = grad;
+                starCtx.lineWidth = 3.2;
+                starCtx.lineCap = 'round';
+                starCtx.beginPath();
+                starCtx.moveTo(st.x, st.y);
+                starCtx.lineTo(tailX, tailY);
+                starCtx.stroke();
 
-                ctx.fillStyle = '#ffffff';
-                ctx.beginPath();
-                ctx.arc(st.x, st.y, 3.2, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.restore();
+                starCtx.fillStyle = '#ffffff';
+                starCtx.beginPath();
+                starCtx.arc(st.x, st.y, 3.2, 0, Math.PI * 2);
+                starCtx.fill();
+                starCtx.restore();
             }
 
             // วาดประกายไฟ (Sparkles)
@@ -2201,17 +2449,18 @@
 
             const c = bulbColors[i % bulbColors.length];
             bulbsHtml += `
-                <g class="${c.cls}" style="transform-origin: ${xMid}px 14px;">
-                    <rect x="${xMid - 2}" y="9" width="4" height="3.5" rx="0.8" fill="#1e293b"/>
-                    <ellipse cx="${xMid}" cy="16" rx="3.2" ry="4.8" fill="${c.fill}"/>
-                    <ellipse cx="${xMid - 0.8}" cy="14.5" rx="1" ry="1.8" fill="#ffffff" opacity="0.75"/>
+                <g class="${c.cls}" style="transform-origin: ${xMid}px 16px;">
+                    <circle cx="${xMid}" cy="17" r="10.5" fill="${c.fill}" opacity="0.24"/>
+                    <rect x="${xMid - 2}" y="9" width="4" height="3.5" rx="0.9" fill="#1e293b"/>
+                    <ellipse cx="${xMid}" cy="16.5" rx="3.4" ry="5" fill="${c.fill}"/>
+                    <ellipse cx="${xMid - 0.8}" cy="15" rx="1.1" ry="1.9" fill="#ffffff" opacity="0.82"/>
                 </g>
             `;
         }
 
         return `
-            <svg width="100%" height="26" xmlns="http://www.w3.org/2000/svg">
-                <path d="${pathD}" stroke="#1e293b" stroke-width="1.4" fill="none" opacity="0.65"/>
+            <svg width="100%" height="36" xmlns="http://www.w3.org/2000/svg">
+                <path d="${pathD}" stroke="#1e293b" stroke-width="1.6" fill="none" opacity="0.68"/>
                 ${bulbsHtml}
             </svg>
         `;
@@ -2261,22 +2510,42 @@
 
         syncFestiveNavbarOffsets();
 
+        // Layer 0: Background Sky Stage (behind main content)
+        const existingBgStage = document.getElementById('festive-bg-stage');
+        if (existingBgStage) existingBgStage.remove();
+        const bgStage = document.createElement('div');
+        bgStage.id = 'festive-bg-stage';
+
+        const bgCanvas = document.createElement('canvas');
+        bgCanvas.id = 'festive-bg-canvas';
+        const isSnowOn = localStorage.getItem('krudream_snow_enabled') !== 'false';
+        bgCanvas.style.opacity = isSnowOn ? '1' : '0.45';
+        bgStage.appendChild(bgCanvas);
+        document.body.insertBefore(bgStage, document.body.firstChild);
+
+        // Layer 3: Foreground Interactive Stage
         const stage = document.createElement('div');
         stage.id = 'festive-stage-container';
 
         const canvas = document.createElement('canvas');
         canvas.id = 'festive-physics-canvas';
-        const isSnowOn = localStorage.getItem('krudream_snow_enabled') !== 'false';
         canvas.style.opacity = isSnowOn ? '1' : '0';
         stage.appendChild(canvas);
 
+        // Layer 2: Under-nav Glowing Fairy Lights
+        const existingLights = document.getElementById('festive-lights-bar');
+        if (existingLights) existingLights.remove();
         const lightsBar = document.createElement('div');
+        lightsBar.id = 'festive-lights-bar';
         lightsBar.className = 'festive-fairy-lights';
         lightsBar.innerHTML = buildFairyLightsSVG();
-        stage.appendChild(lightsBar);
+        document.body.appendChild(lightsBar);
 
-        // แถบปุ่มควบคุม (ปุ่มเสียง + ปุ่มโหมดปาหิมะ)
+        // Layer 4: Controls Bar (ปาหิมะ + เสียง + หิมะ)
+        const existingControls = document.getElementById('festive-controls-bar');
+        if (existingControls) existingControls.remove();
         const controlsBar = document.createElement('div');
+        controlsBar.id = 'festive-controls-bar';
         controlsBar.className = 'festive-controls-bar';
 
         const snowballBtn = document.createElement('button');
@@ -2311,7 +2580,22 @@
             soundBtn.innerHTML = isNowOn ? '🔔 เสียง: เปิด' : '🔕 เสียง: ปิด';
         });
         controlsBar.appendChild(soundBtn);
-        stage.appendChild(controlsBar);
+
+        const snowToggleBtn = document.createElement('button');
+        snowToggleBtn.type = 'button';
+        snowToggleBtn.className = 'festive-pill-btn';
+        snowToggleBtn.title = 'เปิด/ปิดเอฟเฟกต์หิมะตก';
+        snowToggleBtn.innerHTML = isSnowOn ? '🌨️ หิมะ: เปิด' : '🌨️ หิมะ: ปิด';
+        snowToggleBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!activePhysicsEngine) return;
+            const nextState = !activePhysicsEngine.snowEnabled;
+            activePhysicsEngine.setSnowEnabled(nextState);
+            snowToggleBtn.innerHTML = nextState ? '🌨️ หิมะ: เปิด' : '🌨️ หิมะ: ปิด';
+        });
+        controlsBar.appendChild(snowToggleBtn);
+
+        document.body.appendChild(controlsBar);
 
         // [FEATURE 2] การ์ดป๊อปอัปคำทำนายจากกล่องของขวัญ (ติดบน document.body เพื่อให้แสดงเหนือทุก Modal)
         const existingFortuneModal = document.getElementById('festive-fortune-modal');
@@ -2370,9 +2654,18 @@
 
         document.body.appendChild(stage);
 
-        const physics = new FestivePhysicsEngine(canvas);
+        const physics = new FestivePhysicsEngine(canvas, bgCanvas);
         activePhysicsEngine = physics;
         const santaFlight = new SantaFlightController(sleigh, physics, stage);
+
+        const scrollParallaxHandler = () => {
+            const sy = window.scrollY || 0;
+            physics.scrollY = sy;
+            const shift = Math.min(18, sy * 0.04);
+            leftVillage.style.transform = `translate3d(0, ${shift.toFixed(1)}px, 0)`;
+            rightCorner.style.transform = `translate3d(0, ${shift.toFixed(1)}px, 0)`;
+        };
+        window.addEventListener('scroll', scrollParallaxHandler, { passive: true });
 
         // ผูกคลิกโต้ตอบ: ครูดรีม
         const kdChar = document.getElementById('krudreamCharacter');
@@ -2583,8 +2876,15 @@
             window.removeEventListener('mousemove', mouseMoveHandler);
             window.removeEventListener('keydown', keyDownHandler);
             window.removeEventListener('devicemotion', deviceMotionHandler);
+            window.removeEventListener('scroll', scrollParallaxHandler);
             const fm = document.getElementById('festive-fortune-modal');
             if (fm) fm.remove();
+            const bg = document.getElementById('festive-bg-stage');
+            if (bg) bg.remove();
+            const lb = document.getElementById('festive-lights-bar');
+            if (lb) lb.remove();
+            const cb = document.getElementById('festive-controls-bar');
+            if (cb) cb.remove();
             activePhysicsEngine = null;
             isSnowballMode = false;
             isMotionPermissionBound = false;
@@ -2601,8 +2901,10 @@
             if (typeof stage._cleanup === 'function') stage._cleanup();
             stage.remove();
         }
-        const fm = document.getElementById('festive-fortune-modal');
-        if (fm) fm.remove();
+        ['festive-fortune-modal', 'festive-bg-stage', 'festive-lights-bar', 'festive-controls-bar'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        });
     }
 
     function applyTheme(themeName, { persist = true } = {}) {
