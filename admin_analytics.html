@@ -670,9 +670,26 @@
             }
         }
 
+        function isAttemptSubmitted(att) {
+            if (!att) return false;
+            const st = String(att.status || '').trim().toLowerCase();
+            if (['in_progress', 'ongoing', 'draft', 'started', 'abandoned', 'cancelled', 'canceled'].includes(st)) {
+                return false;
+            }
+            if (att.is_submitted === true || att.submitted === true) return true;
+            if (['submitted', 'completed', 'finished', 'graded', 'done', 'pending'].includes(st)) return true;
+            return Boolean(att.submitted_at || att.submission_time || att.completed_at);
+        }
+
         function getAttemptScore(att) {
-            if (att.total_score !== undefined && att.total_score !== null && !isNaN(att.total_score)) return Number(att.total_score);
-            if (att.score !== undefined && att.score !== null && !isNaN(att.score)) return Number(att.score);
+            if (!att) return 0;
+            const candidates = [att.total_score, att.score];
+            for (const val of candidates) {
+                if (val !== undefined && val !== null && String(val).trim() !== '') {
+                    const num = Number(val);
+                    if (Number.isFinite(num)) return Math.max(0, num);
+                }
+            }
             return 0;
         }
 
@@ -867,9 +884,9 @@
                 const sum = blanks.reduce((acc, b) => acc + (Number(b?.score) || 0), 0);
                 if (sum > 0) return Number(sum.toFixed(4));
             }
-            const rawScore = q?.points ?? q?.score ?? meta.score;
-            const pts = Number(rawScore !== undefined && rawScore !== null ? rawScore : 1);
-            return !isNaN(pts) && pts > 0 ? pts : 1;
+            const rawScore = q?.score ?? meta.score ?? q?.points ?? q?.max_score;
+            const pts = Number(rawScore !== undefined && rawScore !== null && String(rawScore).trim() !== '' ? rawScore : 1);
+            return Number.isFinite(pts) && pts > 0 ? pts : 1;
         }
 
         function parseDropdownParts(rawParts) {
@@ -1613,7 +1630,13 @@
             let rawAttempts = attempts || [];
 
             const activeExamIds = new Set(activeExams.map(e => String(e.id)));
-            rawAttempts = rawAttempts.filter(a => activeExamIds.has(String(a.exam_id)));
+            rawAttempts = rawAttempts.filter(a => {
+                if (!activeExamIds.has(String(a.exam_id))) return false;
+                if (!isAttemptSubmitted(a)) return false;
+                const sId = String(a.student_id || a.user_id || '');
+                if (sId && isUserAdmin(allProfilesMap[sId])) return false;
+                return true;
+            });
 
             if (filterCourseId && validStudentIds) {
                 rawAttempts = rawAttempts.filter(a => {
@@ -1696,7 +1719,7 @@
                 }
                 const sumScore = matched.reduce((acc, curr) => acc + getAttemptScore(curr), 0);
                 const avgRaw = sumScore / matched.length;
-                const avgPct = Number(((avgRaw / maxScore) * 100).toFixed(1));
+                const avgPct = Math.min(100, Math.max(0, Number(((avgRaw / maxScore) * 100).toFixed(1))));
                 return { avgPct, avgRaw: Number(avgRaw.toFixed(1)), maxScore, count: matched.length };
             });
 
