@@ -37,8 +37,13 @@
             return whole + sign * (num / den);
         }
 
-        // Replace common unicode math symbols
+        // Replace common unicode math symbols & thousands separators (e.g. 1,000 -> 1000)
         s = s.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+        while (/(\d),(\d{3})(?!\d)/.test(s)) {
+            s = s.replace(/(\d),(\d{3})(?!\d)/g, '$1$2');
+        }
+        // Replace simple power operator ^ with **
+        s = s.replace(/\^/g, '**');
 
         // Safe arithmetic evaluation (only digits, operators, parentheses, decimal points)
         if (/^[0-9+\-*/().\s]+$/.test(s)) {
