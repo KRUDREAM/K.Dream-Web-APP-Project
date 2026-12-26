@@ -113,8 +113,11 @@
     <!-- Top HUD -->
     <div class="absolute top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 flex-wrap">
       <div class="flex items-center gap-2">
-        <a id="backBtn" href="student.html" class="glass-hud h-10 px-3 rounded-xl text-xs font-bold text-slate-200 hover:text-white flex items-center gap-1.5 transition">
-          <i class="fa-solid fa-arrow-left"></i> <span class="hidden sm:inline">กลับหน้าหลัก</span>
+        <a href="gamemode.html" class="glass-hud h-10 px-3 rounded-xl text-xs font-bold text-slate-200 hover:text-white flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-gamepad"></i> <span class="hidden sm:inline">หน้ารวมเกม</span>
+        </a>
+        <a id="backBtn" href="student.html" class="glass-hud h-10 px-3 rounded-xl text-xs font-bold text-sky-300 hover:text-white flex items-center gap-1.5 transition" title="กลับหน้าหลัก">
+          <i class="fa-solid fa-house"></i> <span class="hidden sm:inline">กลับหน้าหลัก</span>
         </a>
         <div class="glass-hud h-10 px-3 rounded-xl flex items-center gap-2 text-xs font-bold">
           <i class="fa-solid fa-location-dot text-rose-400"></i>
@@ -128,6 +131,9 @@
         </div>
         <div class="glass-hud h-10 px-3 rounded-xl flex items-center gap-1.5 text-xs font-extrabold text-emerald-300">
           <i class="fa-solid fa-fire"></i> x<span id="comboVal">0</span>
+        </div>
+        <div id="speedPill" class="hidden sm:flex glass-hud h-10 px-3 rounded-xl items-center gap-1 text-[11px] font-extrabold text-cyan-300">
+          <i class="fa-solid fa-bolt"></i> <span id="speedLabel">ปกติ</span>
         </div>
         <div id="timerBox" class="glass-hud h-10 px-3.5 rounded-xl flex items-center gap-1.5 text-sm font-extrabold text-sky-300">
           <i class="fa-solid fa-stopwatch"></i> <span id="timerVal">60</span>s
@@ -171,10 +177,9 @@
         ระวัง! ครูดรีมมีหลบเหลี่ยมและจับเวลาหนีตลอดนะ!
       </p>
 
-      <div class="text-left mb-4">
-        <label class="block text-[11px] font-bold text-slate-300 mb-1">ชื่อเล่นสำหรับตารางอันดับ (Leaderboard)</label>
-        <input id="playerNameInput" type="text" maxlength="24" placeholder="เช่น น้องมิว / พี่ไนน์"
-          class="w-full h-11 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-400 focus:outline-none px-3.5 text-sm font-bold text-white" />
+      <div class="rounded-2xl bg-slate-950/90 border border-sky-500/30 px-4 py-2.5 mb-4 flex items-center justify-between text-xs">
+        <span class="text-slate-400 font-semibold flex items-center gap-1.5"><i class="fa-solid fa-user-check text-sky-400"></i> ผู้เล่น (จากระบบ)</span>
+        <span id="systemPlayerName" class="font-extrabold text-white truncate max-w-[190px]">กำลังโหลด...</span>
       </div>
 
       <button id="startBtn" type="button"
@@ -234,9 +239,9 @@
           class="h-11 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-extrabold text-sm shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2">
           <i class="fa-solid fa-rotate-right"></i> เล่นอีกครั้ง
         </button>
-        <a id="endBackBtn" href="student.html"
+        <a href="gamemode.html"
           class="h-11 rounded-2xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-sm flex items-center justify-center gap-2">
-          <i class="fa-solid fa-house"></i> กลับหน้าหลัก
+          <i class="fa-solid fa-trophy"></i> ดูอันดับทั้งหมด
         </a>
       </div>
     </div>
@@ -255,7 +260,7 @@
     const ref = document.referrer || '';
     const backHref = ref.includes('admin') ? 'admin.html' : 'student.html';
     document.getElementById('backBtn').href = backHref;
-    document.getElementById('endBackBtn').href = backHref;
+    
 
     // =========================================================================
     // 2. WORLD STREET-VIEW SCENES (ภาพสถานที่ดังรอบโลก ฟรี ไม่ต้องใช้ API Key)
@@ -336,6 +341,7 @@
     let escapeStart = 0, escapeDuration = 2600;
     let hasJuked = false;
     let currentUserId = null;
+    let currentSystemName = 'ผู้เล่น';
 
     const arena = document.getElementById('arena');
     const kruEl = document.getElementById('kruTarget');
@@ -367,9 +373,18 @@
         const scale = 0.88 + Math.random() * 0.24;
         kruEl.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(2)})`;
         kruEl.classList.remove('dodge-poof');
-        // Speed up slightly as timer runs down!
+        // ยิ่งติดคอมโบสูง ครูดรีมยิ่งหนีไวขึ้น! (รวมกับความเร็วที่เพิ่มขึ้นตามเวลา)
         const progress = (GAME_DURATION - timeLeft) / GAME_DURATION;
-        escapeDuration = Math.max(1350, 2750 - progress * 1200);
+        const comboPenalty = Math.min(combo, 10) * 145; // ทุก 1 คอมโบ ลดเวลาหนีลง 0.145s
+        escapeDuration = Math.max(820, 2650 - progress * 550 - comboPenalty);
+        const speedEl = document.getElementById('speedLabel');
+        const speedPill = document.getElementById('speedPill');
+        if (speedEl && speedPill) {
+          if (combo >= 8) { speedEl.textContent = 'โหดมาก!'; speedPill.className = 'hidden sm:flex glass-hud h-10 px-3 rounded-xl items-center gap-1 text-[11px] font-extrabold text-rose-400'; }
+          else if (combo >= 5) { speedEl.textContent = 'เทอร์โบ!'; speedPill.className = 'hidden sm:flex glass-hud h-10 px-3 rounded-xl items-center gap-1 text-[11px] font-extrabold text-amber-400'; }
+          else if (combo >= 2) { speedEl.textContent = 'ไวขึ้น'; speedPill.className = 'hidden sm:flex glass-hud h-10 px-3 rounded-xl items-center gap-1 text-[11px] font-extrabold text-emerald-300'; }
+          else { speedEl.textContent = 'ปกติ'; speedPill.className = 'hidden sm:flex glass-hud h-10 px-3 rounded-xl items-center gap-1 text-[11px] font-extrabold text-cyan-300'; }
+        }
         escapeStart = performance.now();
         hasJuked = false;
       }, isDodge ? 140 : 0);
@@ -384,7 +399,7 @@
       dodgeLabel.textContent = `หนีใน ${(rem / 1000).toFixed(1)}s`;
 
       // "เหลี่ยมหนี" sneaky quick sidestep once midway sometimes!
-      if (!hasJuked && elapsed > escapeDuration * 0.48 && Math.random() < 0.03) {
+      if (!hasJuked && elapsed > escapeDuration * 0.42 && Math.random() < (0.025 + Math.min(combo, 8) * 0.008)) {
         hasJuked = true;
         const curX = parseFloat(kruEl.style.left);
         const shift = (Math.random() < 0.5 ? -1 : 1) * (95 + Math.random() * 85);
@@ -484,8 +499,7 @@
     });
 
     function startGame() {
-      const nameVal = (document.getElementById('playerNameInput').value || '').trim();
-      if (nameVal) localStorage.setItem('krudream_snowball_name', nameVal);
+      /* ใช้ชื่อจากบัญชีที่ล็อกอินอยู่ในระบบอัตโนมัติ */
       ensureAudio();
       running = true;
       timeLeft = GAME_DURATION;
@@ -531,7 +545,7 @@
       document.getElementById('finalAcc').textContent = `${acc}%`;
       document.getElementById('endOverlay').classList.remove('hidden');
 
-      const playerName = (document.getElementById('playerNameInput').value || localStorage.getItem('krudream_snowball_name') || 'ผู้เล่นปริศนา').trim();
+      const playerName = currentSystemName || 'ผู้เล่น';
       await saveScore(playerName, score, hits, throws, acc, maxCombo);
       await loadLeaderboards();
     }
@@ -540,17 +554,24 @@
     // 5. SUPABASE SAVE + LEADERBOARD (พร้อม fallback เป็น localStorage)
     // =========================================================================
     async function detectUser() {
-      const saved = localStorage.getItem('krudream_snowball_name');
-      if (saved) document.getElementById('playerNameInput').value = saved;
-      if (!sb) return;
-      try {
-        const { data } = await sb.auth.getUser();
-        if (data && data.user) {
-          currentUserId = data.user.id;
-          const fallbackName = (data.user.user_metadata && (data.user.user_metadata.nickname || data.user.user_metadata.full_name)) || data.user.email.split('@')[0];
-          if (!saved && fallbackName) document.getElementById('playerNameInput').value = fallbackName;
-        }
-      } catch (_) {}
+      if (sb) {
+        try {
+          const { data } = await sb.auth.getUser();
+          if (data && data.user) {
+            currentUserId = data.user.id;
+            const { data: prof } = await sb.from('profiles').select('full_name, username, role').eq('id', currentUserId).maybeSingle();
+            if (prof) {
+              currentSystemName = prof.full_name || prof.username || data.user.email.split('@')[0];
+              if (String(prof.role || '').toLowerCase() === 'admin') {
+                document.getElementById('backBtn').href = 'admin.html';
+              }
+            } else {
+              currentSystemName = (data.user.user_metadata && (data.user.user_metadata.full_name || data.user.user_metadata.username)) || data.user.email.split('@')[0];
+            }
+          }
+        } catch (_) {}
+      }
+      document.getElementById('systemPlayerName').textContent = currentSystemName;
     }
 
     function saveLocalScore(row) {
@@ -619,19 +640,29 @@
       if (sb) {
         try {
           const { data, error } = await sb.from('snowball_scores')
-            .select('player_name, score, hits, accuracy, max_combo')
+            .select('user_id, player_name, score, hits, accuracy, max_combo')
             .order('score', { ascending: false })
-            .limit(10);
+            .limit(500);
           if (!error && data) { rows = data; source = 'Supabase'; }
         } catch (_) {}
       }
       if (source !== 'Supabase') {
         rows = JSON.parse(localStorage.getItem(LOCAL_LB_KEY) || '[]');
       }
+      // เก็บเฉพาะรอบที่ดีที่สุดของแต่ละคน
+      const bestMap = new Map();
+      for (const r of rows) {
+        const key = r.user_id ? `uid:${r.user_id}` : `name:${String(r.player_name || '').trim().toLowerCase()}`;
+        const prev = bestMap.get(key);
+        if (!prev || r.score > prev.score || (r.score === prev.score && (r.accuracy || 0) > (prev.accuracy || 0))) {
+          bestMap.set(key, r);
+        }
+      }
+      rows = Array.from(bestMap.values()).sort((a, b) => b.score - a.score);
       document.getElementById('lbStatusStart').textContent = source === 'Supabase' ? '● Live Supabase' : 'ในเครื่อง';
       document.getElementById('lbSourceEnd').textContent = source === 'Supabase' ? '● Live Supabase' : 'Local Backup';
       renderLB('lbListStart', rows, 5);
-      renderLB('lbListEnd', rows, 10);
+      renderLB('lbListEnd', rows, rows.length);
     }
 
     document.getElementById('startBtn').addEventListener('click', startGame);
