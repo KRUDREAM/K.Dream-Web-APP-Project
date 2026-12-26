@@ -385,6 +385,23 @@
     const sfxHit = (c) => playTone(540 + Math.min(c,8)*55, 920 + Math.min(c,8)*70, 0.14, 'sine', 0.16);
     const sfxDuck = () => playTone(600, 260, 0.15, 'sine', 0.08);
     const sfxEnd = () => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, f*1.02, 0.3, 'triangle', 0.12), i*85));
+    const sfxDecoy = () => { playTone(240, 120, 0.22, 'sawtooth', 0.16); setTimeout(() => playTone(180, 95, 0.26, 'square', 0.10), 100); };
+    let lastSpeakAt = 0;
+    const HIT_QUIPS = ['โอ๊ย! โดนเต็ม ๆ เลย', 'แม่นเกิ๊น!', 'ว้าย! เย็นจี๊ดเลย', 'อ๊ะ! ล้มเลยนะเนี่ย', 'ยอมแล้วจ้า!', 'ปาแม่นจังเลย'];
+    const DODGE_QUIPS = ['หลบได้จ้า!', 'ไม่โดนหรอก!', 'วืดแล้วน้า!'];
+    const DECOY_QUIPS = ['อ๊ะ! โดนสโนว์แมนแล้ว!', 'อย่าปาน้องสโนว์แมนสิ!'];
+    function speakThai(list) {
+      if (isMuted || !('speechSynthesis' in window)) return;
+      const now = Date.now();
+      if (now - lastSpeakAt < 650) return;
+      lastSpeakAt = now;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(list[Math.floor(Math.random() * list.length)]);
+        u.lang = 'th-TH'; u.rate = 1.25; u.pitch = 1.2; u.volume = 0.9;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
 
     document.getElementById('muteBtn').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -400,6 +417,10 @@
     let mainTimer = null, panoTimer = null, peekRaf = null, hintTimeout = null;
     let peekStart = 0, peekDuration = 2400, canHit = false;
     let hasDodged = false, willDodge = false, dodgeAtMs = 99999, curBaseX = 0, curSpotSize = 100;
+    let isDecoyActive = false;
+    const HIT_SPRITES = ['krudream_santy_hit_dizzy.png', 'krudream_santy_hit_shock.png'];
+    // Preload hit & decoy sprites for zero-lag swaps
+    ['krudream_santy.png', 'krudream_santy_hit_dizzy.png', 'krudream_santy_hit_shock.png', 'snowball_decoy_snowman.png'].forEach(src => { const i = new Image(); i.src = src; });
     let currentUserId = null, currentSystemName = 'ผู้เล่น';
 
     const stage = document.getElementById('panoStage');
@@ -434,6 +455,7 @@
     function updateSpeedHUD() {
       const el = document.getElementById('speedLabel');
       const pill = document.getElementById('speedPill');
+      if (timeLeft <= 20 && running) { el.textContent = '🔥 RUSH!'; pill.className = 'hidden sm:flex glass-hud h-10 px-3 rounded-xl items-center gap-1 text-[11px] font-extrabold text-rose-300 border-rose-400/70 animate-pulse'; return; }
       if (combo >= 8) { el.textContent = 'โหดมาก!'; pill.className = 'hidden sm:flex glass-hud h-10 px-3 rounded-xl items-center gap-1 text-[11px] font-extrabold text-rose-400'; }
       else if (combo >= 5) { el.textContent = 'เทอร์โบ!'; pill.className = 'hidden sm:flex glass-hud h-10 px-3 rounded-xl items-center gap-1 text-[11px] font-extrabold text-amber-400'; }
       else if (combo >= 2) { el.textContent = 'ไวขึ้น'; pill.className = 'hidden sm:flex glass-hud h-10 px-3 rounded-xl items-center gap-1 text-[11px] font-extrabold text-emerald-300'; }
@@ -464,12 +486,23 @@
       document.getElementById('spotName').textContent = sp.label;
       sfxHint();
 
-      const telegraphMs = Math.max(240, 440 - Math.min(combo, 8) * 22);
+      const isRush = timeLeft <= 20;
+      const progress = (GAME_DURATION - timeLeft) / GAME_DURATION;
+      const telegraphMs = Math.max(110, Math.round((isRush ? 190 : 280) - progress * 75 - Math.min(combo, 8) * 14));
+      const decoyChance = isRush ? 0.24 : 0.18;
+      isDecoyActive = Math.random() < decoyChance;
+      hintGlow.style.borderColor = isDecoyActive ? 'rgba(52,211,153,0.9)' : '';
+      document.getElementById('spotName').textContent = isDecoyActive ? '⚠️ อย่าปา! สโนว์แมน' : sp.label;
+
       hintTimeout = setTimeout(() => {
         if (!running) return;
         hintGlow.classList.add('hidden');
+        hintGlow.style.borderColor = '';
 
-        // Step 2: Pop Santy UP from behind that exact ridge/rooftop/cabin!
+        santy.src = isDecoyActive ? 'snowball_decoy_snowman.png' : 'krudream_santy.png';
+        santy.style.filter = isDecoyActive ? 'drop-shadow(0 0 12px rgba(52,211,153,0.75))' : '';
+        peekBar.style.background = isDecoyActive ? 'linear-gradient(90deg,#10b981,#34d399)' : '';
+
         peekSlot.style.width = `${sp.size}px`;
         peekSlot.style.height = `${sp.size}px`;
         curBaseX = pos.x;
@@ -488,11 +521,14 @@
         void santy.offsetWidth;
         santy.classList.add('up');
 
-        const progress = (GAME_DURATION - timeLeft) / GAME_DURATION;
-        peekDuration = Math.max(820, 2400 - progress * 450 - Math.min(combo, 10) * 140);
+        // Speed up overall + extra fast during final 20s Rush Time!
+        const rushBoost = isRush ? 320 : 0;
+        peekDuration = isDecoyActive
+          ? Math.max(950, 1450 - progress * 250)
+          : Math.max(640, 1920 - progress * 520 - rushBoost - Math.min(combo, 10) * 105);
         updateSpeedHUD();
-        // สุ่มแค่ "ครั้งเดียวต่อการโผล่ 1 รอบ" (ไม่สุ่มทุกเฟรม!)
-        const dodgeProb = Math.min(0.48, 0.22 + Math.min(combo, 8) * 0.03); // ~22% ถึง 48%
+        // Decoys never dodge; Santy rolls dodge once per peek
+        const dodgeProb = isDecoyActive ? 0 : Math.min(0.46, 0.20 + Math.min(combo, 8) * 0.03);
         willDodge = Math.random() < dodgeProb;
         dodgeAtMs = peekDuration * (0.28 + Math.random() * 0.42);
         peekStart = performance.now();
@@ -505,7 +541,7 @@
       if (canHit) {
         const rem = Math.max(0, peekDuration - (performance.now() - peekStart));
         peekBar.style.width = `${(rem / peekDuration) * 100}%`;
-        peekLabel.textContent = `หนีใน ${(rem / 1000).toFixed(1)}s`;
+        peekLabel.textContent = isDecoyActive ? `อย่าปา! ${(rem / 1000).toFixed(1)}s` : `หนีใน ${(rem / 1000).toFixed(1)}s`;
         // เหลี่ยมหลบซ้าย-ขวาแบบสุ่มจริง (เช็กจาก willDodge ที่สุ่มไว้ครั้งเดียวต่อรอบ)
         const elapsed = performance.now() - peekStart;
         if (willDodge && !hasDodged && elapsed >= dodgeAtMs) {
@@ -519,13 +555,21 @@
           peekMeta.style.transition = 'left 0.16s cubic-bezier(.22,.85,.35,1.15)';
           peekSlot.style.left = `${targetX}px`;
           peekMeta.style.left = `${targetX}px`;
-          sfxDuck();
+          sfxDuck(); speakThai(DODGE_QUIPS);
           const pr = peekSlot.getBoundingClientRect();
           spawnPop(pr.left + pr.width / 2, Math.max(115, pr.top - 10), 'หลบซิ!', '#38bdf8', 16);
         }
         if (rem <= 0) {
-          combo = 0; document.getElementById('comboVal').textContent = combo;
-          updateSpeedHUD(); nextPeek(true);
+          if (isDecoyActive) {
+            score += 5;
+            document.getElementById('scoreVal').textContent = score;
+            const pr = peekSlot.getBoundingClientRect();
+            spawnPop(pr.left + pr.width / 2, Math.max(115, pr.top), 'อดใจเก่ง +5!', '#34d399', 15);
+            nextPeek(false);
+          } else {
+            combo = 0; document.getElementById('comboVal').textContent = combo;
+            updateSpeedHUD(); nextPeek(true);
+          }
         }
       }
       peekRaf = requestAnimationFrame(loopPeek);
@@ -567,18 +611,35 @@
       anim.onfinish = () => {
         sbEl.remove(); spawnSplat(tx, ty);
         if (isHit && running && canHit) {
-          canHit = false; hits++; combo++;
-          if (combo > maxCombo) maxCombo = combo;
-          const pts = 10 + Math.min(combo - 1, 5) * 5;
-          score += pts;
-          document.getElementById('scoreVal').textContent = score;
-          document.getElementById('comboVal').textContent = combo;
-          sfxHit(combo);
-          santy.classList.remove('hit-shake'); void santy.offsetWidth; santy.classList.add('hit-shake');
-          stage.classList.remove('shake-arena'); void stage.offsetWidth; stage.classList.add('shake-arena');
-          spawnPop(tx, ty - 28, combo >= 3 ? `+${pts} COMBO x${combo}!` : `+${pts}`, combo >= 3 ? '#fbbf24' : '#7dd3fc', combo >= 3 ? 24 : 20);
-          if (hits % 5 === 0) setPanorama();
-          setTimeout(() => nextPeek(false), 160);
+          canHit = false;
+          if (isDecoyActive) {
+            score = Math.max(0, score - 20);
+            combo = 0;
+            document.getElementById('scoreVal').textContent = score;
+            document.getElementById('comboVal').textContent = '0';
+            updateSpeedHUD();
+            sfxDecoy(); speakThai(DECOY_QUIPS);
+            santy.classList.remove('hit-shake'); void santy.offsetWidth; santy.classList.add('hit-shake');
+            stage.classList.remove('shake-arena'); void stage.offsetWidth; stage.classList.add('shake-arena');
+            spawnPop(tx, ty - 28, 'ตัวหลอก! -20 (COMBO แตก)', '#fb7185', 22);
+            setTimeout(() => nextPeek(false), 260);
+          } else {
+            hits++; combo++;
+            if (combo > maxCombo) maxCombo = combo;
+            const rushBonus = timeLeft <= 20 ? 5 : 0;
+            const pts = 10 + Math.min(combo - 1, 5) * 5 + rushBonus;
+            score += pts;
+            document.getElementById('scoreVal').textContent = score;
+            document.getElementById('comboVal').textContent = combo;
+            sfxHit(combo); speakThai(HIT_QUIPS);
+            // Random funny hit reaction sprite!
+            santy.src = HIT_SPRITES[Math.floor(Math.random() * HIT_SPRITES.length)];
+            santy.classList.remove('hit-shake'); void santy.offsetWidth; santy.classList.add('hit-shake');
+            stage.classList.remove('shake-arena'); void stage.offsetWidth; stage.classList.add('shake-arena');
+            spawnPop(tx, ty - 28, combo >= 3 ? `+${pts} COMBO x${combo}!` : `+${pts}`, combo >= 3 ? '#fbbf24' : '#7dd3fc', combo >= 3 ? 24 : 20);
+            if (hits % 5 === 0) setPanorama();
+            setTimeout(() => nextPeek(false), timeLeft <= 20 ? 190 : 240);
+          }
         } else if (running) {
           combo = 0; document.getElementById('comboVal').textContent = combo;
           updateSpeedHUD(); spawnPop(tx, ty - 14, 'พลาด!', '#cbd5e1', 15);
@@ -641,7 +702,7 @@
       cancelAnimationFrame(peekRaf);
       hintGlow.classList.add('hidden'); peekSlot.classList.add('hidden'); peekMeta.classList.add('hidden');
       document.getElementById('spotChip').classList.add('hidden');
-      sfxEnd();
+      sfxEnd(); try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
       const acc = throws > 0 ? Math.round((hits / throws) * 100) : 0;
       document.getElementById('finalScore').textContent = score;
       document.getElementById('finalHits').textContent = hits;
