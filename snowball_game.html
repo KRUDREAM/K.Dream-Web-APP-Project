@@ -132,6 +132,33 @@
       30% { transform: translate(-4px, 3px); }
       70% { transform: translate(4px, -3px); }
     }
+  
+    #decoyLayer { position: fixed; inset: 0; pointer-events: none; z-index: 18; overflow: hidden; }
+    .decoy-unit {
+      position: fixed; pointer-events: none; user-select: none; -webkit-user-drag: none;
+      transform-origin: bottom center;
+      filter: drop-shadow(0 8px 18px rgba(0,0,0,0.45));
+      transition: transform 0.2s cubic-bezier(.22,.85,.35,1.15), opacity 0.2s ease;
+    }
+    .decoy-unit.decoy-hit {
+      animation: decoySpinOut 0.35s ease forwards !important;
+    }
+    @keyframes decoySpinOut {
+      0% { transform: scale(1) rotate(0deg); opacity: 1; }
+      100% { transform: scale(1.25) rotate(28deg) translateY(-18px); opacity: 0; }
+    }
+    .decoy-tag {
+      position: absolute; top: -18px; left: 50%; transform: translateX(-50%);
+      white-space: nowrap; font-size: 10px; font-weight: 800; padding: 1px 7px;
+      border-radius: 999px; background: rgba(15,23,42,0.88); color: #fde68a;
+      border: 1px solid rgba(251,191,36,0.55); box-shadow: 0 4px 10px rgba(0,0,0,0.35);
+    }
+    .flash-penalty { animation: redFlash 0.28s ease; }
+    @keyframes redFlash {
+      0% { box-shadow: inset 0 0 0 0 rgba(244,63,94,0); }
+      40% { box-shadow: inset 0 0 90px 24px rgba(244,63,94,0.55); }
+      100% { box-shadow: inset 0 0 0 0 rgba(244,63,94,0); }
+    }
   </style>
 </head>
 <body>
@@ -141,6 +168,7 @@
     <div id="snowLayer" class="absolute inset-0 pointer-events-none z-30 overflow-hidden"></div>
 
     <!-- Glowing Telegraph Sparkle Hint -->
+    <div id="decoyLayer"></div>
     <div id="hintGlow" class="hidden"></div>
 
     <!-- Santy Kru Dream Ridge/Rooftop Clipped Peek Slot -->
@@ -390,6 +418,101 @@
     const HIT_QUIPS = ['โอ๊ย! โดนเต็ม ๆ เลย', 'แม่นเกิ๊น!', 'ว้าย! เย็นจี๊ดเลย', 'อ๊ะ! ล้มเลยนะเนี่ย', 'ยอมแล้วจ้า!', 'ปาแม่นจังเลย'];
     const DODGE_QUIPS = ['หลบได้จ้า!', 'ไม่โดนหรอก!', 'วืดแล้วน้า!'];
     const DECOY_QUIPS = ['อ๊ะ! โดนสโนว์แมนแล้ว!', 'อย่าปาน้องสโนว์แมนสิ!'];
+    const DECOY_TYPES = [
+      { type: 'snowman',  img: 'snowball_decoy_snowman.png',     penalty: 20, tag: 'อย่าปา! -20',     pop: 'โดนสโนว์แมน! -20 (COMBO แตก)', quips: ['อ๊ะ! โดนสโนว์แมนแล้ว!', 'อย่าปาน้องสโนว์แมนสิ!'] },
+      { type: 'reindeer', img: 'snowball_decoy_reindeer.png',    penalty: 25, tag: 'ส่งของ! -25',     pop: 'กล่องของขวัญแตก! -25 (COMBO แตก)', quips: ['ว้าย! กล่องของขวัญแตกหมดเลย!', 'อย่าปาเรนเดียร์ส่งของสิ!'] },
+      { type: 'santa4',   img: 'snowball_decoy_santa_grade4.png', penalty: 30, tag: 'แจกเกรด 4! -30', pop: 'โอ๊ย! อดได้เกรด 4 เลย -30!', quips: ['โอ๊ย! อดได้เกรด 4 เลยนะ!', 'ซานต้ากำลังจะแจกเกรดสี่แล้วเชียว!'] }
+    ];
+    let activeDecoys = [];
+    function clearDecoys() {
+      const layer = document.getElementById('decoyLayer');
+      activeDecoys.forEach(d => { try { if (d.anim) d.anim.cancel(); if (d.el) d.el.remove(); } catch(_) {} });
+      activeDecoys = [];
+      if (layer) layer.innerHTML = '';
+    }
+    function spawnSimultaneousDecoys(mainSpotIdx, panoSpots, durMs) {
+      const layer = document.getElementById('decoyLayer');
+      if (!layer || !running) return;
+      const isRush = timeLeft <= 20;
+      let count = 0;
+      const roll = Math.random();
+      if (combo >= 5 || isRush) {
+        count = roll < 0.15 ? 0 : (roll < 0.45 ? 1 : (roll < 0.78 ? 2 : 3));
+      } else if (combo >= 2) {
+        count = roll < 0.35 ? 0 : (roll < 0.75 ? 1 : 2);
+      } else {
+        count = roll < 0.62 ? 0 : 1;
+      }
+      if (count <= 0) return;
+
+      const usedSpots = new Set([mainSpotIdx]);
+      const usedTypes = new Set();
+      for (let i = 0; i < count; i++) {
+        // Pick distinct type (max 3 types total)
+        const availTypes = DECOY_TYPES.filter(t => !usedTypes.has(t.type));
+        if (!availTypes.length) break;
+        const cfg = availTypes[Math.floor(Math.random() * availTypes.length)];
+        usedTypes.add(cfg.type);
+
+        const wrap = document.createElement('div');
+        wrap.className = 'decoy-unit';
+        const img = document.createElement('img');
+        img.src = cfg.img;
+        img.draggable = false;
+        img.style.cssText = 'width:100%;height:100%;object-fit:contain;display:block;';
+        const tag = document.createElement('span');
+        tag.className = 'decoy-tag';
+        tag.textContent = cfg.tag;
+        wrap.appendChild(img);
+        wrap.appendChild(tag);
+
+        let rec = { cfg, el: wrap, hit: false, anim: null };
+        if (cfg.type === 'reindeer') {
+          // Runs across the middle of the screen!
+          const sz = Math.round(Math.min(118, Math.max(82, window.innerWidth * 0.11)));
+          wrap.style.width = `${sz}px`;
+          wrap.style.height = `${sz}px`;
+          const goRight = Math.random() < 0.5;
+          if (!goRight) img.style.transform = 'scaleX(-1)';
+          const yPos = Math.round(window.innerHeight * (0.34 + Math.random() * 0.34));
+          wrap.style.top = `${yPos}px`;
+          const startX = goRight ? -sz - 20 : window.innerWidth + 20;
+          const endX   = goRight ? window.innerWidth + 20 : -sz - 20;
+          wrap.style.left = `${startX}px`;
+          layer.appendChild(wrap);
+          const runMs = Math.max(1900, Math.min(3400, durMs + 1350));
+          rec.anim = wrap.animate(
+            [
+              { left: `${startX}px`, transform: 'translateY(0px)' },
+              { left: `${(startX+endX)/2}px`, transform: 'translateY(-10px)' },
+              { left: `${endX}px`, transform: 'translateY(0px)' }
+            ],
+            { duration: runMs, easing: 'linear', fill: 'forwards' }
+          );
+          rec.anim.onfinish = () => { if (wrap.parentNode) wrap.remove(); activeDecoys = activeDecoys.filter(x => x !== rec); };
+        } else {
+          // Static decoy popping up at a DIFFERENT hiding spot simultaneously!
+          const availSpots = panoSpots.map((s, idx) => ({ s, idx })).filter(o => !usedSpots.has(o.idx));
+          if (!availSpots.length) continue;
+          const pick = availSpots[Math.floor(Math.random() * availSpots.length)];
+          usedSpots.add(pick.idx);
+          const dPos = imgToScreen(pick.s.nx, pick.s.ny);
+          const sz = Math.round(pick.s.size * 0.96);
+          wrap.style.width = `${sz}px`;
+          wrap.style.height = `${sz}px`;
+          wrap.style.left = `${Math.round(dPos.x - sz / 2)}px`;
+          wrap.style.top  = `${Math.round(dPos.y - sz * 0.95)}px`;
+          wrap.style.transform = 'scale(0.3) translateY(35px)';
+          wrap.style.opacity = '0';
+          layer.appendChild(wrap);
+          requestAnimationFrame(() => {
+            wrap.style.opacity = '1';
+            wrap.style.transform = 'scale(1) translateY(0px)';
+          });
+        }
+        activeDecoys.push(rec);
+      }
+    }
     function speakThai(list) {
       if (isMuted || !('speechSynthesis' in window)) return;
       const now = Date.now();
@@ -420,7 +543,7 @@
     let isDecoyActive = false;
     const HIT_SPRITES = ['krudream_santy_hit_dizzy.png', 'krudream_santy_hit_shock.png'];
     // Preload hit & decoy sprites for zero-lag swaps
-    ['krudream_santy.png', 'krudream_santy_hit_dizzy.png', 'krudream_santy_hit_shock.png', 'snowball_decoy_snowman.png'].forEach(src => { const i = new Image(); i.src = src; });
+    ['krudream_santy.png', 'krudream_santy_hit_dizzy.png', 'krudream_santy_hit_shock.png', 'snowball_decoy_snowman.png', 'snowball_decoy_reindeer.png', 'snowball_decoy_santa_grade4.png'].forEach(src => { const i = new Image(); i.src = src; });
     let currentUserId = null, currentSystemName = 'ผู้เล่น';
 
     const stage = document.getElementById('panoStage');
@@ -476,7 +599,8 @@
       }
 
       const pano = PANOS[panoIdx];
-      const sp = pano.spots[drawBag(spotBag, pano.spots.length)];
+      const curSpotIdx = drawBag(spotBag, pano.spots.length);
+      const sp = pano.spots[curSpotIdx];
       const pos = imgToScreen(sp.nx, sp.ny);
 
       // Step 1: Show sparkling telegraph hint BEFORE Santy pops out!
@@ -489,8 +613,7 @@
       const isRush = timeLeft <= 20;
       const progress = (GAME_DURATION - timeLeft) / GAME_DURATION;
       const telegraphMs = Math.max(110, Math.round((isRush ? 190 : 280) - progress * 75 - Math.min(combo, 8) * 14));
-      const decoyChance = isRush ? 0.24 : 0.18;
-      isDecoyActive = Math.random() < decoyChance;
+      isDecoyActive = false; // Real target ALWAYS spawns; decoys spawn simultaneously!
       hintGlow.style.borderColor = isDecoyActive ? 'rgba(52,211,153,0.9)' : '';
       document.getElementById('spotName').textContent = isDecoyActive ? '⚠️ อย่าปา! สโนว์แมน' : sp.label;
 
@@ -531,6 +654,7 @@
         const dodgeProb = isDecoyActive ? 0 : Math.min(0.46, 0.20 + Math.min(combo, 8) * 0.03);
         willDodge = Math.random() < dodgeProb;
         dodgeAtMs = peekDuration * (0.28 + Math.random() * 0.42);
+        spawnSimultaneousDecoys(curSpotIdx, pano.spots, peekDuration);
         peekStart = performance.now();
         canHit = true;
       }, telegraphMs);
@@ -651,6 +775,45 @@
       if (!running) return;
       if (e.target.closest('button') || e.target.closest('a')) return;
       let hit = false;
+      // Check simultaneous decoys FIRST!
+      let hitDecoy = null;
+      for (const d of activeDecoys) {
+        if (d.hit || !d.el || !d.el.parentNode) continue;
+        const dr = d.el.getBoundingClientRect();
+        if (e.clientX >= dr.left + dr.width * 0.12 && e.clientX <= dr.right - dr.width * 0.12 &&
+            e.clientY >= dr.top + dr.height * 0.06 && e.clientY <= dr.bottom - dr.height * 0.04) {
+          hitDecoy = d; break;
+        }
+      }
+      if (hitDecoy) {
+        hitDecoy.hit = true;
+        throws++; sfxThrow();
+        const tx = e.clientX, ty = e.clientY;
+        const sbEl = document.createElement('div');
+        sbEl.className = 'snowball-proj';
+        document.body.appendChild(sbEl);
+        const anim = sbEl.animate([
+          { left: `${window.innerWidth / 2}px`, top: `${window.innerHeight + 22}px`, transform: 'translate(-50%,-50%) scale(1.15)' },
+          { left: `${tx}px`, top: `${ty}px`, transform: 'translate(-50%,-50%) scale(0.5)' }
+        ], { duration: 120, easing: 'cubic-bezier(.22,.61,.36,1)' });
+        anim.onfinish = () => {
+          sbEl.remove(); spawnSplat(tx, ty);
+          score = Math.max(0, score - hitDecoy.cfg.penalty);
+          combo = 0;
+          document.getElementById('scoreVal').textContent = score;
+          document.getElementById('comboVal').textContent = '0';
+          updateSpeedHUD();
+          sfxDecoy(); speakThai(hitDecoy.cfg.quips);
+          hitDecoy.el.classList.add('decoy-hit');
+          stage.classList.remove('shake-arena', 'flash-penalty'); void stage.offsetWidth;
+          stage.classList.add('shake-arena', 'flash-penalty');
+          spawnPop(tx, ty - 28, hitDecoy.cfg.pop, '#fb7185', 22);
+          setTimeout(() => { if (hitDecoy.el) hitDecoy.el.remove(); }, 340);
+          activeDecoys = activeDecoys.filter(x => x !== hitDecoy);
+        };
+        return;
+      }
+
       if (canHit) {
         // Hitbox แม่นยำตรงกับตัวละครจริง (ตัดขอบใสส่วนเกินรอบ PNG ออก และเช็กเฉพาะส่วนที่โผล่พ้นขอบ)
         const slot = peekSlot.getBoundingClientRect();
@@ -697,7 +860,7 @@
     }
 
     async function endGame() {
-      running = false; canHit = false;
+      running = false; canHit = false; clearDecoys();
       clearInterval(mainTimer); clearInterval(panoTimer); clearTimeout(hintTimeout);
       cancelAnimationFrame(peekRaf);
       hintGlow.classList.add('hidden'); peekSlot.classList.add('hidden'); peekMeta.classList.add('hidden');
