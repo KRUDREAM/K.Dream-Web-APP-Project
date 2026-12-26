@@ -159,11 +159,17 @@
       40% { box-shadow: inset 0 0 90px 24px rgba(244,63,94,0.55); }
       100% { box-shadow: inset 0 0 0 0 rgba(244,63,94,0); }
     }
+  
+    #arVideo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; display: none; }
+    body.ar-active #arVideo { display: block; }
+    body.ar-active #panoImg { opacity: 0 !important; }
+    .mode-pill.active { background: linear-gradient(135deg,#0ea5e9,#2563eb); color: #fff; border-color: rgba(125,211,252,0.8); }
   </style>
 </head>
 <body>
   <div id="panoStage">
     <!-- Full-Screen 3D Panorama Scene -->
+    <video id="arVideo" playsinline autoplay muted></video>
     <img id="panoImg" src="game_assets/ice_panorama.jpg" alt="3D World Panorama" draggable="false" />
     <div id="snowLayer" class="absolute inset-0 pointer-events-none z-30 overflow-hidden"></div>
 
@@ -245,6 +251,15 @@
         <span id="systemPlayerName" class="font-extrabold text-white truncate max-w-[190px]">กำลังโหลด...</span>
       </div>
 
+      <div class="grid grid-cols-2 gap-2 mb-3">
+        <button id="mode3dBtn" type="button" class="mode-pill active h-9 rounded-xl border border-slate-700 bg-slate-900/80 text-slate-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+          <i class="fa-solid fa-earth-asia"></i> ฉาก 3D (7 โลก)
+        </button>
+        <button id="modeArBtn" type="button" class="mode-pill h-9 rounded-xl border border-slate-700 bg-slate-900/80 text-slate-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+          <i class="fa-solid fa-camera"></i> กล้อง AR (มือถือ)
+        </button>
+      </div>
+      <p id="arHint" class="hidden text-[10.5px] text-amber-300 mb-2">ต้องเปิดผ่าน HTTPS และกดอนุญาตกล้องหลัง + เซ็นเซอร์หมุนเครื่อง</p>
       <button id="startBtn" type="button"
         class="w-full h-12 rounded-2xl bg-gradient-to-r from-rose-500 via-red-500 to-amber-500 hover:brightness-110 text-white font-extrabold text-base shadow-lg shadow-rose-500/30 transition active:scale-[0.98] flex items-center justify-center gap-2 mb-4">
         <i class="fa-solid fa-play"></i> เริ่มเล่นเลย! (60 วินาที)
@@ -399,6 +414,34 @@
           { nx: 0.92, ny: 0.74, size: 108, label: 'ป่าสนขวา' },
         ]
       },
+      {
+        name: 'ลอนดอนฤดูหนาว (8 จุดหลบ)',
+        src: 'game_assets/london_panorama.jpg',
+        spots: [
+          { nx: 0.10, ny: 0.56, size: 108, label: 'หลังคาซ้าย' },
+          { nx: 0.25, ny: 0.72, size: 104, label: 'หลังรถเมล์แดง' },
+          { nx: 0.34, ny: 0.44, size: 80,  label: 'ยอดอาคารรัฐสภา' },
+          { nx: 0.49, ny: 0.62, size: 96,  label: 'สะพานเทมส์' },
+          { nx: 0.54, ny: 0.75, size: 102, label: 'ร้านคริสต์มาสกลาง' },
+          { nx: 0.71, ny: 0.35, size: 78,  label: 'ใกล้บิ๊กเบน' },
+          { nx: 0.76, ny: 0.76, size: 106, label: 'ร้านคริสต์มาสขวา' },
+          { nx: 0.89, ny: 0.48, size: 94,  label: 'หลังคาขวา' },
+        ]
+      },
+      {
+        name: 'กรุงเทพฯ แฟนตาซี (8 จุดหลบ)',
+        src: 'game_assets/bangkok_panorama.jpg',
+        spots: [
+          { nx: 0.09, ny: 0.61, size: 108, label: 'ศาลาริมน้ำซ้าย' },
+          { nx: 0.17, ny: 0.72, size: 104, label: 'ต้นคริสต์มาสซ้าย' },
+          { nx: 0.30, ny: 0.40, size: 78,  label: 'ยอดตึกมหานคร' },
+          { nx: 0.44, ny: 0.64, size: 92,  label: 'สะพานข้ามคลอง' },
+          { nx: 0.55, ny: 0.56, size: 92,  label: 'หลังคาวัดซ้าย' },
+          { nx: 0.66, ny: 0.41, size: 84,  label: 'ยอดพระปรางค์' },
+          { nx: 0.82, ny: 0.58, size: 102, label: 'ศาลาริมน้ำขวา' },
+          { nx: 0.88, ny: 0.76, size: 100, label: 'เรือไฟเจ้าพระยา' },
+        ]
+      },
     ];
     PANOS.forEach(p => { const im = new Image(); im.src = p.src; });
 
@@ -460,7 +503,7 @@
     const DECOY_TYPES = [
       { type: 'snowman',  img: 'snowball_decoy_snowman.png',     penalty: 20, tag: 'อย่าปา! -20',     pop: 'โดนสโนว์แมน! -20 (COMBO แตก)', quips: ['อ๊ะ โดนสโนว์แมนแล้วจ้า', 'อย่าปาน้องสโนว์แมนนะ'] },
       { type: 'reindeer', img: 'snowball_decoy_reindeer.png',    penalty: 25, tag: 'ส่งของ! -25',     pop: 'กล่องของขวัญแตก! -25 (COMBO แตก)', quips: ['ว้าย กล่องของขวัญแตกหมดเลย', 'อย่าปาเรนเดียร์ส่งของนะ'] },
-      { type: 'santa4',   img: 'snowball_decoy_santa_grade4.png', penalty: 30, tag: 'แจกเกรด 4! -30', pop: 'โอ๊ย! อดได้เกรด 4 เลย -30!', quips: ['โอ๊ย อดได้เกรดสี่เลยนะ', 'ซานต้ากำลังจะแจกเกรดสี่แล้วเชียว'] }
+      { type: 'penguin4', img: 'snowball_decoy_penguin_grade4.png', penalty: 30, tag: 'เพนกวินแจกเกรด 4! -30', pop: 'โอ๊ย! อดได้เกรด 4 เลย -30!', quips: ['โอ๊ย อดได้เกรดสี่เลยนะ', 'เพนกวินกำลังจะแจกเกรดสี่แล้วเชียว'] }
     ];
     let activeDecoys = [];
     function clearDecoys() {
@@ -521,7 +564,12 @@
           wrap.style.height = `${sz}px`;
           const goRight = Math.random() < 0.5;
           if (!goRight) img.style.transform = 'scaleX(-1)';
-          const yPos = Math.round(window.innerHeight * (0.34 + Math.random() * 0.34));
+          const mainPosRef = imgToScreen(panoSpots[mainSpotIdx].nx, panoSpots[mainSpotIdx].ny);
+          let yPos = Math.round(window.innerHeight * 0.28);
+          for (let tries = 0; tries < 10; tries++) {
+            const cand = Math.round(window.innerHeight * (0.24 + Math.random() * 0.50));
+            if (Math.abs(cand - mainPosRef.y) > 125) { yPos = cand; break; }
+          }
           wrap.style.top = `${yPos}px`;
           const startX = goRight ? -sz - 20 : window.innerWidth + 20;
           const endX   = goRight ? window.innerWidth + 20 : -sz - 20;
@@ -539,7 +587,15 @@
           rec.anim.onfinish = () => { if (wrap.parentNode) wrap.remove(); activeDecoys = activeDecoys.filter(x => x !== rec); };
         } else {
           // Static decoy popping up at a DIFFERENT hiding spot simultaneously!
-          const availSpots = panoSpots.map((s, idx) => ({ s, idx })).filter(o => !usedSpots.has(o.idx));
+          const mainPosForSep = imgToScreen(panoSpots[mainSpotIdx].nx, panoSpots[mainSpotIdx].ny);
+          let availSpots = panoSpots.map((s, idx) => ({ s, idx })).filter(o => {
+            if (usedSpots.has(o.idx)) return false;
+            const dp = imgToScreen(o.s.nx, o.s.ny);
+            return Math.abs(dp.x - mainPosForSep.x) > window.innerWidth * 0.16 && Math.abs(dp.y - mainPosForSep.y) > window.innerHeight * 0.09;
+          });
+          if (!availSpots.length) {
+            availSpots = panoSpots.map((s, idx) => ({ s, idx })).filter(o => !usedSpots.has(o.idx) && Math.abs(imgToScreen(o.s.nx, o.s.ny).x - mainPosForSep.x) > 105);
+          }
           if (!availSpots.length) continue;
           const pick = availSpots[Math.floor(Math.random() * availSpots.length)];
           usedSpots.add(pick.idx);
@@ -618,7 +674,7 @@
     let isDecoyActive = false;
     const HIT_SPRITES = ['krudream_santy_hit_dizzy.png', 'krudream_santy_hit_shock.png'];
     // Preload hit & decoy sprites for zero-lag swaps
-    ['krudream_santy.png', 'krudream_santy_hit_dizzy.png', 'krudream_santy_hit_shock.png', 'snowball_decoy_snowman.png', 'snowball_decoy_reindeer.png', 'snowball_decoy_santa_grade4.png'].forEach(src => { const i = new Image(); i.src = src; });
+    ['krudream_santy.png', 'krudream_santy_hit_dizzy.png', 'krudream_santy_hit_shock.png', 'snowball_decoy_snowman.png', 'snowball_decoy_reindeer.png', 'snowball_decoy_penguin_grade4.png'].forEach(src => { const i = new Image(); i.src = src; });
     let currentUserId = null, currentSystemName = 'ผู้เล่น';
 
     const stage = document.getElementById('panoStage');
@@ -904,7 +960,63 @@
       throwSnowball(e.clientX, e.clientY, hit);
     });
 
-    function startGame() {
+    
+    // === Optional Rear-Camera + Gyro AR Mode ===
+    let isArMode = false, arStream = null, arOffX = 0, arOffY = 0;
+    const mode3dBtn = document.getElementById('mode3dBtn');
+    const modeArBtn = document.getElementById('modeArBtn');
+    const arHint = document.getElementById('arHint');
+    const arVideo = document.getElementById('arVideo');
+    function setPlayMode(ar) {
+      isArMode = Boolean(ar);
+      mode3dBtn.classList.toggle('active', !isArMode);
+      modeArBtn.classList.toggle('active', isArMode);
+      arHint.classList.toggle('hidden', !isArMode);
+    }
+    mode3dBtn.addEventListener('click', () => { setPlayMode(false); stopArCamera(); });
+    modeArBtn.addEventListener('click', () => setPlayMode(true));
+
+    function onGyroMove(e) {
+      if (!isArMode || !running) return;
+      const gx = Math.max(-35, Math.min(35, Number(e.gamma || 0)));
+      const gy = Math.max(-25, Math.min(25, Number(e.beta || 45) - 45));
+      arOffX = -gx * 3.2;
+      arOffY = -gy * 2.4;
+      document.getElementById('peekSlot').style.transform = `translate(${arOffX}px, ${arOffY}px)`;
+      document.getElementById('peekMeta').style.transform = `translate(${arOffX}px, ${arOffY}px)`;
+      document.getElementById('decoyLayer').style.transform = `translate(${arOffX * 0.85}px, ${arOffY * 0.85}px)`;
+    }
+    async function startArCamera() {
+      try {
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          try { await DeviceOrientationEvent.requestPermission(); } catch (_) {}
+        }
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          arStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+          arVideo.srcObject = arStream;
+          document.body.classList.add('ar-active');
+          window.addEventListener('deviceorientation', onGyroMove, true);
+        } else {
+          alert('อุปกรณ์/เบราว์เซอร์นี้ไม่รองรับกล้องหลัง ระบบจะสลับกลับเป็นโหมดฉาก 3D ให้นะครับ');
+          setPlayMode(false);
+        }
+      } catch (err) {
+        alert('ไม่สามารถเปิดกล้องหลังได้ (ต้องเปิดผ่าน HTTPS และกดอนุญาตกล้อง) สลับกลับโหมดฉาก 3D ให้ครับ');
+        setPlayMode(false);
+      }
+    }
+    function stopArCamera() {
+      document.body.classList.remove('ar-active');
+      window.removeEventListener('deviceorientation', onGyroMove, true);
+      if (arStream) { arStream.getTracks().forEach(t => t.stop()); arStream = null; }
+      arVideo.srcObject = null;
+      document.getElementById('peekSlot').style.transform = '';
+      document.getElementById('peekMeta').style.transform = '';
+      document.getElementById('decoyLayer').style.transform = '';
+    }
+
+    async function startGame() {
+      if (isArMode) await startArCamera(); else stopArCamera();
       ensureAudio();
       running = true; timeLeft = GAME_DURATION;
       score = 0; hits = 0; throws = 0; combo = 0; maxCombo = 0;
@@ -941,7 +1053,7 @@
       cancelAnimationFrame(peekRaf);
       hintGlow.classList.add('hidden'); peekSlot.classList.add('hidden'); peekMeta.classList.add('hidden');
       document.getElementById('spotChip').classList.add('hidden');
-      sfxEnd(); try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
+      stopArCamera(); sfxEnd(); try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
       const acc = throws > 0 ? Math.round((hits / throws) * 100) : 0;
       document.getElementById('finalScore').textContent = score;
       document.getElementById('finalHits').textContent = hits;
