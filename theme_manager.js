@@ -555,22 +555,32 @@
 
             .kd-speech-bubble {
                 position: fixed;
-                bottom: 196px;
+                bottom: 206px;
                 right: 22px;
-                background: rgba(255, 255, 255, 0.97);
+                max-width: min(300px, 76vw);
+                background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(254, 249, 195, 0.96) 100%);
                 color: #881337;
-                border: 1.5px solid #fbbf24;
-                box-shadow: 0 10px 25px -5px rgba(76, 5, 25, 0.28);
-                border-radius: 16px 16px 4px 16px;
-                padding: 8px 14px;
-                font-size: 11.5px;
+                border: 2px solid #f59e0b;
+                box-shadow: 0 12px 28px -6px rgba(136, 19, 55, 0.30), 0 0 16px rgba(251, 191, 36, 0.28);
+                border-radius: 18px 18px 4px 18px;
+                padding: 10px 14px;
+                font-size: 12px;
+                line-height: 1.45;
                 font-weight: 700;
-                white-space: nowrap;
+                white-space: normal;
+                text-align: center;
+                word-break: break-word;
                 pointer-events: none;
                 z-index: 45;
                 opacity: 0;
-                transform: translateY(8px) scale(0.92);
-                transition: all 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+                transform: translateY(10px) scale(0.92);
+                transition: all 0.30s cubic-bezier(0.34, 1.56, 0.64, 1);
+            }
+            html.dark .kd-speech-bubble {
+                background: linear-gradient(135deg, rgba(15, 23, 42, 0.96) 0%, rgba(69, 10, 10, 0.94) 100%);
+                color: #fef08a;
+                border-color: #fbbf24;
+                box-shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.55), 0 0 18px rgba(251, 191, 36, 0.25);
             }
             .kd-speech-bubble.visible {
                 opacity: 1;
@@ -585,10 +595,11 @@
             }
             @media (max-width: 640px) {
                 .kd-speech-bubble {
-                    bottom: 126px;
+                    bottom: 136px;
                     right: 10px;
-                    font-size: 10px;
-                    padding: 6px 10px;
+                    max-width: 72vw;
+                    font-size: 10.5px;
+                    padding: 7px 11px;
                 }
                 .kd-speech-bubble.left-mode {
                     right: auto;
@@ -1319,7 +1330,7 @@
             <!-- ================= 4. ครูดรีม 3D ART CHARACTER (จากโลโก้จริง) ================= -->
             <g class="krudream-character-root" id="krudreamCharacter">
                 <ellipse cx="325" cy="196" rx="34" ry="7" fill="rgba(14, 116, 144, 0.30)"/>
-                <image href="krudream_mascot.png" x="256" y="42" width="138" height="156" preserveAspectRatio="xMidYMax meet"/>
+                <image href="krudream_santy_festive.png" x="252" y="34" width="146" height="164" preserveAspectRatio="xMidYMax meet"/>
             </g>
         </svg>
     `;
@@ -1347,15 +1358,92 @@
         {
             title: 'การ์ดความสำเร็จที่รออยู่ 🎓🎄',
             message: 'ขอให้เส้นทางสู่โรงเรียนในฝันราบรื่น สมหวังดั่งใจปรารถนาทุกประการ!'
+        },
+        {
+            title: 'การ์ดซานต้าสายเดาแม่น 🎯🎅',
+            message: 'ข้อไหนมั่นใจขอให้ถูกชัวร์ ข้อไหนลังเลขอให้จิ้มโดนคำตอบที่ถูกเป๊ะ ๆ เหมือนมีเซนส์พิเศษ!'
+        },
+        {
+            title: 'การ์ดพลังโฟกัสขั้นสุด ⚡📚',
+            message: 'อ่านหนึ่งครั้งจำได้ขึ้นใจ ทำโจทย์ไวไม่หลงประเด็น ไม่พลาดจุดหลอกในข้อสอบสักข้อ!'
+        },
+        {
+            title: 'การ์ดเกรดสี่เด้งรัว ๆ 🌈🏆',
+            message: 'ขอให้ผลการเรียนและคะแนนสอบรอบนี้สวยงามจนตัวเองยังต้องยิ้มแก้มปริ!'
+        },
+        {
+            title: 'การ์ดความสุขช่วงเทศกาล 🎄🎁',
+            message: 'ขอให้คริสต์มาสและปีใหม่นี้เต็มไปด้วยรอยยิ้ม เสียงหัวเราะ และข่าวดีที่รอคอย!'
+        },
+        {
+            title: 'การ์ดสายพักผ่อนคุณภาพ 😴💤',
+            message: 'สมองที่พักพอคือสมองที่เก่งที่สุด คืนนี้หลับสบาย พรุ่งนี้ตื่นมาทำข้อสอบแบบฟิตเต็มร้อย!'
+        },
+        {
+            title: 'การ์ดมิตรภาพแสนอบอุ่น 🤝❄️',
+            message: 'ขอให้เจอเพื่อนดี ๆ ครูดี ๆ และคนที่คอยส่งพลังบวกให้กันตลอดปีใหม่นี้เลยนะ!'
+        },
+        {
+            title: 'การ์ดจับเวลาเป๊ะปัง ⏱️🔥',
+            message: 'บริหารเวลาในห้องสอบได้ลงตัว มีเวลาเหลือทวนคำตอบครบทุกข้อแบบสบาย ๆ!'
+        },
+        {
+            title: 'การ์ดสติปัตตานีไม่มีหลุด 🧘‍♀️✨',
+            message: 'เจอโจทย์ยากก็ไม่ลน สูดหายใจลึก ๆ แล้วคำตอบดี ๆ จะค่อย ๆ ผุดขึ้นมาในหัวเอง!'
+        },
+        {
+            title: 'การ์ดโบนัสคะแนนเต็ม 💯🎉',
+            message: 'ครูดรีมเสกพรความเฮงให้แล้ว ขอให้ทำข้อสอบได้ลื่นปรื๊ด เก็บคะแนนเต็มกระเป๋า!'
+        },
+        {
+            title: 'การ์ดดาวนำโชคปีใหม่ 🌠🎆',
+            message: 'ขอให้ปีใหม่นี้ทุกความฝันที่ลงมือทำค่อย ๆ กลายเป็นจริงอย่างงดงามทีละก้าว!'
+        },
+        {
+            title: 'การ์ดหัวใจสายลุย 💪❤️',
+            message: 'เก่งขึ้นกว่าเมื่อวานวันละนิดก็สุดยอดแล้ว เชื่อมั่นในตัวเองเข้าไว้นะคนเก่ง!'
         }
     ];
 
     const WISH_STAR_BLESSINGS = [
         '🌠 ดาวตกแห่งพร: ขอให้ข้อที่อ่านออกสอบตรงเป๊ะทุกข้อ!',
-        '🌠 ดาวตกแห่งพร: ขอให้สมองปลอดโปร่ง ทำข้อสอบทันเวลาสบายๆ!',
+        '🌠 ดาวตกแห่งพร: ขอให้สมองปลอดโปร่ง ทำข้อสอบทันเวลาสบาย ๆ!',
         '🌠 ดาวตกแห่งพร: ขอให้สอบติดโรงเรียนในฝันที่ตั้งใจไว้นะ!',
-        '🌠 ดาวตกแห่งพร: ความพยายามไม่เคยทำร้ายใคร สู้ๆ นะคนเก่ง!'
+        '🌠 ดาวตกแห่งพร: ความพยายามไม่เคยทำร้ายใคร สู้ ๆ นะคนเก่ง!',
+        '🌠 ดาวตกแห่งพร: ขอให้ไม่โดนข้อสอบหลอก อ่านโจทย์ขาดทุกบรรทัด!',
+        '🌠 ดาวตกแห่งพร: คะแนนรอบนี้พุ่งสูงกว่าที่หวังไว้แน่นอน!',
+        '🌠 ดาวตกแห่งพร: ขอให้คริสต์มาสและปีใหม่มีแต่เรื่องดี ๆ เข้ามานะ!',
+        '🌠 ดาวตกแห่งพร: พักผ่อนให้เพียงพอ แล้วลุยสนามสอบอย่างมั่นใจ!',
+        '🌠 ดาวตกแห่งพร: ขอให้มีสติ แม่นยำ และยิ้มได้ทุกครั้งที่ออกจากห้องสอบ!',
+        '🌠 ดาวตกแห่งพร: เฮง ๆ ปัง ๆ ทั้งเรื่องเรียนและเรื่องความสุขตลอดปี!'
     ];
+
+    const KRUDREAM_RANDOM_WISHES = [
+        'Merry Christmas! ครูดรีมชุดแซนตี้ส่งพลังใจให้สอบปังทุกวิชานะ 🎅✨',
+        'ขอให้ข้อที่หนูอ่านมาออกตรงเป๊ะทุกข้อเลย! 💯',
+        'สวัสดีปีใหม่ล่วงหน้า เฮง ๆ เก่ง ๆ คะแนนพุ่งทะลุเป้า! 🎄🎉',
+        'เหนื่อยเมื่อไหร่ก็พักนะคนเก่ง ครูดรีมเชียร์อยู่ตรงนี้เสมอ 💖',
+        'ขอให้สมองโล่ง คิดเลขไว วิเคราะห์แม่น ไม่หลงช้อยส์หลอก! 🧠⚡',
+        'สแกนเก็บกล่องของขวัญจากซานต้าแล้วรับการ์ดคำอวยพรสุ่มกันเลย! 🎁',
+        'อย่าลืมดื่มน้ำและนอนหลับพักผ่อนให้พอด้วยนะ 💧😴',
+        'ขอให้ทุกความพยายามวันนี้กลายเป็นรอยยิ้มในวันประกาศผลนะ! 🌈',
+        'เชื่อมั่นในตัวเองเข้าไว้ ทำได้แน่นอน ครูดรีมฟันธง! ⭐',
+        'Merry Christmas & Happy New Year! ขอให้เจอแต่สิ่งดี ๆ ตลอดปี ❄️',
+        'ทำข้อสอบไม่ลน อ่านโจทย์ให้ครบ แล้วลุยอย่างมั่นใจได้เลย! 🔥',
+        'ถ้าเจอข้อลังเล ขอให้เซนส์แม่นจิ้มถูกข้อเลยนะ เพี้ยง! 🎯',
+        'ขอให้เวลาในห้องสอบพอดีเป๊ะ มีเวลาทวนครบทุกข้อ! ⏱️',
+        'วันนี้ขอให้เป็นวันที่สดใสและมีเรื่องให้ยิ้มได้เยอะ ๆ นะ 😊🎄'
+    ];
+    let lastRandomWishIdx = -1;
+    function pickRandomKruDreamWish() {
+        if (!KRUDREAM_RANDOM_WISHES.length) return 'Merry Christmas!';
+        let idx = Math.floor(Math.random() * KRUDREAM_RANDOM_WISHES.length);
+        if (KRUDREAM_RANDOM_WISHES.length > 1 && idx === lastRandomWishIdx) {
+            idx = (idx + 1) % KRUDREAM_RANDOM_WISHES.length;
+        }
+        lastRandomWishIdx = idx;
+        return KRUDREAM_RANDOM_WISHES[idx];
+    }
 
     // =========================================================================
     // ระบบสุ่มท่าทางโต้ตอบไม่ซ้ำ (Multi-Action Interactive Animation Engine)
@@ -1543,7 +1631,7 @@
             el.classList.remove('is-interacting');
         };
 
-        showCharacterBubble(customText || action.text, bubbleSide);
+        showCharacterBubble(customText || (characterKey === 'krudream' ? pickRandomKruDreamWish() : action.text), bubbleSide);
     }
 
     // 2. Canvas Physics Engine (หิมะตก + พายุหิมะ + แสงเหนือ + ดาวตก + ปาบอลหิมะ + ละอองดาวเมาส์)
@@ -2249,7 +2337,12 @@
             const messages = [
                 '🎄 KRUDREAM LAND ส่งความสุขให้คนเก่ง!',
                 '✨ ขอให้สอบติดโรงเรียนในฝันทุกคนนะ!',
-                '🎁 คลิกซานต้าแล้วรับกล่องคำทำนายเลย!'
+                '🎁 คลิกซานต้าแล้วรับกล่องคำอวยพรเลย!',
+                '💯 ขอให้คะแนนสอบรอบนี้เต็มกระเป๋า!',
+                '🎅 Merry Christmas & Happy New Year จ้า!',
+                '🧠 สมองปลอดโปร่ง อ่านโจทย์ขาดทุกข้อ!',
+                '🍀 โชคดี มีสติ ทำทันเวลาสบาย ๆ!',
+                '🌟 ความพยายามวันนี้จะส่งผลงดงามแน่นอน!'
             ];
             if (hour >= 0 && hour < 5) {
                 messages.push('🌙 ดึกแล้วอย่าลืมพักผ่อนนะคนเก่ง!');
@@ -2553,7 +2646,7 @@
         const bubble = document.createElement('div');
         bubble.id = 'kd-speech-bubble';
         bubble.className = 'kd-speech-bubble';
-        bubble.textContent = 'Merry Christmas! ขอให้ได้คะแนนเต็มทุกวิชาเลยนะ!';
+        bubble.textContent = pickRandomKruDreamWish();
         stage.appendChild(bubble);
 
         document.body.appendChild(stage);
@@ -2749,7 +2842,7 @@
 
         clearTimeout(welcomeBubbleTimer);
         welcomeBubbleTimer = setTimeout(() => {
-            showCharacterBubble('Merry Christmas! ครูดรีมเป็นกำลังใจให้นะ!', 'right');
+            showCharacterBubble(pickRandomKruDreamWish(), 'right');
         }, 1200);
 
         resizeHandler = () => {
