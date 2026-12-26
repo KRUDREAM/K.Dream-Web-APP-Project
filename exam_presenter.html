@@ -316,10 +316,28 @@
 
     function getAttemptDisplayName(att, idx = 1) {
       const prof = resolveProfile(att);
-      const raw = (prof && (prof.full_name || prof.nickname || prof.username)) || att.student_name || att.username || '';
+      const base = (prof && (prof.full_name || prof.username)) || att.student_name || att.username || '';
+      const nick = (prof && (prof.nickname || prof.nick_name || '')).toString().trim();
       const isMe = isAttemptMine(att);
-      if (!isStudentView || isMe) return raw || `ผู้เข้าสอบ #${idx}`;
-      return maskThaiName(raw, idx);
+      if (!isStudentView || isMe) {
+        if (!base && nick) return nick;
+        if (!base) return `ผู้เข้าสอบ #${idx}`;
+        return (nick && !base.includes(nick)) ? `${base} (${nick})` : base;
+      }
+      return maskThaiName(base || nick, idx);
+    }
+
+    // Essential screen-share-safe metadata shown beneath the name (school • grade/classroom only; NO email/phone/ID)
+    function getAttemptMetaLine(att) {
+      const isMe = isAttemptMine(att);
+      if (isStudentView && !isMe) return '';
+      const prof = resolveProfile(att) || {};
+      const parts = [];
+      const school = String(prof.school || prof.school_name || prof.institution || att.school || '').trim();
+      const grade = String(prof.grade_level || prof.grade || prof.classroom || prof.class_room || prof.level || '').trim();
+      if (school) parts.push(school);
+      if (grade) parts.push(grade);
+      return parts.join(' • ');
     }
 
     function isAttemptSubmitted(a) {
@@ -419,7 +437,10 @@
           return `
             <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl border text-xs ${isMe ? 'bg-sky-500/20 border-sky-400' : 'bg-emerald-500/12 border-emerald-400/35'}">
               <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
-              <span class="font-bold text-white">${esc(name)}${isMe ? ' <span class="text-[9.5px] text-sky-300">(คุณ)</span>' : ''}</span>
+              <div class="leading-tight">
+                <span class="font-bold text-white">${esc(name)}${isMe ? ' <span class="text-[9.5px] text-sky-300">(คุณ)</span>' : ''}</span>
+                ${getAttemptMetaLine(a) ? `<div class="text-[9.5px] text-slate-300/80 font-normal">${esc(getAttemptMetaLine(a))}</div>` : ''}
+              </div>
               <span class="text-emerald-300 font-semibold tabular-nums text-[11px]" data-elapsed-start="${startMs}">${startMs ? fmtDuration((Date.now() - startMs)/1000) : 'กำลังทำ'}</span>
             </div>`;
         }).join('');
@@ -494,8 +515,11 @@
           return `
             <tr class="rank-row transition ${isMe ? 'my-row' : ''} ${isStudentView ? '' : 'cursor-pointer'}" ${isStudentView ? '' : `data-att-id="${esc(r.id)}"`}>
               <td class="px-4 py-3 text-center text-base">${medal}</td>
-              <td class="px-4 py-3 font-bold text-white">
-                ${esc(name)} ${isMe ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-sky-500/35 text-sky-200 text-[9.5px] font-extrabold">คุณ</span>' : ''}
+              <td class="px-4 py-3">
+                <div class="font-bold text-white leading-snug">
+                  ${esc(name)} ${isMe ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-sky-500/35 text-sky-200 text-[9.5px] font-extrabold">คุณ</span>' : ''}
+                </div>
+                ${getAttemptMetaLine(r) ? `<div class="text-[10.5px] text-slate-400 font-normal mt-0.5 flex items-center gap-1"><i class="fa-solid fa-school text-[9px] text-sky-400/75"></i><span>${esc(getAttemptMetaLine(r))}</span></div>` : ''}
               </td>
               <td class="px-4 py-3 text-right font-extrabold text-amber-400">${getAttemptScore(r)}</td>
               <td class="px-4 py-3 text-right text-sky-300 font-semibold tabular-nums">${usedSec < 900000 ? fmtDuration(usedSec) : '-'}</td>
@@ -1010,7 +1034,7 @@
       const att = rawAttempts.find(a => String(a.id) === String(attId));
       if (!att) return;
       document.getElementById('ansModalTitle').textContent = `กระดาษคำตอบ: ${getAttemptDisplayName(att)}`;
-      document.getElementById('ansModalSub').textContent = `คะแนน ${getAttemptScore(att)} • ใช้เวลา ${fmtDuration(parseTimeSpent(att))} • ส่งเมื่อ ${fmtThaiDateTime(att.submitted_at || att.completed_at || att.submission_time)}`;
+      const _metaLine = getAttemptMetaLine(att); document.getElementById('ansModalSub').textContent = `${_metaLine ? _metaLine + ' • ' : ''}คะแนน ${getAttemptScore(att)} • ใช้เวลา ${fmtDuration(parseTimeSpent(att))} • ส่งเมื่อ ${fmtThaiDateTime(att.submitted_at || att.completed_at || att.submission_time)}`;
       const body = document.getElementById('ansModalBody');
       body.innerHTML = '<p class="text-slate-400 text-center py-6"><i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังโหลดกระดาษคำตอบ...</p>';
       document.getElementById('ansModal').classList.remove('hidden');
