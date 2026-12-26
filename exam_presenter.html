@@ -108,8 +108,8 @@
             <span id="closeTimeText"><i class="fa-regular fa-flag text-rose-300 mr-1"></i>ปิดสอบ: -</span>
           </div>
         </div>
-        <div class="hidden sm:block w-32 h-32 md:w-36 md:h-36 shrink-0 mascot-float relative z-10">
-          <img src="krudream_mascot.png" alt="ครูดรีม" class="w-full h-full object-contain drop-shadow-2xl" />
+        <div class="hidden sm:block w-36 h-36 md:w-44 md:h-44 shrink-0 mascot-float relative z-10">
+          <img src="krudream_angel_samurai.png" alt="ครูดรีมนางฟ้าซามูไร" class="w-full h-full object-contain drop-shadow-[0_10px_28px_rgba(56,189,248,0.45)]" />
         </div>
       </div>
 
@@ -535,8 +535,11 @@
         qLabels.push(`ข้อ ${qNum}`);
         let ok = 0, tot = 0;
         list.forEach(a => {
-          const rec = (answersByAttempt[String(a.id)] || {})[String(q.id)];
-          if (rec) { tot++; if (rec.is_correct === true) ok++; }
+          const ansMap = answersByAttempt[String(a.id)] || {};
+          const rec = ansMap[String(q.id)] || null;
+          const rawAns = extractStudentAnswerExact(a, q, idx, ansMap);
+          const match = isAnswerMatchCorrect(rawAns, rec, q);
+          if (match !== null) { tot++; if (match === true) ok++; }
         });
         qPcts.push(tot > 0 ? Math.round((ok / tot) * 100) : 0);
         qDetails.push(String(q.question_text || q.question || '').replace(/<[^>]+>/g, '').slice(0, 60));
@@ -561,53 +564,271 @@
       });
     }
 
+    function safeJsonParse(val, fallback = null) {
+      if (val === undefined || val === null || val === '') return fallback;
+      if (typeof val === 'object') return val;
+      if (typeof val !== 'string') return fallback;
+      try { return JSON.parse(val); } catch (_) { return fallback; }
+    }
+
+    function isPassageHeaderQuestion(q) {
+      if (!q) return false;
+      const t = String(q.question_type || q.type || '').toLowerCase();
+      return t === 'passage' || t === 'passage_header' || t === 'section' || t === 'group_header' || q.is_passage === true;
+    }
+
+    function getChoiceLabelsForExam(examObj) {
+      const formatType = examObj?.choice_format || 'num';
+      if (formatType === 'th_num') return ['ก', 'ข', 'ค', 'ง', 'จ', 'ฉ', 'ช', 'ซ', 'ฌ', 'ญ'];
+      if (formatType === 'upper') return ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+      if (formatType === 'lower') return ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
+      return ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+    }
+
+    function getOptionsArray(q) {
+      let raw = q?.choices !== undefined && q?.choices !== null ? q.choices : q?.options;
+      if (typeof raw === 'string') {
+        const s = raw.trim();
+        if (s.startsWith('[') || s.startsWith('{')) raw = safeJsonParse(s, []);
+        else if (s.includes('|||')) raw = s.split('|||').map(x => x.trim());
+        else if (s.includes('\n')) raw = s.split('\n').map(x => x.trim()).filter(Boolean);
+        else raw = [];
+      }
+      if (Array.isArray(raw)) {
+        return raw.map(item => {
+          if (item && typeof item === 'object') return String(item.text ?? item.label ?? item.content ?? item.value ?? JSON.stringify(item));
+          return String(item ?? '');
+        });
+      }
+      if (raw && typeof raw === 'object') {
+        return Object.values(raw).map(item => (item && typeof item === 'object') ? String(item.text ?? item.label ?? item.content ?? item.value ?? JSON.stringify(item)) : String(item ?? ''));
+      }
+      return [];
+    }
+
+    function sortQuestionsInOrder(qs) {
+      return [...(qs || [])].sort((a, b) => {
+        const na = Number(a.question_number ?? a.order_index ?? a.sort_order ?? 99999);
+        const nb = Number(b.question_number ?? b.order_index ?? b.sort_order ?? 99999);
+        if (na !== nb) return na - nb;
+        return String(a.id || '').localeCompare(String(b.id || ''));
+      });
+    }
+
+    // Mirrors admin_analytics_detail.html extractStudentAnswer 1-to-1!
+    function extractStudentAnswerExact(att, q, index, ansMap = null) {
+      if (!att) return null;
+      const qType = String(q.resolved_question_type || q.question_type || q.type || '').toLowerCase();
+      const isEssay = ['essay', 'long_answer', 'paragraph', 'open_ended', 'file_upload', 'drawing', 'manual', 'subjective'].includes(qType);
+      const isBlankOrSlot = ['fill_blank', 'fill_in_blank', 'short_answer', 'matching', 'ordering', 'multi_blank'].includes(qType);
+
+      const attemptAnswersMap = ansMap || (att.id ? answersByAttempt[String(att.id)] : null);
+      if (attemptAnswersMap && attemptAnswersMap[String(q.id)]) {
+        const row = attemptAnswersMap[String(q.id)];
+        if (isEssay && row.subjective_answer !== null && row.subjective_answer !== undefined && String(row.subjective_answer).trim() !== '') {
+          return row.subjective_answer;
+        }
+        if (isBlankOrSlot && row.subjective_answer !== null && row.subjective_answer !== undefined && String(row.subjective_answer).trim() !== '') {
+          const s = String(row.subjective_answer).trim();
+          if ((s.startsWith('[') && s.endsWith(']')) || (s.startsWith('{') && s.endsWith('}'))) {
+            const parsed = safeJsonParse(s, null);
+            if (parsed !== null) return parsed;
+          }
+          return s;
+        }
+        if (row.student_answers !== undefined && row.student_answers !== null && row.student_answers !== '') {
+          return row.student_answers;
+        }
+        if (row.answer_text !== undefined && row.answer_text !== null && String(row.answer_text).trim() !== '') {
+          return row.answer_text;
+        }
+        if (!isEssay && row.selected_option_index !== null && row.selected_option_index !== undefined && String(row.selected_option_index).trim() !== '') {
+          const sel = String(row.selected_option_index).trim();
+          if ((sel.startsWith('[') && sel.endsWith(']')) || (sel.startsWith('{') && sel.endsWith('}'))) {
+            const parsed = safeJsonParse(sel, null);
+            if (parsed !== null) return parsed;
+          }
+          return row.selected_option_index;
+        }
+        if (row.selected_option !== undefined && row.selected_option !== null && String(row.selected_option).trim() !== '') {
+          return row.selected_option;
+        }
+        if (row.selected_answer !== undefined && row.selected_answer !== null && String(row.selected_answer).trim() !== '') {
+          return row.selected_answer;
+        }
+        if (row.answer !== undefined && row.answer !== null && String(row.answer).trim() !== '') {
+          return row.answer;
+        }
+        if (row.subjective_answer !== undefined && row.subjective_answer !== null && String(row.subjective_answer).trim() !== '') {
+          return row.subjective_answer;
+        }
+        if (row.user_answer !== undefined && row.user_answer !== null && String(row.user_answer).trim() !== '') {
+          return row.user_answer;
+        }
+        if (row.choice !== undefined && row.choice !== null && String(row.choice).trim() !== '') {
+          return row.choice;
+        }
+        if (row.response !== undefined && row.response !== null && String(row.response).trim() !== '') {
+          return row.response;
+        }
+      }
+
+      let raw = att.answer_saved || att.answers || att.user_answers || att.student_answers || att.responses;
+      if (!raw) return null;
+      if (typeof raw === 'string') {
+        raw = safeJsonParse(raw, null);
+        if (!raw) return null;
+      }
+
+      let val = null;
+      if (typeof raw === 'object' && raw !== null) {
+        if (q.id !== undefined && raw[q.id] !== undefined) val = raw[q.id];
+        else if (q.id !== undefined && raw[String(q.id)] !== undefined) val = raw[String(q.id)];
+        else if (q.question_id !== undefined && raw[q.question_id] !== undefined) val = raw[q.question_id];
+        else if (q.question_number !== undefined) {
+          if (raw[q.question_number] !== undefined) val = raw[q.question_number];
+          else if (raw[String(q.question_number)] !== undefined) val = raw[String(q.question_number)];
+          else if (raw[`q${q.question_number}`] !== undefined) val = raw[`q${q.question_number}`];
+        }
+        if (val === null || val === undefined) {
+          if (Array.isArray(raw) && raw[index] !== undefined) val = raw[index];
+          else if (!Array.isArray(raw)) {
+            const keys = Object.keys(raw);
+            if (keys[index] !== undefined) val = raw[keys[index]];
+          }
+        }
+      }
+      return val !== null && val !== undefined && val !== '' ? val : null;
+    }
+
+    function formatAnswerDisplay(rawAns, q, choiceLabels) {
+      if (rawAns === null || rawAns === undefined || rawAns === '') return 'ไม่ได้ตอบ';
+      const opts = getOptionsArray(q);
+      const fmtOne = (item) => {
+        const s = String(item).trim();
+        if (opts.length > 0 && /^\d+$/.test(s)) {
+          const n = Number(s);
+          // Match admin_analytics_detail: check 0-based index when in range, else 1-based
+          if (n >= 0 && n < opts.length) {
+            const lbl = choiceLabels[n] || String(n + 1);
+            const txt = String(opts[n] || '').replace(/<[^>]+>/g, '').trim();
+            return txt ? `${lbl}. ${txt}` : `ตัวเลือก ${lbl}`;
+          }
+          if (n >= 1 && n <= opts.length) {
+            const lbl = choiceLabels[n - 1] || String(n);
+            const txt = String(opts[n - 1] || '').replace(/<[^>]+>/g, '').trim();
+            return txt ? `${lbl}. ${txt}` : `ตัวเลือก ${lbl}`;
+          }
+        }
+        return s;
+      };
+      if (Array.isArray(rawAns)) return rawAns.map(fmtOne).join(', ');
+      if (typeof rawAns === 'object') return JSON.stringify(rawAns);
+      return fmtOne(rawAns);
+    }
+
+    function isAnswerMatchCorrect(rawUserAns, row, q) {
+      if (row && typeof row.is_correct === 'boolean') return row.is_correct;
+      const correctRaw = q?.correct_answer ?? q?.answer ?? q?.key ?? q?.solution ?? null;
+      if (String(correctRaw || '').trim().toUpperCase() === 'BONUS_ALL') return true;
+      if (rawUserAns === null || rawUserAns === undefined || rawUserAns === '' || correctRaw === null || correctRaw === undefined || correctRaw === '') return null;
+      const u = String(Array.isArray(rawUserAns) ? rawUserAns.join(',') : rawUserAns).trim().toLowerCase();
+      const c = String(Array.isArray(correctRaw) ? correctRaw.join(',') : correctRaw).trim().toLowerCase();
+      return u === c;
+    }
+
     async function openAnswerModal(attId) {
       if (isStudentView) return;
       const att = rawAttempts.find(a => String(a.id) === String(attId));
       if (!att) return;
       document.getElementById('ansModalTitle').textContent = `กระดาษคำตอบ: ${getAttemptDisplayName(att)}`;
-      document.getElementById('ansModalSub').textContent = `คะแนน ${getAttemptScore(att)} • ใช้เวลา ${fmtDuration(parseTimeSpent(att))} • ส่งเมื่อ ${fmtThaiDateTime(att.submitted_at || att.completed_at)}`;
+      document.getElementById('ansModalSub').textContent = `คะแนน ${getAttemptScore(att)} • ใช้เวลา ${fmtDuration(parseTimeSpent(att))} • ส่งเมื่อ ${fmtThaiDateTime(att.submitted_at || att.completed_at || att.submission_time)}`;
       const body = document.getElementById('ansModalBody');
       body.innerHTML = '<p class="text-slate-400 text-center py-6"><i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังโหลดกระดาษคำตอบ...</p>';
       document.getElementById('ansModal').classList.remove('hidden');
 
       let ansMap = answersByAttempt[String(att.id)] || {};
-      // Always try a fresh direct fetch if cache is empty!
       if (Object.keys(ansMap).length === 0) {
-        const { data } = await mySupabase.from('exam_answers').select('*').eq('attempt_id', att.id);
-        ansMap = {};
-        (data || []).forEach(r => { ansMap[String(r.question_id)] = r; });
-        answersByAttempt[String(att.id)] = ansMap;
+        try {
+          const { data, error } = await mySupabase.from('exam_answers').select('*').eq('attempt_id', att.id);
+          if (error) console.warn('exam_answers single fetch error:', error);
+          ansMap = {};
+          (data || []).forEach(r => { ansMap[String(r.question_id)] = r; });
+          answersByAttempt[String(att.id)] = ansMap;
+        } catch (e) {
+          console.warn('exam_answers fetch failed:', e);
+        }
       }
 
-      const embedded = att.answers || att.student_answers || att.responses || att.user_answers || att.answer_saved || null;
-      const rows = Object.values(ansMap);
+      const sortedQs = sortQuestionsInOrder(questions).filter(q => !isPassageHeaderQuestion(q));
+      const choiceLabels = getChoiceLabelsForExam(examInfo);
 
-      if (rows.length > 0) {
-        body.innerHTML = rows.map((ar, idx) => {
-          const q = questions.find(x => String(x.id) === String(ar.question_id)) || {};
-          const ok = ar.is_correct === true;
-          const val = ar.selected_answer ?? ar.student_answer ?? ar.selected_option ?? ar.user_answer ?? ar.answer_text ?? ar.answer ?? ar.choice ?? ar.response ?? '-';
-          const qTxt = String(q.question_text || q.question || '').replace(/<[^>]+>/g, '').slice(0, 120);
+      if (sortedQs.length > 0) {
+        let answeredCount = 0;
+        const cardsHtml = sortedQs.map((q, idx) => {
+          const row = ansMap[String(q.id)] || null;
+          const rawUserAns = extractStudentAnswerExact(att, q, idx, ansMap);
+          const hasAns = rawUserAns !== null && rawUserAns !== undefined && String(rawUserAns).trim() !== '';
+          if (hasAns) answeredCount++;
+
+          const correctRes = isAnswerMatchCorrect(rawUserAns, row, q);
+          const qType = String(q.question_type || q.type || '').toLowerCase();
+          const isEssay = ['essay', 'long_answer', 'paragraph', 'open_ended', 'file_upload', 'drawing', 'manual', 'subjective'].includes(qType);
+
+          let badgeCls = 'bg-slate-700/60 text-slate-300';
+          let badgeTxt = hasAns ? (isEssay ? 'รอตรวจ/อัตนัย' : 'ตอบแล้ว') : 'ไม่ได้ตอบ';
+          let borderCls = 'border-slate-800';
+          if (correctRes === true) { badgeCls = 'bg-emerald-500/20 text-emerald-400'; badgeTxt = 'ถูกต้อง'; borderCls = 'border-emerald-500/40'; }
+          else if (correctRes === false) { badgeCls = 'bg-rose-500/20 text-rose-400'; badgeTxt = 'ผิด'; borderCls = 'border-rose-500/35'; }
+
+          const rowScore = row && (row.score ?? row.earned_score ?? row.graded_score ?? null);
+          const qMax = q.score ?? q.points ?? 1;
+          const scoreTag = rowScore !== null && rowScore !== undefined && rowScore !== ''
+            ? `<span class="text-[10px] font-bold text-amber-300 mr-1.5">${esc(rowScore)}/${esc(qMax)} คะแนน</span>` : '';
+
+          const qTxt = String(q.question_text || q.question || '').replace(/<[^>]+>/g, '').trim();
+          const stuDisp = formatAnswerDisplay(rawUserAns, q, choiceLabels);
+          const correctRaw = q.correct_answer ?? q.answer ?? q.key ?? q.solution ?? null;
+          const corrDisp = (correctRaw !== null && correctRaw !== undefined && String(correctRaw).trim() !== '' && !isEssay)
+            ? formatAnswerDisplay(correctRaw, q, choiceLabels) : null;
+
           return `
-            <div class="rounded-2xl bg-slate-950 border ${ok ? 'border-emerald-500/40' : 'border-slate-800'} p-3">
-              <div class="flex items-center justify-between mb-1">
+            <div class="rounded-2xl bg-slate-950 border ${borderCls} p-3.5 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
                 <span class="font-extrabold text-sky-300">ข้อ ${q.question_number || q.order_index || idx + 1}</span>
-                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${ok ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">${ok ? 'ถูกต้อง' : 'ผิด/รอตรวจ'}</span>
+                <div class="flex items-center">
+                  ${scoreTag}
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${badgeCls}">${badgeTxt}</span>
+                </div>
               </div>
-              ${qTxt ? `<p class="text-slate-400 text-[11px] mb-1">${esc(qTxt)}</p>` : ''}
-              <p class="text-white font-semibold">คำตอบนักเรียน: ${esc(typeof val === 'object' ? JSON.stringify(val) : val)}</p>
+              ${qTxt ? `<p class="text-slate-300 text-[11.5px] leading-relaxed">${esc(qTxt.slice(0, 220))}${qTxt.length > 220 ? '…' : ''}</p>` : ''}
+              <p class="text-white font-semibold text-xs">
+                <span class="text-slate-400 font-normal">คำตอบนักเรียน:</span> ${esc(stuDisp)}
+              </p>
+              ${corrDisp ? `<p class="text-emerald-300/90 text-[11px] font-medium"><span class="text-slate-400 font-normal">เฉลย:</span> ${esc(corrDisp)}</p>` : ''}
             </div>`;
         }).join('');
-      } else if (embedded && typeof embedded === 'object') {
-        const entries = Array.isArray(embedded) ? embedded.map((v, i) => [i + 1, v]) : Object.entries(embedded);
-        body.innerHTML = entries.map(([k, v], idx) => `
-          <div class="rounded-2xl bg-slate-950 border border-slate-800 p-3 flex items-center justify-between gap-3">
-            <span class="font-bold text-sky-300">ข้อ ${esc(idx + 1)}</span>
-            <span class="text-white font-semibold">${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span>
-          </div>`).join('') || '<p class="text-slate-400 text-center py-6">ไม่พบคำตอบรายข้อ</p>';
+
+        const metaNote = answeredCount === 0
+          ? `<div class="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-[11px] text-amber-200 mb-2">พบโจทย์ ${sortedQs.length} ข้อ แต่ยังไม่พบคำตอบในตาราง <code>exam_answers</code> หรือฟิลด์ <code>answer_saved</code> ของรอบนี้ (Attempt ID: ${esc(att.id)})</div>`
+          : `<div class="text-[11px] text-slate-400 mb-2">ตอบแล้ว <strong class="text-white">${answeredCount}</strong> / ${sortedQs.length} ข้อ</div>`;
+        body.innerHTML = metaNote + cardsHtml;
+        return;
+      }
+
+      // Fallback when questions list is empty
+      const rows = Object.values(ansMap);
+      if (rows.length > 0) {
+        body.innerHTML = rows.map((ar, idx) => {
+          const val = ar.subjective_answer ?? ar.student_answers ?? ar.answer_text ?? ar.selected_option_index ?? ar.selected_option ?? ar.selected_answer ?? ar.answer ?? '-';
+          return `
+            <div class="rounded-2xl bg-slate-950 border border-slate-800 p-3 flex items-center justify-between gap-3">
+              <span class="font-bold text-sky-300">ข้อ ${idx + 1}</span>
+              <span class="text-white font-semibold">${esc(typeof val === 'object' ? JSON.stringify(val) : val)}</span>
+            </div>`;
+        }).join('');
       } else {
-        body.innerHTML = '<p class="text-slate-400 text-center py-6">ไม่พบคำตอบรายข้อในรอบนี้ (ยังไม่มีบันทึกใน exam_answers หรือฟิลด์ answers)</p>';
+        body.innerHTML = '<p class="text-slate-400 text-center py-6">ไม่พบโจทย์และคำตอบรายข้อในรอบนี้</p>';
       }
     }
 
