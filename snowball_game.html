@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KRUDREAM LAND | Snowball World Tour Game Mode</title>
+  <link rel="icon" type="image/jpeg" href="logo.jpg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Prompt', 'sans-serif'] },
+          colors: { primary: '#0284c7', darkbg: '#020617', darkinput: '#0f172a' }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; user-select: none; }
+    body { font-family: 'Prompt', sans-serif; background: #020617; color: #f8fafc; overflow: hidden; }
+    .scene-bg {
+      position: absolute; inset: -4%;
+      background-size: cover; background-position: center;
+      transition: opacity 0.8s ease;
+      animation: panView 18s ease-in-out infinite alternate;
+      filter: brightness(0.78) saturate(1.12);
+    }
+    @keyframes panView {
+      0% { transform: scale(1.06) translate(-1.5%, -0.5%); }
+      100% { transform: scale(1.10) translate(1.5%, 0.5%); }
+    }
+    .glass-hud {
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+    }
+    .kru-target {
+      position: absolute;
+      width: 118px;
+      height: 118px;
+      transform: translate(-50%, -50%) scale(1);
+      transition: left 0.28s cubic-bezier(.22,.8,.36,1), top 0.28s cubic-bezier(.22,.8,.36,1), transform 0.16s ease, opacity 0.18s ease;
+      cursor: crosshair;
+      z-index: 25;
+      touch-action: manipulation;
+    }
+    .kru-target img {
+      width: 100%; height: 100%; object-fit: contain;
+      filter: drop-shadow(0 12px 18px rgba(0,0,0,0.55));
+      pointer-events: none;
+    }
+    .kru-target.hit-shake { animation: hitRecoil 0.28s ease; }
+    @keyframes hitRecoil {
+      0% { transform: translate(-50%, -50%) scale(1.15) rotate(-10deg); }
+      40% { transform: translate(-50%, -50%) scale(0.86) rotate(12deg); }
+      100% { transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+    }
+    .kru-target.dodge-poof { opacity: 0; transform: translate(-50%, -50%) scale(0.35) rotate(18deg); }
+    .snowball-proj {
+      position: fixed;
+      width: 34px; height: 34px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 32% 30%, #ffffff 0%, #e0f2fe 58%, #93c5fd 100%);
+      box-shadow: 0 0 18px rgba(186,230,253,0.95), 0 8px 18px rgba(0,0,0,0.35);
+      pointer-events: none;
+      z-index: 40;
+      transform: translate(-50%, -50%);
+    }
+    .float-pop {
+      position: fixed;
+      pointer-events: none;
+      z-index: 45;
+      font-weight: 800;
+      text-shadow: 0 3px 12px rgba(0,0,0,0.65);
+      animation: floatUp 0.78s cubic-bezier(.16,.84,.44,1) forwards;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, -10%) scale(0.8); }
+      25% { opacity: 1; transform: translate(-50%, -45%) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -125%) scale(0.95); }
+    }
+    .splat-dot {
+      position: fixed; border-radius: 9999px; pointer-events: none; z-index: 38;
+      background: radial-gradient(circle, #ffffff 35%, #bae6fd 100%);
+      animation: splatBurst 0.45s ease-out forwards;
+    }
+    @keyframes splatBurst {
+      0% { opacity: 1; transform: translate(0, 0) scale(1); }
+      100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.2); }
+    }
+    .shake-arena { animation: arenaShake 0.18s ease; }
+    @keyframes arenaShake {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-5px, 3px); }
+      75% { transform: translate(5px, -3px); }
+    }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden relative bg-darkbg">
+
+  <!-- World Street-View Backgrounds -->
+  <div id="arena" class="relative w-full h-full overflow-hidden cursor-crosshair">
+    <div id="bgA" class="scene-bg opacity-100"></div>
+    <div id="bgB" class="scene-bg opacity-0"></div>
+    <!-- Subtle vignette for crisp readability -->
+    <div class="absolute inset-0 bg-gradient-to-b from-slate-950/55 via-transparent to-slate-950/75 pointer-events-none z-10"></div>
+
+    <!-- Top HUD -->
+    <div class="absolute top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 flex-wrap">
+      <div class="flex items-center gap-2">
+        <a id="backBtn" href="student.html" class="glass-hud h-10 px-3 rounded-xl text-xs font-bold text-slate-200 hover:text-white flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-arrow-left"></i> <span class="hidden sm:inline">กลับหน้าหลัก</span>
+        </a>
+        <div class="glass-hud h-10 px-3 rounded-xl flex items-center gap-2 text-xs font-bold">
+          <i class="fa-solid fa-location-dot text-rose-400"></i>
+          <span id="locationLabel" class="text-sky-200 max-w-[140px] sm:max-w-none truncate">Tokyo, Japan</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <div class="glass-hud h-10 px-3.5 rounded-xl flex items-center gap-1.5 text-sm font-extrabold text-amber-400">
+          <i class="fa-solid fa-star"></i> <span id="scoreVal">0</span>
+        </div>
+        <div class="glass-hud h-10 px-3 rounded-xl flex items-center gap-1.5 text-xs font-extrabold text-emerald-300">
+          <i class="fa-solid fa-fire"></i> x<span id="comboVal">0</span>
+        </div>
+        <div id="timerBox" class="glass-hud h-10 px-3.5 rounded-xl flex items-center gap-1.5 text-sm font-extrabold text-sky-300">
+          <i class="fa-solid fa-stopwatch"></i> <span id="timerVal">60</span>s
+        </div>
+        <button id="muteBtn" type="button" class="glass-hud w-10 h-10 rounded-xl text-slate-200 hover:text-white flex items-center justify-center" title="เปิด/ปิดเสียง">
+          <i id="muteIcon" class="fa-solid fa-volume-high text-sm"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Kru Dream Dodging Target -->
+    <div id="kruTarget" class="kru-target hidden" style="left:50%; top:55%;">
+      <!-- Circular Escape Countdown Ring -->
+      <div class="absolute -top-9 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-950/85 border border-sky-400/50 text-[10px] font-extrabold text-sky-200 whitespace-nowrap shadow-lg">
+        <span id="dodgeLabel">หนีใน 2.5s</span>
+      </div>
+      <div class="w-full h-1.5 rounded-full bg-slate-950/80 overflow-hidden mb-0.5 -mt-1.5 border border-white/15">
+        <div id="dodgeBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-75" style="width:100%"></div>
+      </div>
+      <img src="krudream_mascot.png" alt="ครูดรีม" draggable="false" />
+    </div>
+
+    <!-- Bottom Hint Pill during play -->
+    <div id="playHint" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-30 glass-hud px-4 py-1.5 rounded-full text-[11px] font-semibold text-sky-100 pointer-events-none whitespace-nowrap">
+      คลิก/แตะปา Snowball ใส่ครูดรีมให้ทันก่อนครูดรีมหนี!
+    </div>
+  </div>
+
+  <!-- START OVERLAY -->
+  <div id="startOverlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm overflow-y-auto">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900/95 border border-sky-400/35 p-6 shadow-2xl text-center">
+      <div class="w-28 h-28 mx-auto -mt-14 mb-2 drop-shadow-2xl">
+        <img src="krudream_mascot.png" alt="ครูดรีม" class="w-full h-full object-contain" />
+      </div>
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/40 text-sky-300 text-[11px] font-extrabold mb-2">
+        <i class="fa-solid fa-snowflake"></i> KRUDREAM LAND • GAME MODE
+      </span>
+      <h1 class="text-2xl font-extrabold text-white mb-1">ปา Snowball รอบโลก!</h1>
+      <p class="text-xs text-slate-300 mb-4 leading-relaxed">
+        จับเวลา <span class="text-amber-400 font-bold">60 วินาที</span> ปาบอลหิมะใส่ครูดรีมตามสถานที่ดังรอบโลก<br />
+        ระวัง! ครูดรีมมีหลบเหลี่ยมและจับเวลาหนีตลอดนะ!
+      </p>
+
+      <div class="text-left mb-4">
+        <label class="block text-[11px] font-bold text-slate-300 mb-1">ชื่อเล่นสำหรับตารางอันดับ (Leaderboard)</label>
+        <input id="playerNameInput" type="text" maxlength="24" placeholder="เช่น น้องมิว / พี่ไนน์"
+          class="w-full h-11 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-400 focus:outline-none px-3.5 text-sm font-bold text-white" />
+      </div>
+
+      <button id="startBtn" type="button"
+        class="w-full h-12 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-extrabold text-base shadow-lg shadow-sky-500/30 transition active:scale-[0.98] flex items-center justify-center gap-2 mb-4">
+        <i class="fa-solid fa-play"></i> เริ่มเล่นเลย!
+      </button>
+
+      <!-- Leaderboard Preview -->
+      <div class="rounded-2xl bg-slate-950/80 border border-slate-800 p-3 text-left">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-extrabold text-amber-400 flex items-center gap-1.5">
+            <i class="fa-solid fa-trophy"></i> Top 5 อันดับสูงสุด
+          </span>
+          <span id="lbStatusStart" class="text-[10px] text-slate-400">กำลังโหลด...</span>
+        </div>
+        <div id="lbListStart" class="flex flex-col gap-1.5 text-xs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER OVERLAY -->
+  <div id="endOverlay" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md overflow-y-auto">
+    <div class="w-full max-w-md rounded-3xl bg-slate-900/95 border border-sky-400/40 p-6 shadow-2xl text-center">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-400/40 text-amber-400 text-2xl mb-2">
+        <i class="fa-solid fa-trophy"></i>
+      </div>
+      <h2 class="text-2xl font-extrabold text-white mb-0.5">หมดเวลาแล้ว!</h2>
+      <p id="saveStatus" class="text-[11px] text-emerald-400 font-semibold mb-4">กำลังบันทึกคะแนน...</p>
+
+      <div class="grid grid-cols-3 gap-2 mb-4">
+        <div class="rounded-2xl bg-slate-950 border border-slate-800 p-2.5">
+          <p class="text-[10px] text-slate-400">คะแนนรวม</p>
+          <p id="finalScore" class="text-xl font-extrabold text-amber-400">0</p>
+        </div>
+        <div class="rounded-2xl bg-slate-950 border border-slate-800 p-2.5">
+          <p class="text-[10px] text-slate-400">ปาโดน</p>
+          <p id="finalHits" class="text-xl font-extrabold text-sky-400">0</p>
+        </div>
+        <div class="rounded-2xl bg-slate-950 border border-slate-800 p-2.5">
+          <p class="text-[10px] text-slate-400">ความแม่นยำ</p>
+          <p id="finalAcc" class="text-xl font-extrabold text-emerald-400">0%</p>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-slate-950/85 border border-slate-800 p-3 text-left mb-4 max-h-52 overflow-y-auto">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-extrabold text-amber-400 flex items-center gap-1.5">
+            <i class="fa-solid fa-crown"></i> Leaderboard Top 10
+          </span>
+          <span id="lbSourceEnd" class="text-[10px] text-slate-400">Supabase</span>
+        </div>
+        <div id="lbListEnd" class="flex flex-col gap-1.5 text-xs"></div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <button id="replayBtn" type="button"
+          class="h-11 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-extrabold text-sm shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2">
+          <i class="fa-solid fa-rotate-right"></i> เล่นอีกครั้ง
+        </button>
+        <a id="endBackBtn" href="student.html"
+          class="h-11 rounded-2xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-sm flex items-center justify-center gap-2">
+          <i class="fa-solid fa-house"></i> กลับหน้าหลัก
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SUPABASE CONFIG (เดียวกับ theme_manager.js ในโปรเจกต์)
+    // =========================================================================
+    const SUPABASE_URL = 'https://fvsofdlmpnoeeqcpioeu.supabase.co';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ2c29mZGxtcG5vZWVxY3Bpb2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE4NjMwMjEsImV4cCI6MjEwNzQzOTAyMX0.U5nHS_fNHFlgR2rTSu0TrXVn_iIrEkvouHHD0zD4zaw';
+    const sb = (window.supabase && window.supabase.createClient) ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+    const LOCAL_LB_KEY = 'krudream_snowball_lb_v1';
+
+    // Smart back link (supports both student.html and admin.html)
+    const ref = document.referrer || '';
+    const backHref = ref.includes('admin') ? 'admin.html' : 'student.html';
+    document.getElementById('backBtn').href = backHref;
+    document.getElementById('endBackBtn').href = backHref;
+
+    // =========================================================================
+    // 2. WORLD STREET-VIEW SCENES (ภาพสถานที่ดังรอบโลก ฟรี ไม่ต้องใช้ API Key)
+    // =========================================================================
+    const WORLD_SCENES = [
+      { name: 'Shibuya, Tokyo 🇯🇵', url: 'https://images.unsplash.com/photo-1542051841857-5f90071e7989?auto=format&fit=crop&w=1600&q=80' },
+      { name: 'Eiffel Tower, Paris 🇫🇷', url: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=1600&q=80' },
+      { name: 'Wat Arun, Bangkok 🇹🇭', url: 'https://images.unsplash.com/photo-1563492065599-3520f775eeed?auto=format&fit=crop&w=1600&q=80' },
+      { name: 'Times Square, New York 🇺🇸', url: 'https://images.unsplash.com/photo-1534430480872-3498386e7856?auto=format&fit=crop&w=1600&q=80' },
+      { name: 'Zermatt, Swiss Alps 🇨🇭', url: 'https://images.unsplash.com/photo-1531366936337-7c912a4589a7?auto=format&fit=crop&w=1600&q=80' },
+      { name: 'Big Ben, London 🇬🇧', url: 'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=1600&q=80' },
+      { name: 'Santorini, Greece 🇬🇷', url: 'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?auto=format&fit=crop&w=1600&q=80' },
+      { name: 'Seoul Street, Korea 🇰🇷', url: 'https://images.unsplash.com/photo-1538485399081-7191377e8241?auto=format&fit=crop&w=1600&q=80' }
+    ];
+    WORLD_SCENES.forEach(s => { const im = new Image(); im.src = s.url; });
+
+    let sceneIdx = 0;
+    let activeLayer = 'A';
+    function setScene(index) {
+      sceneIdx = index % WORLD_SCENES.length;
+      const sc = WORLD_SCENES[sceneIdx];
+      const show = document.getElementById(activeLayer === 'A' ? 'bgB' : 'bgA');
+      const hide = document.getElementById(activeLayer === 'A' ? 'bgA' : 'bgB');
+      show.style.backgroundImage = `url('${sc.url}')`;
+      show.classList.remove('opacity-0'); show.classList.add('opacity-100');
+      hide.classList.remove('opacity-100'); hide.classList.add('opacity-0');
+      activeLayer = activeLayer === 'A' ? 'B' : 'A';
+      document.getElementById('locationLabel').textContent = sc.name;
+    }
+    document.getElementById('bgA').style.backgroundImage = `url('${WORLD_SCENES[0].url}')`;
+
+    // =========================================================================
+    // 3. WEB AUDIO API SFX (ไม่ต้องโหลดไฟล์เสียงเพิ่ม)
+    // =========================================================================
+    let audioCtx = null;
+    let isMuted = false;
+    function ensureAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playTone(freq, endFreq, dur, type = 'sine', vol = 0.14) {
+      if (isMuted) return;
+      ensureAudio();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), audioCtx.currentTime + dur);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + dur);
+    }
+    function sfxThrow() { playTone(380, 180, 0.11, 'triangle', 0.10); }
+    function sfxHit(combo) {
+      playTone(520 + Math.min(combo, 8) * 55, 880 + Math.min(combo, 8) * 70, 0.14, 'sine', 0.16);
+      setTimeout(() => playTone(220, 90, 0.10, 'square', 0.05), 25);
+    }
+    function sfxDodge() { playTone(620, 260, 0.16, 'sine', 0.09); }
+    function sfxEnd() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, f * 1.02, 0.3, 'triangle', 0.12), i * 85));
+    }
+
+    document.getElementById('muteBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      isMuted = !isMuted;
+      document.getElementById('muteIcon').className = isMuted ? 'fa-solid fa-volume-xmark text-sm text-rose-400' : 'fa-solid fa-volume-high text-sm';
+    });
+
+    // =========================================================================
+    // 4. GAME STATE & MECHANICS (60 วินาที + เหลี่ยมหนี + จับเวลาหนี)
+    // =========================================================================
+    const GAME_DURATION = 60;
+    let running = false;
+    let timeLeft = GAME_DURATION;
+    let score = 0, hits = 0, throws = 0, combo = 0, maxCombo = 0;
+    let mainTimer = null, dodgeRaf = null, sceneTimer = null;
+    let escapeStart = 0, escapeDuration = 2600;
+    let hasJuked = false;
+    let currentUserId = null;
+
+    const arena = document.getElementById('arena');
+    const kruEl = document.getElementById('kruTarget');
+    const dodgeBar = document.getElementById('dodgeBar');
+    const dodgeLabel = document.getElementById('dodgeLabel');
+
+    function randPos() {
+      const padX = Math.max(80, window.innerWidth * 0.14);
+      const topMin = 135;
+      const botMax = window.innerHeight - 125;
+      return {
+        x: padX + Math.random() * (window.innerWidth - padX * 2),
+        y: topMin + Math.random() * Math.max(120, botMax - topMin)
+      };
+    }
+
+    function moveKru(isDodge = false) {
+      if (!running) return;
+      if (isDodge) {
+        kruEl.classList.add('dodge-poof');
+        sfxDodge();
+        spawnPop(parseFloat(kruEl.style.left), parseFloat(kruEl.style.top) - 55, 'ฮั่นแน่! หนีทัน!', '#fbbf24', 16);
+      }
+      setTimeout(() => {
+        if (!running) return;
+        const p = randPos();
+        kruEl.style.left = `${p.x}px`;
+        kruEl.style.top = `${p.y}px`;
+        const scale = 0.88 + Math.random() * 0.24;
+        kruEl.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(2)})`;
+        kruEl.classList.remove('dodge-poof');
+        // Speed up slightly as timer runs down!
+        const progress = (GAME_DURATION - timeLeft) / GAME_DURATION;
+        escapeDuration = Math.max(1350, 2750 - progress * 1200);
+        escapeStart = performance.now();
+        hasJuked = false;
+      }, isDodge ? 140 : 0);
+    }
+
+    function loopDodge() {
+      if (!running) return;
+      const elapsed = performance.now() - escapeStart;
+      const rem = Math.max(0, escapeDuration - elapsed);
+      const pct = (rem / escapeDuration) * 100;
+      dodgeBar.style.width = `${pct}%`;
+      dodgeLabel.textContent = `หนีใน ${(rem / 1000).toFixed(1)}s`;
+
+      // "เหลี่ยมหนี" sneaky quick sidestep once midway sometimes!
+      if (!hasJuked && elapsed > escapeDuration * 0.48 && Math.random() < 0.03) {
+        hasJuked = true;
+        const curX = parseFloat(kruEl.style.left);
+        const shift = (Math.random() < 0.5 ? -1 : 1) * (95 + Math.random() * 85);
+        const nextX = Math.min(window.innerWidth - 78, Math.max(78, curX + shift));
+        kruEl.style.left = `${nextX}px`;
+        spawnPop(curX, parseFloat(kruEl.style.top) - 65, 'หลบซิ!', '#38bdf8', 15);
+      }
+
+      if (rem <= 0) {
+        combo = 0;
+        document.getElementById('comboVal').textContent = combo;
+        moveKru(true);
+      }
+      dodgeRaf = requestAnimationFrame(loopDodge);
+    }
+
+    function spawnPop(x, y, text, color = '#ffffff', size = 20) {
+      const el = document.createElement('div');
+      el.className = 'float-pop';
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.style.color = color;
+      el.style.fontSize = `${size}px`;
+      el.textContent = text;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 800);
+    }
+
+    function spawnSplat(x, y) {
+      for (let i = 0; i < 10; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'splat-dot';
+        const ang = (Math.PI * 2 * i) / 10 + Math.random() * 0.4;
+        const dist = 28 + Math.random() * 52;
+        const sz = 7 + Math.random() * 9;
+        dot.style.width = `${sz}px`;
+        dot.style.height = `${sz}px`;
+        dot.style.left = `${x}px`;
+        dot.style.top = `${y}px`;
+        dot.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
+        dot.style.setProperty('--dy', `${Math.sin(ang) * dist}px`);
+        document.body.appendChild(dot);
+        setTimeout(() => dot.remove(), 460);
+      }
+    }
+
+    function throwSnowball(targetX, targetY, isHit) {
+      throws++;
+      sfxThrow();
+      const sbEl = document.createElement('div');
+      sbEl.className = 'snowball-proj';
+      const startX = window.innerWidth / 2;
+      const startY = window.innerHeight + 20;
+      sbEl.style.left = `${startX}px`;
+      sbEl.style.top = `${startY}px`;
+      document.body.appendChild(sbEl);
+
+      const anim = sbEl.animate([
+        { left: `${startX}px`, top: `${startY}px`, transform: 'translate(-50%,-50%) scale(1.15)' },
+        { left: `${targetX}px`, top: `${targetY}px`, transform: 'translate(-50%,-50%) scale(0.55)' }
+      ], { duration: 150, easing: 'cubic-bezier(.22,.61,.36,1)' });
+
+      anim.onfinish = () => {
+        sbEl.remove();
+        spawnSplat(targetX, targetY);
+        if (isHit && running) {
+          hits++;
+          combo++;
+          if (combo > maxCombo) maxCombo = combo;
+          const pts = 10 + Math.min(combo - 1, 5) * 5;
+          score += pts;
+          document.getElementById('scoreVal').textContent = score;
+          document.getElementById('comboVal').textContent = combo;
+          sfxHit(combo);
+          kruEl.classList.remove('hit-shake'); void kruEl.offsetWidth; kruEl.classList.add('hit-shake');
+          arena.classList.remove('shake-arena'); void arena.offsetWidth; arena.classList.add('shake-arena');
+          spawnPop(targetX, targetY - 26, combo >= 3 ? `+${pts} COMBO x${combo}!` : `+${pts}`, combo >= 3 ? '#fbbf24' : '#7dd3fc', combo >= 3 ? 24 : 20);
+          // Switch world street-view every 5 hits!
+          if (hits % 5 === 0) setScene(sceneIdx + 1);
+          setTimeout(() => moveKru(false), 120);
+        } else if (running) {
+          combo = 0;
+          document.getElementById('comboVal').textContent = combo;
+          spawnPop(targetX, targetY - 14, 'พลาด!', '#cbd5e1', 15);
+        }
+      };
+    }
+
+    arena.addEventListener('pointerdown', (e) => {
+      if (!running) return;
+      if (e.target.closest('button') || e.target.closest('a')) return;
+      const rect = kruEl.getBoundingClientRect();
+      const pad = 16; // generous mobile hitbox
+      const hit = e.clientX >= rect.left - pad && e.clientX <= rect.right + pad &&
+                  e.clientY >= rect.top - pad && e.clientY <= rect.bottom + pad;
+      throwSnowball(e.clientX, e.clientY, hit);
+    });
+
+    function startGame() {
+      const nameVal = (document.getElementById('playerNameInput').value || '').trim();
+      if (nameVal) localStorage.setItem('krudream_snowball_name', nameVal);
+      ensureAudio();
+      running = true;
+      timeLeft = GAME_DURATION;
+      score = 0; hits = 0; throws = 0; combo = 0; maxCombo = 0;
+      document.getElementById('scoreVal').textContent = '0';
+      document.getElementById('comboVal').textContent = '0';
+      document.getElementById('timerVal').textContent = GAME_DURATION;
+      document.getElementById('timerBox').classList.remove('text-rose-400');
+      document.getElementById('startOverlay').classList.add('hidden');
+      document.getElementById('endOverlay').classList.add('hidden');
+      document.getElementById('playHint').classList.remove('hidden');
+      kruEl.classList.remove('hidden');
+      setScene(Math.floor(Math.random() * WORLD_SCENES.length));
+      moveKru(false);
+
+      clearInterval(mainTimer);
+      mainTimer = setInterval(() => {
+        timeLeft--;
+        document.getElementById('timerVal').textContent = Math.max(0, timeLeft);
+        if (timeLeft <= 10) document.getElementById('timerBox').classList.add('text-rose-400');
+        if (timeLeft <= 0) endGame();
+      }, 1000);
+
+      clearInterval(sceneTimer);
+      sceneTimer = setInterval(() => { if (running) setScene(sceneIdx + 1); }, 10000);
+
+      cancelAnimationFrame(dodgeRaf);
+      dodgeRaf = requestAnimationFrame(loopDodge);
+    }
+
+    async function endGame() {
+      running = false;
+      clearInterval(mainTimer);
+      clearInterval(sceneTimer);
+      cancelAnimationFrame(dodgeRaf);
+      kruEl.classList.add('hidden');
+      document.getElementById('playHint').classList.add('hidden');
+      sfxEnd();
+
+      const acc = throws > 0 ? Math.round((hits / throws) * 100) : 0;
+      document.getElementById('finalScore').textContent = score;
+      document.getElementById('finalHits').textContent = hits;
+      document.getElementById('finalAcc').textContent = `${acc}%`;
+      document.getElementById('endOverlay').classList.remove('hidden');
+
+      const playerName = (document.getElementById('playerNameInput').value || localStorage.getItem('krudream_snowball_name') || 'ผู้เล่นปริศนา').trim();
+      await saveScore(playerName, score, hits, throws, acc, maxCombo);
+      await loadLeaderboards();
+    }
+
+    // =========================================================================
+    // 5. SUPABASE SAVE + LEADERBOARD (พร้อม fallback เป็น localStorage)
+    // =========================================================================
+    async function detectUser() {
+      const saved = localStorage.getItem('krudream_snowball_name');
+      if (saved) document.getElementById('playerNameInput').value = saved;
+      if (!sb) return;
+      try {
+        const { data } = await sb.auth.getUser();
+        if (data && data.user) {
+          currentUserId = data.user.id;
+          const fallbackName = (data.user.user_metadata && (data.user.user_metadata.nickname || data.user.user_metadata.full_name)) || data.user.email.split('@')[0];
+          if (!saved && fallbackName) document.getElementById('playerNameInput').value = fallbackName;
+        }
+      } catch (_) {}
+    }
+
+    function saveLocalScore(row) {
+      const arr = JSON.parse(localStorage.getItem(LOCAL_LB_KEY) || '[]');
+      arr.push(row);
+      arr.sort((a, b) => b.score - a.score);
+      localStorage.setItem(LOCAL_LB_KEY, JSON.stringify(arr.slice(0, 30)));
+    }
+
+    async function saveScore(playerName, score, hits, throwsCount, acc, maxCombo) {
+      const row = {
+        user_id: currentUserId,
+        player_name: playerName,
+        score,
+        hits,
+        throws: throwsCount,
+        accuracy: acc,
+        max_combo: maxCombo,
+        duration_sec: GAME_DURATION,
+        created_at: new Date().toISOString()
+      };
+      const statusEl = document.getElementById('saveStatus');
+      if (sb) {
+        try {
+          const { error } = await sb.from('snowball_scores').insert([row]);
+          if (!error) {
+            statusEl.textContent = 'บันทึกคะแนนลง Supabase เรียบร้อยแล้ว!';
+            statusEl.className = 'text-[11px] text-emerald-400 font-semibold mb-4';
+            return;
+          }
+          console.warn('Supabase insert fallback:', error.message);
+        } catch (err) {
+          console.warn('Supabase insert exception:', err);
+        }
+      }
+      saveLocalScore(row);
+      statusEl.textContent = 'บันทึกในเครื่องแล้ว (สร้างตาราง snowball_scores ใน Supabase เพื่อขึ้นอันดับรวม)';
+      statusEl.className = 'text-[11px] text-amber-400 font-semibold mb-4';
+    }
+
+    function renderLB(elId, rows, limit) {
+      const el = document.getElementById(elId);
+      if (!rows || rows.length === 0) {
+        el.innerHTML = '<p class="text-slate-400 text-center py-2">ยังไม่มีสถิติ — เป็นคนแรกเลย!</p>';
+        return;
+      }
+      el.innerHTML = rows.slice(0, limit).map((r, i) => {
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<span class="text-slate-500 font-bold">#${i + 1}</span>`;
+        return `
+          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-5 text-center">${medal}</span>
+              <span class="font-bold text-white truncate">${String(r.player_name || 'ผู้เล่น').replace(/[<>]/g, '')}</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-[10px] text-slate-400">${r.hits ?? 0} ฮิต</span>
+              <span class="font-extrabold text-amber-400">${r.score}</span>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function loadLeaderboards() {
+      let rows = [];
+      let source = 'Local';
+      if (sb) {
+        try {
+          const { data, error } = await sb.from('snowball_scores')
+            .select('player_name, score, hits, accuracy, max_combo')
+            .order('score', { ascending: false })
+            .limit(10);
+          if (!error && data) { rows = data; source = 'Supabase'; }
+        } catch (_) {}
+      }
+      if (source !== 'Supabase') {
+        rows = JSON.parse(localStorage.getItem(LOCAL_LB_KEY) || '[]');
+      }
+      document.getElementById('lbStatusStart').textContent = source === 'Supabase' ? '● Live Supabase' : 'ในเครื่อง';
+      document.getElementById('lbSourceEnd').textContent = source === 'Supabase' ? '● Live Supabase' : 'Local Backup';
+      renderLB('lbListStart', rows, 5);
+      renderLB('lbListEnd', rows, 10);
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('replayBtn').addEventListener('click', startGame);
+    detectUser();
+    loadLeaderboards();
+  </script>
+</body>
+</html>
