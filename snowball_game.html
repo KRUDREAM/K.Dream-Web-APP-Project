@@ -399,6 +399,7 @@
     let panoBag = [], spotBag = [], panoIdx = 0;
     let mainTimer = null, panoTimer = null, peekRaf = null, hintTimeout = null;
     let peekStart = 0, peekDuration = 2400, canHit = false;
+    let hasDodged = false, curBaseX = 0, curSpotSize = 100;
     let currentUserId = null, currentSystemName = 'ผู้เล่น';
 
     const stage = document.getElementById('panoStage');
@@ -471,10 +472,15 @@
         // Step 2: Pop Santy UP from behind that exact ridge/rooftop/cabin!
         peekSlot.style.width = `${sp.size}px`;
         peekSlot.style.height = `${sp.size}px`;
+        curBaseX = pos.x;
+        curSpotSize = sp.size;
+        hasDodged = false;
+        peekSlot.style.transition = 'none';
         peekSlot.style.left = `${pos.x}px`;
         peekSlot.style.top = `${pos.y}px`;
         peekSlot.classList.remove('hidden');
 
+        peekMeta.style.transition = 'none';
         peekMeta.style.left = `${pos.x}px`;
         peekMeta.style.top = `${Math.max(106, pos.y - sp.size + 4)}px`;
         peekMeta.classList.remove('hidden');
@@ -496,6 +502,24 @@
         const rem = Math.max(0, peekDuration - (performance.now() - peekStart));
         peekBar.style.width = `${(rem / peekDuration) * 100}%`;
         peekLabel.textContent = `หนีใน ${(rem / 1000).toFixed(1)}s`;
+        // เหลี่ยมหลบซ้าย-ขวา! (โอกาสเกิดมากขึ้นเมื่อติดคอมโบสูง)
+        const elapsed = performance.now() - peekStart;
+        const dodgeChance = 0.018 + Math.min(combo, 8) * 0.006;
+        if (!hasDodged && elapsed > peekDuration * 0.36 && elapsed < peekDuration * 0.72 && Math.random() < dodgeChance) {
+          hasDodged = true;
+          const shiftDir = Math.random() < 0.5 ? -1 : 1;
+          const shiftDist = Math.round(curSpotSize * (0.65 + Math.random() * 0.45));
+          const minX = curSpotSize * 0.55;
+          const maxX = window.innerWidth - curSpotSize * 0.55;
+          const targetX = Math.max(minX, Math.min(maxX, curBaseX + shiftDir * shiftDist));
+          peekSlot.style.transition = 'left 0.16s cubic-bezier(.22,.85,.35,1.15)';
+          peekMeta.style.transition = 'left 0.16s cubic-bezier(.22,.85,.35,1.15)';
+          peekSlot.style.left = `${targetX}px`;
+          peekMeta.style.left = `${targetX}px`;
+          sfxDuck();
+          const pr = peekSlot.getBoundingClientRect();
+          spawnPop(pr.left + pr.width / 2, Math.max(115, pr.top - 10), 'หลบซิ!', '#38bdf8', 16);
+        }
         if (rem <= 0) {
           combo = 0; document.getElementById('comboVal').textContent = combo;
           updateSpeedHUD(); nextPeek(true);
@@ -564,10 +588,15 @@
       if (e.target.closest('button') || e.target.closest('a')) return;
       let hit = false;
       if (canHit) {
-        const r = peekSlot.getBoundingClientRect();
-        const pad = 18;
-        hit = e.clientX >= r.left - pad && e.clientX <= r.right + pad &&
-              e.clientY >= r.top - pad && e.clientY <= r.bottom + pad;
+        // Hitbox แม่นยำตรงกับตัวละครจริง (ตัดขอบใสส่วนเกินรอบ PNG ออก และเช็กเฉพาะส่วนที่โผล่พ้นขอบ)
+        const slot = peekSlot.getBoundingClientRect();
+        const sr = santy.getBoundingClientRect();
+        const visLeft   = Math.max(slot.left, sr.left) + sr.width * 0.16;
+        const visRight  = Math.min(slot.right, sr.right) - sr.width * 0.16;
+        const visTop    = Math.max(slot.top, sr.top) + sr.height * 0.08;
+        const visBottom = Math.min(slot.bottom, sr.bottom) - sr.height * 0.02;
+        hit = e.clientX >= visLeft && e.clientX <= visRight &&
+              e.clientY >= visTop && e.clientY <= visBottom;
       }
       throwSnowball(e.clientX, e.clientY, hit);
     });
