@@ -415,9 +415,20 @@
     const sfxEnd = () => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, f*1.02, 0.3, 'triangle', 0.12), i*85));
     const sfxDecoy = () => { playTone(240, 120, 0.22, 'sawtooth', 0.16); setTimeout(() => playTone(180, 95, 0.26, 'square', 0.10), 100); };
     let lastSpeakAt = 0;
-    const HIT_QUIPS = ['โอ๊ย! โดนเต็ม ๆ เลย', 'แม่นเกิ๊น!', 'ว้าย! เย็นจี๊ดเลย', 'อ๊ะ! ล้มเลยนะเนี่ย', 'ยอมแล้วจ้า!', 'ปาแม่นจังเลย'];
-    const DODGE_QUIPS = ['หลบได้จ้า!', 'ไม่โดนหรอก!', 'วืดแล้วน้า!'];
-    const DECOY_QUIPS = ['อ๊ะ! โดนสโนว์แมนแล้ว!', 'อย่าปาน้องสโนว์แมนสิ!'];
+    const HIT_QUIPS = [
+      'อุ๊ย! เย็นจี๊ดเลยจ้า',
+      'แม่นเกิ๊นนน เก่งมากลูก',
+      'โอ๊ย! ครูดรีมล้มเลยเนี่ย',
+      'ว้าย! โดนเต็ม ๆ เลยจ้า',
+      'ปาแม่นจังเลย ยอมแล้วค่า',
+      'หูยยย เจ็บจี๊ดเลยนะเนี่ย'
+    ];
+    const DODGE_QUIPS = [
+      'หลบได้จ้า ไม่โดนหรอก',
+      'วืดแล้วน้า เร็วกว่านี้อีกนิด',
+      'อุ๊ย! เกือบโดนแล้วเชียว'
+    ];
+    const DECOY_QUIPS = ['อุ๊ย! อย่าปาน้องสโนว์แมนน้า'];
     const DECOY_TYPES = [
       { type: 'snowman',  img: 'snowball_decoy_snowman.png',     penalty: 20, tag: 'อย่าปา! -20',     pop: 'โดนสโนว์แมน! -20 (COMBO แตก)', quips: ['อ๊ะ! โดนสโนว์แมนแล้ว!', 'อย่าปาน้องสโนว์แมนสิ!'] },
       { type: 'reindeer', img: 'snowball_decoy_reindeer.png',    penalty: 25, tag: 'ส่งของ! -25',     pop: 'กล่องของขวัญแตก! -25 (COMBO แตก)', quips: ['ว้าย! กล่องของขวัญแตกหมดเลย!', 'อย่าปาเรนเดียร์ส่งของสิ!'] },
@@ -426,9 +437,17 @@
     let activeDecoys = [];
     function clearDecoys() {
       const layer = document.getElementById('decoyLayer');
-      activeDecoys.forEach(d => { try { if (d.anim) d.anim.cancel(); if (d.el) d.el.remove(); } catch(_) {} });
+      activeDecoys.forEach(d => {
+        try {
+          if (d.timer) clearTimeout(d.timer);
+          if (d.anim) d.anim.cancel();
+          if (d.el && d.el.parentNode) d.el.remove();
+        } catch(_) {}
+      });
       activeDecoys = [];
       if (layer) layer.innerHTML = '';
+      // Safety sweep: remove any orphan decoy DOM elements anywhere on the page
+      document.querySelectorAll('.decoy-unit').forEach(el => el.remove());
     }
     function spawnSimultaneousDecoys(mainSpotIdx, panoSpots, durMs) {
       const layer = document.getElementById('decoyLayer');
@@ -510,18 +529,44 @@
             wrap.style.transform = 'scale(1) translateY(0px)';
           });
         }
+        const ttlMs = (cfg.type === 'reindeer') ? Math.max(2000, Math.min(3400, durMs + 1200)) : Math.max(800, durMs + 180);
+        rec.timer = setTimeout(() => {
+          if (rec.el && rec.el.parentNode) {
+            rec.el.style.opacity = '0';
+            rec.el.style.transform = 'scale(0.6) translateY(20px)';
+            setTimeout(() => { if (rec.el && rec.el.parentNode) rec.el.remove(); }, 180);
+          }
+          activeDecoys = activeDecoys.filter(x => x !== rec);
+        }, ttlMs);
         activeDecoys.push(rec);
       }
     }
+    let cachedThaiVoice = null;
+    function pickKruDreamVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      const thVoices = voices.filter(v => String(v.lang || '').toLowerCase().startsWith('th'));
+      if (!thVoices.length) return null;
+      // Prefer crisp female Thai voices (e.g. Kanya / Google ภาษาไทย / Premwadee / Narisa)
+      return thVoices.find(v => /kanya|premwadee|google|female|narisa|achara/i.test(v.name)) || thVoices[0];
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => { cachedThaiVoice = pickKruDreamVoice(); };
+    }
     function speakThai(list) {
-      if (isMuted || !('speechSynthesis' in window)) return;
+      if (isMuted || !('speechSynthesis' in window) || !list || !list.length) return;
       const now = Date.now();
       if (now - lastSpeakAt < 650) return;
       lastSpeakAt = now;
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(list[Math.floor(Math.random() * list.length)]);
-        u.lang = 'th-TH'; u.rate = 1.25; u.pitch = 1.2; u.volume = 0.9;
+        if (!cachedThaiVoice) cachedThaiVoice = pickKruDreamVoice();
+        if (cachedThaiVoice) u.voice = cachedThaiVoice;
+        u.lang = 'th-TH';
+        u.rate = 1.15;   // Natural crisp Bangkok teacher cadence
+        u.pitch = 1.28;  // Bright cheerful female tone matching Kru Dream
+        u.volume = 0.95;
         window.speechSynthesis.speak(u);
       } catch (_) {}
     }
@@ -762,6 +807,7 @@
             stage.classList.remove('shake-arena'); void stage.offsetWidth; stage.classList.add('shake-arena');
             spawnPop(tx, ty - 28, combo >= 3 ? `+${pts} COMBO x${combo}!` : `+${pts}`, combo >= 3 ? '#fbbf24' : '#7dd3fc', combo >= 3 ? 24 : 20);
             if (hits % 5 === 0) setPanorama();
+            clearDecoys();
             setTimeout(() => nextPeek(false), timeLeft <= 20 ? 190 : 240);
           }
         } else if (running) {
