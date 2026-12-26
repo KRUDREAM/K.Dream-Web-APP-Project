@@ -1316,106 +1316,10 @@
                 <circle cx="244" cy="173" r="2.2" fill="#10b981"/>
             </g>
 
-            <!-- ================= 4. ครูดรีม 3D ART CHARACTER ================= -->
+            <!-- ================= 4. ครูดรีม 3D ART CHARACTER (จากโลโก้จริง) ================= -->
             <g class="krudream-character-root" id="krudreamCharacter">
-                <ellipse cx="325" cy="196" rx="28" ry="6" fill="rgba(14, 116, 144, 0.28)"/>
-
-                <rect x="313" y="160" width="9" height="27" rx="4.5" fill="#fed7aa"/>
-                <rect x="329" y="160" width="9" height="27" rx="4.5" fill="#fed7aa"/>
-                <path d="M310 184 C310 180, 323 180, 323 185 L323 194 L308 194 Z" fill="#0f172a"/>
-                <path d="M328 184 C328 180, 341 180, 341 185 L341 194 L326 194 Z" fill="#0f172a"/>
-                <rect x="308" y="192" width="15" height="3" rx="1.5" fill="#f8fafc"/>
-                <rect x="326" y="192" width="15" height="3" rx="1.5" fill="#f8fafc"/>
-
-                <path d="M303 142 L347 142 L352 164 C335 168, 315 168, 298 164 Z" fill="#1e293b"/>
-                <path d="M312 142 L310 165 M325 142 L325 166 M338 142 L340 165" stroke="#0f172a" stroke-width="1.3"/>
-
-                <path d="M305 110 L345 110 L347 144 L303 144 Z" fill="url(#kdInnerTeal3D)"/>
-                <path d="M302 108 L316 108 L314 146 L299 146 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
-                <path d="M334 108 L348 108 L351 146 L336 146 Z" fill="url(#kdCoat3D)" stroke="#cbd5e1" stroke-width="0.9"/>
-                <polygon points="316,108 323,122 315,127" fill="#e2e8f0" stroke="#94a3b8" stroke-width="0.6"/>
-                <polygon points="334,108 327,122 335,127" fill="#e2e8f0" stroke="#94a3b8" stroke-width="0.6"/>
-
-                <g transform="translate(337, 121)">
-                    <circle cx="4" cy="4" r="3.6" stroke="#059669" stroke-width="2" fill="none"/>
-                    <circle cx="4" cy="1.2" r="1.2" fill="#e11d48"/>
-                </g>
-
-                <rect x="319" y="102" width="12" height="10" rx="4" fill="#fed7aa"/>
-                <path d="M317 109 Q325 114 333 109" stroke="#fbbf24" stroke-width="1.3" fill="none"/>
-                <polygon points="325,112 326.5,115 329.5,115.5 327,117.5 327.8,120.5 325,118.8 322.2,120.5 323,117.5 320.5,115.5 323.5,115" fill="#f59e0b"/>
-
-                <g class="kd-waving-arm">
-                    <path d="M303 113 C291 106, 283 96, 280 86" stroke="url(#kdCoat3D)" stroke-width="11" stroke-linecap="round" fill="none"/>
-                    <path d="M303 113 C291 106, 283 96, 280 86" stroke="#cbd5e1" stroke-width="11" stroke-linecap="round" fill="none" opacity="0.25"/>
-                    <circle cx="280" cy="86" r="5.5" fill="#ffffff"/>
-                    <circle cx="279" cy="82" r="5" fill="#fed7aa"/>
-                    <ellipse cx="274" cy="82" rx="2.3" ry="1.6" fill="#fed7aa"/>
-                </g>
-
-                <g>
-                    <path d="M346 113 C356 122, 358 134, 353 144" stroke="url(#kdCoat3D)" stroke-width="11" stroke-linecap="round" fill="none"/>
-                    <circle cx="353" cy="144" r="5.2" fill="#ffffff"/>
-                    <g transform="translate(340, 129) rotate(-14)">
-                        <rect x="0" y="0" width="21" height="26" rx="2.5" fill="#881337" stroke="#fbbf24" stroke-width="1.2"/>
-                        <rect x="2.5" y="2.5" width="16" height="21" rx="1.5" fill="#9f1239"/>
-                        <text x="10.5" y="14" font-size="6.5" font-weight="800" fill="#fef08a" text-anchor="middle" font-family="Prompt, sans-serif">KD</text>
-                        <line x1="5" y1="18.5" x2="16" y2="18.5" stroke="#fde047" stroke-width="1.2" stroke-linecap="round"/>
-                    </g>
-                    <circle cx="347" cy="143" r="4.6" fill="#fed7aa"/>
-                </g>
-
-                <g class="kd-head-group">
-                    <g class="kd-ponytail-hair">
-                        <path d="M346 54 C366 56, 374 78, 366 98 C362 106, 353 108, 349 100 C354 88, 353 72, 344 62 Z" fill="url(#kdHair3D)"/>
-                        <path d="M352 62 C362 68, 364 82, 359 94" stroke="#9a5228" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.65"/>
-                        <circle cx="348" cy="57" r="4" fill="#be123c"/>
-                        <path d="M348 57 L341 51 L343 61 Z M348 57 L355 51 L353 61 Z" fill="#e11d48"/>
-                    </g>
-
-                    <path d="M297 76 C295 52, 310 42, 325 42 C340 42, 355 52, 353 76 C353 92, 346 102, 340 103 L310 103 C304 102, 297 92, 297 76 Z" fill="url(#kdHair3D)"/>
-
-                    <circle cx="301" cy="80" r="4.5" fill="#fed7aa"/>
-                    <circle cx="349" cy="80" r="4.5" fill="#fed7aa"/>
-
-                    <path d="M303 68 C303 52, 347 52, 347 68 C347 88, 338 103, 325 103 C312 103, 303 88, 303 68 Z" fill="url(#kdFace3D)"/>
-
-                    <path d="M302 72 C304 52, 318 46, 325 48 C332 46, 346 52, 348 72 C343 63, 336 59, 329 64 C324 58, 318 60, 314 66 C310 60, 305 64, 302 72 Z" fill="url(#kdHair3D)"/>
-                    <path d="M312 56 Q325 53 338 56" stroke="#b4693e" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.7"/>
-
-                    <path d="M311 69 Q315 67 319 69" stroke="#3e1c0a" stroke-width="1.6" stroke-linecap="round" fill="none"/>
-                    <path d="M331 69 Q335 67 339 69" stroke="#3e1c0a" stroke-width="1.6" stroke-linecap="round" fill="none"/>
-
-                    <ellipse cx="315" cy="77" rx="4.4" ry="5" fill="#1e1b18"/>
-                    <circle cx="313.5" cy="75" r="1.7" fill="#ffffff"/>
-                    <circle cx="316.5" cy="79" r="0.9" fill="#ffffff"/>
-                    <path d="M310 74 L308 72" stroke="#1e1b18" stroke-width="1.3" stroke-linecap="round"/>
-
-                    <ellipse cx="335" cy="77" rx="4.4" ry="5" fill="#1e1b18"/>
-                    <circle cx="333.5" cy="75" r="1.7" fill="#ffffff"/>
-                    <circle cx="336.5" cy="79" r="0.9" fill="#ffffff"/>
-                    <path d="M340 74 L342 72" stroke="#1e1b18" stroke-width="1.3" stroke-linecap="round"/>
-
-                    <circle cx="315" cy="77" r="6.4" stroke="#b45309" stroke-width="1.3" fill="rgba(255,255,255,0.12)"/>
-                    <circle cx="335" cy="77" r="6.4" stroke="#b45309" stroke-width="1.3" fill="rgba(255,255,255,0.12)"/>
-                    <path d="M321.4 76.5 Q325 75.2 328.6 76.5" stroke="#b45309" stroke-width="1.3" fill="none"/>
-
-                    <ellipse cx="309" cy="84" rx="4.2" ry="2.5" fill="#fb7185" opacity="0.5"/>
-                    <ellipse cx="341" cy="84" rx="4.2" ry="2.5" fill="#fb7185" opacity="0.5"/>
-
-                    <path d="M324 82 Q325 84 326 82" stroke="#d97706" stroke-width="1.2" stroke-linecap="round" fill="none"/>
-
-                    <path d="M319 89 Q325 95.5 331 89" stroke="#be123c" stroke-width="1.8" stroke-linecap="round" fill="none"/>
-                    <path d="M321 90 Q325 94 329 90 Z" fill="#fda4af"/>
-
-                    <g transform="rotate(-10 325 50)">
-                        <path d="M308 50 C310 35, 326 31, 339 48 C326 44, 305 34, 298 36 C302 41, 305 46, 308 50 Z" fill="#9f1239" stroke="#fbbf24" stroke-width="0.9"/>
-                        <rect x="306" y="47" width="35" height="6" rx="3" fill="#ffffff"/>
-                        <g class="kd-santa-pom">
-                            <circle cx="297" cy="36" r="4.2" fill="#ffffff"/>
-                        </g>
-                    </g>
-                </g>
+                <ellipse cx="325" cy="196" rx="34" ry="7" fill="rgba(14, 116, 144, 0.30)"/>
+                <image href="krudream_mascot.png" x="256" y="42" width="138" height="156" preserveAspectRatio="xMidYMax meet"/>
             </g>
         </svg>
     `;
