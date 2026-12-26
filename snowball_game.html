@@ -399,7 +399,7 @@
     let panoBag = [], spotBag = [], panoIdx = 0;
     let mainTimer = null, panoTimer = null, peekRaf = null, hintTimeout = null;
     let peekStart = 0, peekDuration = 2400, canHit = false;
-    let hasDodged = false, curBaseX = 0, curSpotSize = 100;
+    let hasDodged = false, willDodge = false, dodgeAtMs = 99999, curBaseX = 0, curSpotSize = 100;
     let currentUserId = null, currentSystemName = 'ผู้เล่น';
 
     const stage = document.getElementById('panoStage');
@@ -491,6 +491,10 @@
         const progress = (GAME_DURATION - timeLeft) / GAME_DURATION;
         peekDuration = Math.max(820, 2400 - progress * 450 - Math.min(combo, 10) * 140);
         updateSpeedHUD();
+        // สุ่มแค่ "ครั้งเดียวต่อการโผล่ 1 รอบ" (ไม่สุ่มทุกเฟรม!)
+        const dodgeProb = Math.min(0.48, 0.22 + Math.min(combo, 8) * 0.03); // ~22% ถึง 48%
+        willDodge = Math.random() < dodgeProb;
+        dodgeAtMs = peekDuration * (0.28 + Math.random() * 0.42);
         peekStart = performance.now();
         canHit = true;
       }, telegraphMs);
@@ -502,10 +506,9 @@
         const rem = Math.max(0, peekDuration - (performance.now() - peekStart));
         peekBar.style.width = `${(rem / peekDuration) * 100}%`;
         peekLabel.textContent = `หนีใน ${(rem / 1000).toFixed(1)}s`;
-        // เหลี่ยมหลบซ้าย-ขวา! (โอกาสเกิดมากขึ้นเมื่อติดคอมโบสูง)
+        // เหลี่ยมหลบซ้าย-ขวาแบบสุ่มจริง (เช็กจาก willDodge ที่สุ่มไว้ครั้งเดียวต่อรอบ)
         const elapsed = performance.now() - peekStart;
-        const dodgeChance = 0.018 + Math.min(combo, 8) * 0.006;
-        if (!hasDodged && elapsed > peekDuration * 0.36 && elapsed < peekDuration * 0.72 && Math.random() < dodgeChance) {
+        if (willDodge && !hasDodged && elapsed >= dodgeAtMs) {
           hasDodged = true;
           const shiftDir = Math.random() < 0.5 ? -1 : 1;
           const shiftDist = Math.round(curSpotSize * (0.65 + Math.random() * 0.45));
