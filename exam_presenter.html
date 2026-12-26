@@ -155,8 +155,17 @@
     <!-- 3 Live Analytics Charts (Safe for Students, detailed tooltips for Admin!) -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
       <div class="glass rounded-3xl p-4 flex flex-col">
-        <h3 class="text-sm font-extrabold text-white mb-0.5 flex items-center gap-1.5"><i class="fa-solid fa-chart-column text-sky-400"></i> การกระจายคะแนน (%)</h3>
-        <p class="text-[10.5px] text-slate-400 mb-3">จำนวนนักเรียนตามช่วงเปอร์เซ็นต์คะแนน</p>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <div>
+            <h3 class="text-sm font-extrabold text-white flex items-center gap-1.5"><i class="fa-solid fa-chart-column text-sky-400"></i> การกระจายคะแนน</h3>
+            <p id="distChartSub" class="text-[11px] text-slate-400">แสดงช่วงคะแนนละ 10%</p>
+          </div>
+          <select id="distModeSelect" class="bg-slate-900 border border-slate-700 text-slate-200 text-[10.5px] font-bold rounded-lg px-2 py-1 focus:outline-none focus:border-sky-400">
+            <option value="tier4">โดนัท 4 ระดับ (เหมือน Analytics)</option>
+            <option value="step10" selected>แท่งช่วงละ 10%</option>
+            <option value="step20">แท่งช่วงละ 20%</option>
+          </select>
+        </div>
         <div class="relative h-[210px]"><canvas id="distChart"></canvas></div>
       </div>
 
@@ -248,6 +257,7 @@
     let profileMap = {};
     let attemptMode = 'best';
     let distChart = null, statusChart = null, accChart = null;
+    let distMode = isStudentView ? 'step10' : 'tier4';
     let rtChannel = null;
 
     if (isStudentView) {
@@ -260,13 +270,22 @@
       document.getElementById('countdownCard').classList.remove('lg:col-span-3');
       document.getElementById('countdownCard').classList.add('lg:col-span-4');
       document.getElementById('attemptToggleWrap').classList.add('hidden');
+      const _dm = document.getElementById('distModeSelect'); if (_dm) _dm.classList.add('hidden');
       document.getElementById('thAction').classList.add('hidden');
       document.getElementById('myStatusBanner').classList.remove('hidden');
     } else {
       document.getElementById('backAdminBtn').href = `admin_analytics_detail.html?exam_id=${encodeURIComponent(examId)}${courseId ? '&course_id=' + encodeURIComponent(courseId) : ''}`;
       const studentUrl = `${location.origin}${location.pathname}?exam_id=${encodeURIComponent(examId)}${courseId ? '&course_id=' + encodeURIComponent(courseId) : ''}&mode=student`;
       document.getElementById('qrImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(studentUrl)}`;
-    }
+      const _dmSel = document.getElementById('distModeSelect');
+      if (_dmSel) {
+        _dmSel.value = distMode;
+        _dmSel.addEventListener('change', (e) => {
+          distMode = e.target.value;
+          renderAll();
+        });
+      }
+}
 
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     const showDiag = (msg) => { document.getElementById('diagText').textContent = msg; document.getElementById('diagBanner').classList.remove('hidden'); };
@@ -533,16 +552,64 @@
         }
       }
 
-      // CHART 1: Score Distribution (%)
+      // CHART 1: Score Distribution (%) — Student locked to 10% bins; Admin can switch!
+      const activeDistMode = isStudentView ? 'step10' : distMode;
+      const distSubEl = document.getElementById('distChartSub');
       const maxPoss = Number((examInfo && examInfo.total_score) || questions.reduce((s, q) => s + Number(q.score || q.points || 1), 0) || 100);
-      const bins = [0, 0, 0, 0, 0];
-      list.forEach(r => bins[Math.min(4, Math.floor(Math.max(0, Math.min(100, (getAttemptScore(r) / Math.max(1, maxPoss)) * 100)) / 20))]++);
+      const pcts = list.map(r => Math.max(0, Math.min(100, (getAttemptScore(r) / Math.max(1, maxPoss)) * 100)));
       if (distChart) distChart.destroy();
-      distChart = new Chart(document.getElementById('distChart').getContext('2d'), {
-        type: 'bar',
-        data: { labels: ['0–20%','21–40%','41–60%','61–80%','81–100%'], datasets: [{ label:'จำนวนคน', data:bins, backgroundColor:['#f43f5e','#fb923c','#facc15','#38bdf8','#10b981'], borderRadius:8 }] },
-        options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false} }, scales:{ x:{ticks:{color:'#94a3b8',font:{family:'Prompt',size:10}},grid:{display:false}}, y:{beginAtZero:true,ticks:{stepSize:1,color:'#94a3b8'},grid:{color:'rgba(148,163,184,0.12)'}} } }
-      });
+      const dCtx = document.getElementById('distChart').getContext('2d');
+
+      if (activeDistMode === 'tier4') {
+        if (distSubEl) distSubEl.textContent = 'สัดส่วน 4 ระดับคะแนน (เหมือนหน้า Analytics)';
+        const ranges = [0, 0, 0, 0];
+        pcts.forEach(p => {
+          if (p < 50) ranges[0]++;
+          else if (p < 70) ranges[1]++;
+          else if (p < 85) ranges[2]++;
+          else ranges[3]++;
+        });
+        distChart = new Chart(dCtx, {
+          type: 'doughnut',
+          data: {
+            labels: ['ต่ำกว่า 50%', '50% - 69%', '70% - 84%', '85% - 100%'],
+            datasets: [{
+              data: ranges,
+              backgroundColor: ['#f43f5e', '#f59e0b', '#0ea5e9', '#10b981'],
+              borderColor: '#0b1120',
+              borderWidth: 3,
+              hoverOffset: 6
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false, cutout: '64%',
+            plugins: {
+              legend: { position: 'bottom', labels: { color: '#cbd5e1', padding: 12, usePointStyle: true, pointStyle: 'circle', font: { family: 'Prompt', size: 10.5 } } },
+              tooltip: { callbacks: { label: (item) => `${item.label}: ${item.raw} คน` } }
+            }
+          }
+        });
+      } else if (activeDistMode === 'step20') {
+        if (distSubEl) distSubEl.textContent = 'แสดงช่วงคะแนนละ 20%';
+        const bins = [0, 0, 0, 0, 0];
+        pcts.forEach(p => bins[Math.min(4, Math.floor(p / 20))]++);
+        distChart = new Chart(dCtx, {
+          type: 'bar',
+          data: { labels: ['0–20%','21–40%','41–60%','61–80%','81–100%'], datasets: [{ label:'จำนวนคน', data:bins, backgroundColor:['#f43f5e','#fb923c','#facc15','#38bdf8','#10b981'], borderRadius:8 }] },
+          options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:(it)=>`${it.raw} คน` } } }, scales:{ x:{ticks:{color:'#94a3b8',font:{family:'Prompt',size:10}},grid:{display:false}}, y:{beginAtZero:true,ticks:{stepSize:1,color:'#94a3b8'},grid:{color:'rgba(148,163,184,0.12)'}} } }
+        });
+      } else {
+        if (distSubEl) distSubEl.textContent = isStudentView ? 'ช่วงคะแนนละ 10% (มุมมองนักเรียน)' : 'แสดงช่วงคะแนนละ 10%';
+        const labels10 = ['0-9%','10-19%','20-29%','30-39%','40-49%','50-59%','60-69%','70-79%','80-89%','90-100%'];
+        const colors10 = ['#f43f5e','#f43f5e','#fb923c','#fb923c','#f59e0b','#facc15','#38bdf8','#0ea5e9','#10b981','#059669'];
+        const bins10 = new Array(10).fill(0);
+        pcts.forEach(p => bins10[Math.min(9, Math.floor(p / 10))]++);
+        distChart = new Chart(dCtx, {
+          type: 'bar',
+          data: { labels: labels10, datasets: [{ label:'จำนวนคน', data:bins10, backgroundColor:colors10, borderRadius:6 }] },
+          options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:(it)=>`ช่วง ${it.label}: ${it.raw} คน` } } }, scales:{ x:{ticks:{color:'#94a3b8',font:{family:'Prompt',size:9}},grid:{display:false}}, y:{beginAtZero:true,ticks:{stepSize:1,color:'#94a3b8'},grid:{color:'rgba(148,163,184,0.12)'}} } }
+        });
+      }
 
       // CHART 2: Submission Status Donut
       if (statusChart) statusChart.destroy();
