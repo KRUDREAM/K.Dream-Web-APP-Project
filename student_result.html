@@ -1527,11 +1527,12 @@
             const manualGradedMap = localMeta.manual_graded_questions || {};
             const overallStatus = String(attRow?.grading_status || localMeta.grading_status || '').toLowerCase();
 
-            if (overallStatus === 'pending') return false;
             if (manualGradedMap[qId] === true) return true;
 
+            // Accept saved numeric score in EITHER att.question_scores OR exam_answers.score (matches admin_exam_grading.html!)
             const hasMapScore = qScoresMap && qScoresMap[qId] !== undefined && qScoresMap[qId] !== null && qScoresMap[qId] !== '' && !Number.isNaN(Number(qScoresMap[qId]));
             const rowMatch = (ansRows || []).find(r => String(r.question_id) === qId);
+            const hasRowScore = Boolean(rowMatch && rowMatch.score !== undefined && rowMatch.score !== null && rowMatch.score !== '' && !Number.isNaN(Number(rowMatch.score)));
             const hasRowExplicitGrade = Boolean(rowMatch && (
                 String(rowMatch.grading_status || '').toLowerCase() === 'graded' ||
                 rowMatch.is_graded === true ||
@@ -1539,9 +1540,8 @@
                 Boolean(rowMatch.graded_by)
             ));
 
-            if (hasMapScore && (hasRowExplicitGrade || overallStatus === 'graded' || Boolean(attRow?.graded_at))) {
-                return true;
-            }
+            if (hasMapScore || hasRowScore || hasRowExplicitGrade) return true;
+            if (overallStatus === 'graded' && hasMapScore) return true;
             return false;
         }
 
@@ -3492,7 +3492,9 @@
                             ? 'border-l-emerald-500'
                             : (graded.isPartial ? 'border-l-amber-500' : 'border-l-rose-500')));
 
-                const statusBadge = buildQuestionStatusBadgeHtml(graded);
+                const statusBadge = !isGradedItem
+                    ? `<span class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/35 text-[10.5px] font-extrabold"><i class="fas fa-hourglass-half mr-1"></i>รอคุณครูตรวจ</span>`
+                    : (buildQuestionStatusBadgeHtml(graded) + (!isManualOnlyQuestion(q) ? ` <span class="px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-300 border border-sky-500/20 text-[9.5px] font-bold">ตรวจแล้ว</span>` : ''));
 
                 const userAnswerColor = !isGradedItem
                     ? 'text-amber-700 dark:text-amber-300'
@@ -3516,7 +3518,7 @@
                     </div>
                 ` : '';
 
-                const earnedScorePill = (isSolutionRevealed && isGradedItem) ? `
+                const earnedScorePill = (isGradedItem) ? `
                     <span class="px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20 text-[10px] font-extrabold">
                         คะแนนที่ได้: ${graded.earnedPoints} / ${graded.maxPoints}
                     </span>
