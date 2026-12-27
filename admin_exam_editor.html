@@ -1855,6 +1855,8 @@
 
         function getQuestionTypeDisplayBadge(qType, cfg = {}) {
             if (qType === 'essay') return { label: 'อัตนัย', color: 'amber', icon: 'fa-pen-nib' };
+            if (qType === 'numeric') return { label: 'ตอบตัวเลข', color: 'emerald', icon: 'fa-calculator' };
+            if (qType === 'voice_answer' || qType === 'voice') return { label: 'ตอบด้วยเสียง', color: 'rose', icon: 'fa-microphone' };
             if (qType === 'fill_blank') {
                 const isMultiBlank = cfg.layout_mode === 'inline_multi' || (Array.isArray(cfg.blanks) && cfg.blanks.length > 0);
                 return { label: isMultiBlank ? `เติมคำหลายช่อง (${(cfg.blanks || []).length} ช่อง)` : 'เติมคำสั้น', color: 'emerald', icon: 'fa-keyboard' };
@@ -2269,6 +2271,22 @@
             }
         };
 
+        window.previewEditorNumeric = function(raw) {
+            const el = document.getElementById('qNumericPreview');
+            if (!el) return;
+            const s = String(raw ?? '').trim().replace(/,/g, '');
+            if (!s) { el.textContent = ''; return; }
+            const valid = /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(s);
+            const n = Number(s);
+            if (valid && !Number.isNaN(n)) {
+                el.className = 'text-[10.5px] text-emerald-500 mt-1 font-semibold';
+                el.textContent = `ค่าที่ระบบอ่านได้: ${n}`;
+            } else {
+                el.className = 'text-[10.5px] text-amber-500 mt-1 font-semibold';
+                el.textContent = 'ยังอ่านเป็นตัวเลขไม่ได้ (รองรับเลขเต็ม ทศนิยม ลบ คอมมา)';
+            }
+        };
+
         window.toggleQuestionTypeModal = function(val) {
             const mcSec = document.getElementById('mcSection');
             const esSec = document.getElementById('essaySection');
@@ -2280,6 +2298,13 @@
 
             if (mcSec) mcSec.className = val === 'multiple_choice' ? 'space-y-2 pt-2 border-t dark:border-slate-800' : 'hidden';
             if (esSec) esSec.className = val === 'essay' ? 'space-y-3 pt-2 border-t dark:border-slate-800' : 'hidden';
+            const numSec = document.getElementById('numericSection');
+            const voxSec = document.getElementById('voiceSection');
+            if (numSec) numSec.className = val === 'numeric' ? 'space-y-3 pt-2 border-t dark:border-slate-800' : 'hidden';
+            if (voxSec) voxSec.className = (val === 'voice_answer' || val === 'voice') ? 'space-y-3 pt-2 border-t dark:border-slate-800' : 'hidden';
+            if (val === 'numeric' && typeof window.previewEditorNumeric === 'function') {
+                window.previewEditorNumeric(document.getElementById('qNumericAnswer')?.value || '');
+            }
             if (fbSec) fbSec.className = val === 'fill_blank' ? 'space-y-3 pt-2 border-t dark:border-slate-800' : 'hidden';
             if (ddSec) ddSec.className = val === 'dropdown' ? 'space-y-3 pt-2 border-t dark:border-slate-800' : 'hidden';
             if (dgSec) dgSec.className = val === 'drag_drop' ? 'space-y-3 pt-2 border-t dark:border-slate-800' : 'hidden';
@@ -2780,7 +2805,9 @@
                                     <option value="dropdown" ${currentQType === 'dropdown' ? 'selected' : ''}>Dropdown เติมคำในช่องว่าง</option>
                                     <option value="mixed_cloze" ${currentQType === 'mixed_cloze' ? 'selected' : ''}>ผสม Dropdown + เติมคำในช่องว่าง</option>
                                     <option value="drag_drop" ${currentQType === 'drag_drop' ? 'selected' : ''}>ลากคำไปเติมในช่องว่าง (Drag & Drop)</option>
+                                    <option value="numeric" ${currentQType === 'numeric' ? 'selected' : ''}>ตอบเป็นตัวเลข (พรีวิวค่าที่ระบบอ่านได้)</option>
                                     <option value="essay" ${currentQType === 'essay' ? 'selected' : ''}>อัตนัย (ข้อเขียนยาว)</option>
+                                    <option value="voice_answer" ${(currentQType === 'voice_answer' || currentQType === 'voice') ? 'selected' : ''}>ตอบด้วยเสียง / Voice Chat (ตรวจมือ)</option>
                                 </select>
                             </div>
                         </div>
@@ -3024,6 +3051,50 @@
                                 <div id="keywordsContainer" class="space-y-2">
                                     ${keywordsHtml}
                                 </div>
+                            </div>
+                        </div>
+
+                        <div id="numericSection" class="${currentQType === 'numeric' ? '' : 'hidden'} space-y-3 pt-2 border-t dark:border-slate-800">
+                            <div class="p-3.5 bg-emerald-500/10 rounded-xl border border-emerald-500/30 space-y-2.5">
+                                <p class="font-bold text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-1.5">
+                                    <i class="fas fa-calculator"></i> ตั้งค่าข้อสอบตอบเป็นตัวเลข (แยกจากการเติมคำตอบสั้น)
+                                </p>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-[11px] font-bold mb-1">คำตอบตัวเลขที่ถูกต้อง (รองรับ -, ทศนิยม, คอมมา)</label>
+                                        <input type="text" id="qNumericAnswer" value="${escapeHtml(qData?.correct_answer || '')}" oninput="previewEditorNumeric(this.value)" placeholder="เช่น 1,250.5 หรือ -3.14" class="w-full px-3 py-1.5 border rounded-lg dark:bg-slate-800 font-mono text-xs font-bold">
+                                        <p id="qNumericPreview" class="text-[10.5px] text-emerald-500 mt-1 font-semibold"></p>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold mb-1">ค่าคลาดเคลื่อน (±)</label>
+                                        <input type="number" step="any" min="0" id="qNumericTolerance" value="${escapeHtml(cfg?.tolerance ?? 0.0001)}" class="w-full px-3 py-1.5 border rounded-lg dark:bg-slate-800 font-mono text-xs">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold mb-1">หน่วย (ไม่บังคับ แสดงให้นักเรียนเห็นข้างช่องกรอก)</label>
+                                    <input type="text" id="qNumericUnit" value="${escapeHtml(cfg?.unit || '')}" placeholder="เช่น ซม., กก., บาท" class="w-full px-3 py-1.5 border rounded-lg dark:bg-slate-800 text-xs">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="voiceSection" class="${(currentQType === 'voice_answer' || currentQType === 'voice') ? '' : 'hidden'} space-y-3 pt-2 border-t dark:border-slate-800">
+                            <div class="p-3.5 bg-rose-500/10 rounded-xl border border-rose-500/30 space-y-2.5">
+                                <p class="font-bold text-rose-500 text-xs flex items-center gap-1.5">
+                                    <i class="fas fa-microphone"></i> ตั้งค่าข้อสอบตอบด้วยเสียง (ตรวจมือโดยคุณครูเท่านั้น)
+                                </p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label class="block text-[11px] font-bold mb-1">ความยาวอัดเสียงสูงสุด (วินาที)</label>
+                                        <input type="number" min="15" max="180" step="5" id="qVoiceMaxSec" value="${escapeHtml(cfg?.max_duration_sec ?? 60)}" class="w-full px-3 py-1.5 border rounded-lg dark:bg-slate-800 font-mono text-xs font-bold">
+                                    </div>
+                                    <label class="flex items-center gap-2 text-xs font-bold mt-4 cursor-pointer">
+                                        <input type="checkbox" id="qVoiceAllowUpload" ${(cfg?.allow_file_upload !== false) ? 'checked' : ''} class="w-4 h-4 accent-rose-500">
+                                        <span>อนุญาตให้แนบไฟล์เสียงจากเครื่องได้</span>
+                                    </label>
+                                </div>
+                                <p class="text-[10.5px] text-slate-500 dark:text-slate-400">
+                                    ระบบบีบอัดเสียงอัตโนมัติ (Opus 24kbps ≈ 180 KB/นาที) นักเรียนฟังซ้ำและอัดใหม่ได้ก่อนส่ง
+                                </p>
                             </div>
                         </div>
                     </div>
@@ -3319,13 +3390,17 @@
                         content: txt,
                         image_url: mainImgVal || null,
                         options: finalOptions,
-                        interactive_config: null,
-                        correct_answer: correctAnsValue,
+                        interactive_config: (qType === 'numeric')
+                            ? { match_mode: 'numeric', tolerance: Number(document.getElementById('qNumericTolerance')?.value ?? 0.0001), unit: String(document.getElementById('qNumericUnit')?.value || '').trim() }
+                            : (qType === 'voice_answer' || qType === 'voice')
+                                ? { max_duration_sec: Math.max(15, Math.min(180, Number(document.getElementById('qVoiceMaxSec')?.value || 60))), allow_file_upload: Boolean(document.getElementById('qVoiceAllowUpload')?.checked !== false), requires_manual_grading: true }
+                                : null,
+                        correct_answer: (qType === 'numeric') ? String(document.getElementById('qNumericAnswer')?.value || '').trim() : correctAnsValue,
                         is_multiple_answers: isMultiple,
                         allow_multi_correct_keys: isSingleMultiKey,
                         is_bonus_all: isBonusAll,
                         multiple_grading_mode: persistedGradingMode,
-                        grading_type: document.getElementById('qGradingType').value,
+                        grading_type: (qType === 'voice_answer' || qType === 'voice') ? 'manual' : document.getElementById('qGradingType').value,
                         keywords: kwParsed
                     };
                 }
@@ -3735,7 +3810,7 @@
             const qType = (hydrated.question_type || '').toLowerCase();
             const cfg = hydrated.interactive_config || {};
 
-            if (qType === 'essay') return 0;
+            if (qType === 'essay' || qType === 'voice_answer' || qType === 'voice') return 0;
             if (hydrated.is_bonus_all) return qMaxScore;
             if (userAns === null || userAns === undefined || userAns === '') return 0;
 
