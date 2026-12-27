@@ -928,6 +928,17 @@ function hydrateQuestionMetaForGrading(q) {
             return hydrateQuestionMetaForGrading(q).score;
         }
 
+                async function safeUpdateExamAnswer(attemptId, questionId, qScore, qCommentVal) {
+            const full = { score: qScore, teacher_comment: qCommentVal, grading_status: 'graded', is_graded: true, graded_at: new Date().toISOString() };
+            let res = await mySupabase.from('exam_answers').update(full).eq('attempt_id', attemptId).eq('question_id', questionId);
+            if (res && res.error) {
+                res = await mySupabase.from('exam_answers').update({ score: qScore, teacher_comment: qCommentVal }).eq('attempt_id', attemptId).eq('question_id', questionId);
+            }
+            if (res && res.error) {
+                await mySupabase.from('exam_answers').update({ score: qScore }).eq('attempt_id', attemptId).eq('question_id', questionId);
+            }
+        }
+
         function isManualOnlyQuestion(q) {
             const hydrated = hydrateQuestionMetaForGrading(q);
             const qType = hydrated.question_type;
@@ -3396,11 +3407,7 @@ function hydrateQuestionMetaForGrading(q) {
 
             const existingRow = ansRows.find(r => String(r.question_id) === String(qId));
             if (existingRow) {
-                await mySupabase
-                    .from('exam_answers')
-                    .update({ score: qScore, teacher_comment: qCommentVal, grading_status: 'graded', is_graded: true, graded_at: new Date().toISOString() })
-                    .eq('attempt_id', selectedAttemptId)
-                    .eq('question_id', qId);
+                await safeUpdateExamAnswer(selectedAttemptId, qId, qScore, qCommentVal);
                 existingRow.score = qScore;
                 existingRow.teacher_comment = qCommentVal;
             } else {
@@ -4038,11 +4045,7 @@ function hydrateQuestionMetaForGrading(q) {
                 const existingRow = ansRows.find(r => String(r.question_id) === String(qId));
 
                 if (existingRow) {
-                    await mySupabase
-                        .from('exam_answers')
-                        .update({ score: qScore, teacher_comment: qCommentVal, grading_status: 'graded', is_graded: true, graded_at: new Date().toISOString() })
-                        .eq('attempt_id', selectedAttemptId)
-                        .eq('question_id', qId);
+                    await safeUpdateExamAnswer(selectedAttemptId, qId, qScore, qCommentVal);
                     existingRow.score = qScore;
                     existingRow.teacher_comment = qCommentVal;
                 } else {
