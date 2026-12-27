@@ -3066,9 +3066,16 @@
                 : (attemptData?.score !== undefined && attemptData?.score !== null && attemptData?.score !== '' ? Number(attemptData.score) : null);
 
             const hasTeacherScores = Object.keys(storedQuestionScores).length > 0 || manualGradedCount > 0;
-            computedScore = totalQuestions > 0
-                ? Number(calcEarnedSum.toFixed(2))
-                : (dbScore !== null && !Number.isNaN(dbScore) ? Number(dbScore.toFixed(2)) : Number(calcEarnedSum.toFixed(2)));
+            // Prioritize authoritative score from exam_attempts (written by admin_exam_grading.html) so all pages match 100%!
+            const hasDbAuthoritative = dbScore !== null && !Number.isNaN(dbScore) && (
+                isAttemptFullyGraded ||
+                Boolean(attemptData?.graded_at) ||
+                String(attemptData?.grading_status || '').toLowerCase() === 'graded' ||
+                hasTeacherScores
+            );
+            computedScore = hasDbAuthoritative
+                ? Number(dbScore.toFixed(2))
+                : (totalQuestions > 0 ? Number(calcEarnedSum.toFixed(2)) : (dbScore !== null && !Number.isNaN(dbScore) ? Number(dbScore.toFixed(2)) : 0));
             if (!hasTeacherScores && dbScore !== null && !Number.isNaN(dbScore) && totalQuestions === 0) {
                 computedScore = Number(dbScore.toFixed(2));
             }
@@ -3608,7 +3615,7 @@
                             </div>
                         ` : ''}
 
-                        ${!isGradedItem ? `
+                        ${(qType === 'voice_answer' || qType === 'voice') ? '' : (!isGradedItem ? `
                             <div class="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                                 <div class="p-3 rounded-xl bg-amber-500/5 border border-amber-500/20">
                                     <span class="text-[10px] text-amber-600 dark:text-amber-400 block mb-0.5">คำตอบของคุณ</span>
@@ -3642,7 +3649,7 @@
                                     <div class="font-bold ${userAnswerColor} rich-content break-words">${renderRichText(graded.userDisplay)}</div>
                                 </div>
                             </div>
-                        `)}
+                        `))}
 
                         ${teacherCommentHtml}
                     </div>
