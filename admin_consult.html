@@ -1414,11 +1414,26 @@
                     target_value: targetValue,
                     created_at: new Date().toISOString()
                 }]);
-                await mySupabase.from('notifications').insert([{
-                    type: category,
-                    message: `${title}: ${content.substring(0, 60)}...`,
-                    created_at: new Date().toISOString()
-                }]);
+                // Only broadcast to global notifications table when targetType is 'all'!
+                // Personal user notifications (e.g. consult cancellation) are already scoped in 'announcements' with target_type='user' & target_value=studentId.
+                if (targetType === 'all' || !targetValue) {
+                    await mySupabase.from('notifications').insert([{
+                        type: category,
+                        message: `${title}: ${content.substring(0, 60)}...`,
+                        created_at: new Date().toISOString()
+                    }]);
+                } else {
+                    // Try inserting user-scoped notification; silently skip if schema lacks user_id column (never broadcast globally!)
+                    const _nTry = await mySupabase.from('notifications').insert([{
+                        type: category,
+                        user_id: targetValue,
+                        message: `${title}: ${content.substring(0, 60)}...`,
+                        created_at: new Date().toISOString()
+                    }]);
+                    if (_nTry && _nTry.error) {
+                        console.info('Skipped global notification for personal target:', _nTry.error.message);
+                    }
+                }
             } catch (err) {
                 console.error('Failed to auto-create announcement:', err);
             }
