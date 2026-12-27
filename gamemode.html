@@ -223,7 +223,13 @@
         <!-- 3. Hint to scroll down for Leaderboard -->
         <div class="flex items-center justify-between pt-2 border-t border-slate-800">
           <h3 class="text-sm font-extrabold text-amber-400 flex items-center gap-2">
-            <i class="fa-solid fa-trophy"></i> Leaderboard รวมทุกคน (รอบที่ดีที่สุด)
+            <div class="flex flex-wrap items-center justify-between gap-2 w-full">
+            <span class="flex items-center gap-1.5"><i class="fa-solid fa-trophy"></i> <span id="gmLbTitle">Leaderboard รวมทุกคน (รอบที่ดีที่สุด)</span></span>
+            <div class="inline-flex bg-slate-900 border border-slate-700/80 rounded-xl p-0.5 text-[11px] font-bold">
+              <button type="button" data-gm-lb="all" class="gm-lb-tab px-3 py-1 rounded-lg bg-amber-500 text-slate-950 transition">รวมทั้งหมด</button>
+              <button type="button" data-gm-lb="daily" class="gm-lb-tab px-3 py-1 rounded-lg text-slate-300 hover:text-white transition">ประจำวัน (วันนี้)</button>
+            </div>
+          </div>
           </h3>
           <span id="lbSourceBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">กำลังโหลด...</span>
         </div>
@@ -311,77 +317,88 @@
       });
     }
 
+    let gmLbMode = 'all';
+    let gmRawRows = [];
+    function gmIsToday(dtStr) {
+      if (!dtStr) return false;
+      const d = new Date(dtStr);
+      if (isNaN(d)) return false;
+      const n = new Date();
+      return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+    }
+    function renderGmLeaderboard() {
+      const listEl = document.getElementById('lbList');
+      const emptyEl = document.getElementById('lbEmpty');
+      const titleEl = document.getElementById('gmLbTitle');
+      if (titleEl) titleEl.textContent = gmLbMode === 'daily' ? 'Daily Leaderboard (อันดับวันนี้)' : 'Leaderboard รวมทุกคน (รอบที่ดีที่สุด)';
+      document.querySelectorAll('.gm-lb-tab').forEach(btn => {
+        const active = btn.dataset.gmLb === gmLbMode;
+        btn.className = active
+          ? 'gm-lb-tab px-3 py-1 rounded-lg bg-amber-500 text-slate-950 transition'
+          : 'gm-lb-tab px-3 py-1 rounded-lg text-slate-300 hover:text-white transition';
+      });
+      const src = gmLbMode === 'daily' ? gmRawRows.filter(r => gmIsToday(r.created_at)) : gmRawRows;
+      const bestMap = new Map();
+      src.forEach(r => {
+        const k = String(r.user_id || r.player_name || '').trim().toLowerCase();
+        if (!k) return;
+        const prev = bestMap.get(k);
+        if (!prev || Number(r.score || 0) > Number(prev.score || 0)) bestMap.set(k, r);
+      });
+      const rows = Array.from(bestMap.values()).sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+      if (!listEl) return;
+      if (!rows.length) {
+        listEl.innerHTML = '';
+        if (emptyEl) {
+          emptyEl.classList.remove('hidden');
+          emptyEl.textContent = gmLbMode === 'daily' ? 'วันนี้ยังไม่มีผู้เล่นบันทึกคะแนน มาเป็นคนแรกกันเลย!' : 'ยังไม่มีคะแนนบันทึก';
+        }
+        return;
+      }
+      if (emptyEl) emptyEl.classList.add('hidden');
+      listEl.innerHTML = rows.map((r, i) => {
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<span class="text-slate-400 font-bold">#${i+1}</span>`;
+        const isMe = (currentUserId && String(r.user_id) === String(currentUserId));
+        const dObj = r.created_at ? new Date(r.created_at) : null;
+        const dateStr = (dObj && !isNaN(dObj)) ? dObj.toLocaleDateString('th-TH', { day:'numeric', month:'short' }) : '';
+        return `
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border ${isMe ? 'bg-sky-500/15 border-sky-400/60' : 'bg-slate-950/75 border-slate-800/80'}">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="w-6 text-center text-base shrink-0">${medal}</span>
+              <div class="min-w-0">
+                <p class="font-bold text-white text-sm truncate">${String(r.player_name || 'ผู้เล่น').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))} ${isMe ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-sky-500/30 text-sky-200 text-[9.5px] font-extrabold">คุณ</span>' : ''}</p>
+                <p class="text-[11px] text-slate-400 truncate">ฮิต ${r.hits ?? 0} • แม่นยำ ${r.accuracy ?? 0}% • คอมโบสูงสุด x${r.max_combo ?? 0}${dateStr ? ` • ${dateStr}` : ''}</p>
+              </div>
+            </div>
+            <span class="font-extrabold text-amber-400 text-base shrink-0">${r.score ?? 0}</span>
+          </div>`;
+      }).join('');
+    }
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.gm-lb-tab');
+      if (!btn) return;
+      gmLbMode = btn.dataset.gmLb || 'all';
+      renderGmLeaderboard();
+    });
     async function loadSnowballLeaderboard() {
-      let rawRows = [];
-      let source = 'Local';
-      if (sb) {
-        try {
+      let rows = [];
+      try {
+        if (sb) {
           const { data, error } = await sb
             .from('snowball_scores')
             .select('user_id, player_name, score, hits, throws, accuracy, max_combo, created_at')
             .order('score', { ascending: false })
-            .limit(1000);
-          if (!error && Array.isArray(data)) {
-            rawRows = data;
-            source = 'Supabase';
-          }
-        } catch (_) {}
+            .limit(300);
+          if (!error && Array.isArray(data)) rows = data;
+        }
+      } catch (_) {}
+      if (!rows.length) {
+        try {
+          rows = JSON.parse(localStorage.getItem('kd_snowball_local_scores') || '[]').map(r => ({ ...r, created_at: r.created_at || new Date().toISOString() }));
+        } catch (_) { rows = []; }
       }
-      if (source !== 'Supabase') {
-        rawRows = JSON.parse(localStorage.getItem(LOCAL_LB_KEY) || '[]');
-      }
-
-      const bestRows = bestPerPlayer(rawRows);
-      document.getElementById('sbPlayerCount').textContent = `${bestRows.length} คน`;
-      document.getElementById('sbTopScore').textContent = bestRows.length > 0 ? bestRows[0].score : '0';
-      document.getElementById('lbSourceBadge').textContent = source === 'Supabase' ? '● Live Supabase' : 'ข้อมูลในเครื่อง';
-      document.getElementById('lbLoading').classList.add('hidden');
-
-      // Find current user's personal best & rank
-      const myIdx = bestRows.findIndex(r =>
-        (currentUserId && r.user_id === currentUserId) ||
-        (!r.user_id && String(r.player_name || '').trim().toLowerCase() === currentDisplayName.trim().toLowerCase())
-      );
-      if (myIdx !== -1) {
-        document.getElementById('myBestBadge').textContent = `อันดับ #${myIdx + 1} • สูงสุด ${bestRows[myIdx].score} แต้ม`;
-      } else {
-        document.getElementById('myBestBadge').textContent = 'สถิติของคุณ: ยังไม่มีรอบ';
-      }
-
-      const wrap = document.getElementById('lbTableWrap');
-      if (bestRows.length === 0) {
-        document.getElementById('lbEmpty').classList.remove('hidden');
-        wrap.classList.add('hidden');
-        return;
-      }
-      document.getElementById('lbEmpty').classList.add('hidden');
-      wrap.classList.remove('hidden');
-
-      wrap.innerHTML = bestRows.map((r, i) => {
-        const isMe = i === myIdx;
-        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
-        const dateStr = r.created_at ? new Date(r.created_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : '';
-        return `
-          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border ${isMe ? 'bg-sky-500/15 border-sky-400/60' : 'bg-slate-950/90 border-slate-800'}">
-            <div class="flex items-center gap-3 min-w-0">
-              <span class="w-8 text-center font-extrabold ${i < 3 ? 'text-lg' : 'text-xs text-slate-400'}">${medal}</span>
-              <div class="min-w-0">
-                <p class="font-bold text-sm text-white truncate">
-                  ${esc(r.player_name || 'ผู้เล่น')}
-                  ${isMe ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-sky-500/30 text-sky-300 text-[9px] font-extrabold">คุณ</span>' : ''}
-                </p>
-                <p class="text-[10.5px] text-slate-400">
-                  ฮิต ${r.hits ?? 0} • แม่นยำ ${r.accuracy ?? 0}% • คอมโบสูงสุด x${r.max_combo ?? 0}${dateStr ? ` • ${dateStr}` : ''}
-                </p>
-              </div>
-            </div>
-            <div class="text-right shrink-0">
-              <p class="text-lg font-extrabold text-amber-400 leading-none">${r.score}</p>
-              <p class="text-[9px] text-slate-500 font-semibold mt-0.5">BEST</p>
-            </div>
-          </div>
-        `;
-      }).join('');
+      gmRawRows = rows;
+      renderGmLeaderboard();
     }
 
     const modal = document.getElementById('lbModal');
