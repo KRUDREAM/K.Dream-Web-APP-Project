@@ -638,7 +638,14 @@
 
       for (let i = 0; i < count; i++) {
         decoyDelayTimers.push(setTimeout(() => { if (!running) return;
-        const cfg = DECOY_TYPES[Math.floor(Math.random() * DECOY_TYPES.length)];
+        const MAX_PER_DECOY_TYPE = 2;
+        const typeCounts = {};
+        activeDecoys.filter(d => d && d.el && d.el.parentNode && !d.hit).forEach(d => {
+          typeCounts[d.cfg.type] = (typeCounts[d.cfg.type] || 0) + 1;
+        });
+        const availTypes = DECOY_TYPES.filter(t => (typeCounts[t.type] || 0) < MAX_PER_DECOY_TYPE);
+        if (!availTypes.length) return;
+        const cfg = availTypes[Math.floor(Math.random() * availTypes.length)];
         const wrap = document.createElement('div');
         wrap.className = 'decoy-unit';
         const img = document.createElement('img');
@@ -685,10 +692,17 @@
             activeDecoys = activeDecoys.filter(x => x !== rec);
           };
         } else {
+          const otherRects = activeDecoys
+            .filter(d => d && d.el && d.el.parentNode && !d.hit)
+            .map(d => d.el.getBoundingClientRect());
           let availSpots = panoSpots.map((s, idx) => ({ s, idx })).filter(o => {
             if (usedSpots.has(o.idx)) return false;
             const dp = imgToScreen(o.s.nx, o.s.ny);
-            return Math.abs(dp.x - mainPosRef.x) > window.innerWidth * 0.14 && Math.abs(dp.y - mainPosRef.y) > window.innerHeight * 0.08;
+            const clearOfSanty = Math.hypot(dp.x - mainPosRef.x, dp.y - mainPosRef.y) > Math.max(150, (o.s.size || 100) * 1.45);
+            const clearOfOthers = otherRects.every(r =>
+              Math.hypot(dp.x - (r.left + r.width / 2), (dp.y - 50) - (r.top + r.height / 2)) > 115
+            );
+            return clearOfSanty && clearOfOthers;
           });
           if (!availSpots.length) {
             availSpots = panoSpots.map((s, idx) => ({ s, idx })).filter(o => !usedSpots.has(o.idx) && Math.abs(imgToScreen(o.s.nx, o.s.ny).x - mainPosRef.x) > 95);
@@ -830,7 +844,26 @@
       }
 
       const pano = PANOS[panoIdx];
-      const curSpotIdx = drawBag(spotBag, pano.spots.length);
+      // Pick a hiding spot for Santy that does NOT overlap ANY currently active decoy!
+      const liveDecoyRects = activeDecoys
+        .filter(d => d && d.el && d.el.parentNode && !d.hit)
+        .map(d => d.el.getBoundingClientRect());
+      let curSpotIdx = drawBag(spotBag, pano.spots.length);
+      const isClearOfDecoys = (sIdx) => {
+        const cand = pano.spots[sIdx];
+        const cp = imgToScreen(cand.nx, cand.ny);
+        const half = (cand.size || 100) * 0.62;
+        return liveDecoyRects.every(r =>
+          Math.abs(cp.x - (r.left + r.width / 2)) > (half + r.width * 0.55) ||
+          Math.abs((cp.y - half * 0.7) - (r.top + r.height / 2)) > (half + r.height * 0.55)
+        );
+      };
+      if (liveDecoyRects.length > 0 && !isClearOfDecoys(curSpotIdx)) {
+        const safeIndices = pano.spots.map((_, i) => i).filter(isClearOfDecoys);
+        if (safeIndices.length > 0) {
+          curSpotIdx = safeIndices[Math.floor(Math.random() * safeIndices.length)];
+        }
+      }
       const sp = pano.spots[curSpotIdx];
       let pos = imgToScreen(sp.nx, sp.ny);
       if (isArMode) {
@@ -1285,13 +1318,17 @@
       let rows = [];
       try {
         if (sb) {
-          const { data, error } = await sb.from('snowball_scores').select('user_id, player_name, score, hits, accuracy, max_combo, created_at').order('score', { ascending: false }).limit(250);
+          let { data, error } = await sb.from('snowball_scores').select('user_id, player_name, score, hits, accuracy, max_combo, created_at').order('score', { ascending: false }).limit(250);
+          if (error) {
+            const retry = await sb.from('snowball_scores').select('user_id, player_name, score, hits, accuracy, max_combo').order('score', { ascending: false }).limit(250);
+            data = retry.data; error = retry.error;
+          }
           if (!error && Array.isArray(data)) rows = data;
         }
       } catch (_) {}
       if (!rows.length) {
         try {
-          rows = JSON.parse(localStorage.getItem('kd_snowball_local_scores') || '[]').map(r => ({ ...r, created_at: r.created_at || new Date().toISOString() }));
+          rows = [...(JSON.parse(localStorage.getItem(LOCAL_LB_KEY) || '[]')), ...(JSON.parse(localStorage.getItem('kd_snowball_local_scores') || '[]'))].map(r => ({ ...r, created_at: r.created_at || new Date().toISOString() }));
         } catch (_) { rows = []; }
       }
       cachedLbRawRows = rows;
