@@ -1362,7 +1362,9 @@
                 'upload': 'file_upload',
                 'drawing': 'drawing',
                 'manual': 'manual',
-                'manual_grade': 'manual'
+                'manual_grade': 'manual',
+                'voice_answer': 'voice_answer',
+                'voice': 'voice_answer'
             };
 
             return aliasMap[t] || t;
@@ -1597,7 +1599,7 @@
                 const qKey = String(r.question_id);
                 const rowScoreRaw = r.score ?? r.graded_score ?? r.earned_score ?? r.points ?? null;
                 const rowExplicitlyGraded =
-                    String(r.grading_status || '').toLowerCase() === 'graded' ||
+                    (r.score !== null && r.score !== undefined && r.score !== '') || String(r.grading_status || '').toLowerCase() === 'graded' ||
                     r.is_graded === true ||
                     Boolean(r.graded_at) ||
                     Boolean(r.graded_by) ||
@@ -3500,7 +3502,7 @@
                             ? 'text-emerald-600 dark:text-emerald-400'
                             : (graded.isPartial ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400')));
 
-                const showChoicesGrid = choices.length > 0 && !isFillBlankType(qType) && qType !== 'essay' && qType !== 'matching' && qType !== 'ordering';
+                const showChoicesGrid = choices.length > 0 && !isFillBlankType(qType) && !isManualOnlyQuestion(q) && qType !== 'essay' && qType !== 'voice_answer' && qType !== 'voice' && qType !== 'matching' && qType !== 'ordering';
                 const uChoiceList = showChoicesGrid ? normalizeMcqAnswerList(extractStudentAnswerForQuestion(q, idx, attemptAnswersRows), choices) : [];
                 const rawCorrectField = q.correct_answer ?? q.correct_option ?? q.correct_index ?? q.answer ?? '';
                 const cChoiceList = showChoicesGrid ? normalizeMcqAnswerList(rawCorrectField, choices) : [];
@@ -3543,6 +3545,29 @@
                         <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white rich-content leading-relaxed max-w-none">
                             ${renderedQuestionHtml}
                         </div>
+                        ${(qType === 'voice_answer' || qType === 'voice') ? (() => {
+                            const _va = extractStudentAnswerForQuestion(q, idx, attemptAnswersRows);
+                            const _vaStr = String(_va || '').trim();
+                            const _isAudio = _vaStr.startsWith('data:audio') || /^https?:\/\//i.test(_vaStr);
+                            const _guide = String(q.correct_answer || '').trim();
+                            return `
+                              <div class="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-2">
+                                <div class="text-xs font-extrabold text-rose-500 flex items-center gap-1.5">
+                                  <i class="fas fa-microphone"></i> คำตอบเสียงของคุณ
+                                </div>
+                                ${_isAudio
+                                  ? `<audio controls preload="metadata" src="${escapeHtml(_vaStr)}" class="w-full h-10"></audio>`
+                                  : `<p class="text-xs text-slate-500 dark:text-slate-400">ยังไม่มีไฟล์เสียงที่บันทึกไว้ในข้อนี้</p>`}
+                              </div>
+                              ${(isSolutionRevealed && _guide) ? `
+                              <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-800 dark:text-emerald-200 space-y-1">
+                                <div class="font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                                  <i class="fas fa-lightbulb"></i> เฉลย / แนวทางคำตอบ
+                                </div>
+                                <div class="whitespace-pre-wrap leading-relaxed">${escapeHtml(_guide)}</div>
+                              </div>` : ''}
+                            `;
+                        })() : ''}
 
                         ${showChoicesGrid ? `
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -3822,7 +3847,7 @@ window.MathJax = {
     if (!qs.length) return;
     qs.forEach(q => {
       const qt = String(q.question_type || q.type || '').toLowerCase();
-      if (!MANUAL_SET.has(qt)) return;
+      if (!MANUAL_SET.has(qt) || qt === 'voice_answer' || qt === 'voice') return;
       const guide = String(q.correct_answer || '').trim();
       if (!guide) return;
       const qid = String(q.id);
