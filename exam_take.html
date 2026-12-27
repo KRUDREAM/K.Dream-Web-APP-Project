@@ -1277,7 +1277,7 @@
                 return false;
             }
 
-            const manualTypes = ['essay', 'long_answer', 'paragraph', 'open_ended', 'file_upload', 'upload', 'drawing', 'manual', 'manual_grade'];
+            const manualTypes = ['essay', 'long_answer', 'paragraph', 'open_ended', 'file_upload', 'upload', 'drawing', 'manual', 'manual_grade', 'voice_answer', 'voice'];
             if (manualTypes.includes(qType)) return true;
 
             const cfg = q?.interactive_config || {};
@@ -2421,6 +2421,47 @@
             const stepSuffix = isStepMode ? ` / ${totalStepCount}` : '';
             const safeQIdJs = escapeHtmlText(escapeJsAttrString(q.id));
 
+            const _curQT = String(q.question_type || q.type || '').toLowerCase();
+            if (_curQT === 'numeric') {
+                const _cfgN = (typeof q.interactive_config === 'object' && q.interactive_config) ? q.interactive_config : {};
+                const _unit = _cfgN.unit ? String(_cfgN.unit).trim() : '';
+                const _curNumVal = studentAnswers[q.id] ?? '';
+                const _pr = window.parseNumericDisplayValue(_curNumVal);
+                const _prCls = _pr.empty
+                    ? 'text-[11px] text-slate-400 mt-1.5'
+                    : _pr.valid
+                        ? 'text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-2.5 py-1.5 mt-1.5 flex items-center gap-1.5'
+                        : 'text-[11px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5 mt-1.5 flex items-center gap-1.5';
+                const _prTxt = _pr.empty
+                    ? 'กรอกตัวเลข เช่น <code>1250</code>, <code>1,250.5</code>, <code>-3.14</code>'
+                    : _pr.valid
+                        ? `<i class="fas fa-check-circle"></i> ค่าที่ระบบอ่านได้: <span class="font-mono text-sm">${_pr.value}</span>`
+                        : `<i class="fas fa-exclamation-triangle"></i> ระบบยังไม่สามารถอ่านเป็นตัวเลขได้ กรุณาตรวจรูปแบบอีกครั้ง`;
+                return `
+                    <div id="q-box-${escapeHtmlText(String(q.id))}" onclick="setCurrentQuestionFocus('${safeQIdJs}')" class="p-4 bg-white/75 dark:bg-darkinput/75 backdrop-blur-md rounded-2xl border border-emerald-500/30 space-y-2.5 shadow-sm">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-extrabold text-xs sm:text-sm text-emerald-600 dark:text-emerald-400">ข้อที่ ${qNum}${stepSuffix} (ตัวเลข)</span>
+                                <span class="px-2 py-0.5 bg-emerald-500/15 text-emerald-600 border border-emerald-500/30 font-bold text-[10px] rounded-md"><i class="fas fa-calculator mr-1"></i>ตอบตัวเลข</span>
+                                ${scoreChipHtml}
+                            </div>
+                            <button onclick="toggleFlag('${safeQIdJs}')" id="flag-btn-${escapeHtmlText(String(q.id))}" class="text-[11px] ${isFlagged ? 'text-amber-500 font-bold' : 'text-slate-400 hover:text-amber-500'}">
+                                <i class="fas fa-flag"></i> <span id="flag-text-${escapeHtmlText(String(q.id))}">${isFlagged ? 'ปักธงแล้ว' : 'ปักธง'}</span>
+                            </button>
+                        </div>
+                        ${cleanQText ? `<div class="text-xs sm:text-sm font-medium text-slate-900 dark:text-white leading-relaxed math-prose">${renderedQText}</div>` : ''}
+                        ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-64') : ''}
+                        <div class="flex items-center gap-2">
+                            <input type="text" inputmode="decimal" id="ans-${escapeHtmlText(String(q.id))}" value="${escapeHtmlText(String(_curNumVal))}"
+                                onfocus="setCurrentQuestionFocus('${safeQIdJs}')"
+                                oninput="saveEssayAnswer('${safeQIdJs}', this.value); updateNumericLivePreview('${safeQIdJs}', this.value);"
+                                class="flex-1 px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-mono font-bold outline-none focus:border-emerald-500"
+                                placeholder="กรอกคำตอบเป็นตัวเลข...">
+                            ${_unit ? `<span class="text-xs font-bold text-slate-500 dark:text-slate-300 shrink-0">${escapeHtmlText(_unit)}</span>` : ''}
+                        </div>
+                        <div id="num-preview-${escapeHtmlText(String(q.id))}" class="${_prCls}">${_prTxt}</div>
+                    </div>`;
+            }
             if (isInteractiveBlank) {
                 const hasInlineSlots = /\[\[(.*?)\]\]/.test(cleanQText);
                 const cfg = q.interactive_config || {};
@@ -2504,8 +2545,31 @@
                                 ${renderedQText}
                             </div>
                             ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-64') : ''}
-                            <textarea id="ans-${escapeHtmlText(String(q.id))}" onfocus="setCurrentQuestionFocus('${safeQIdJs}')" oninput="saveEssayAnswer('${safeQIdJs}', this.value); refreshEssayMathPreview('${safeQIdJs}');" rows="${isStepMode ? 5 : 4}" class="math-editable w-full p-3 bg-slate-50/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-xl text-xs sm:text-sm leading-relaxed outline-none focus:border-sky-500" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2 + 2x + 1 = 0$...">${escapeHtmlText(currentEssayVal)}</textarea>
-                            ${buildEssayMathToolbar(q.id, currentEssayVal)}
+                            ${(() => {
+                        const _qt = String(q.question_type || q.type || '').toLowerCase();
+                        if (_qt === 'voice_answer' || _qt === 'voice') {
+                            const _cfg = (typeof q.interactive_config === 'object' && q.interactive_config) ? q.interactive_config : {};
+                            const _maxSec = Math.max(15, Math.min(180, Number(_cfg.max_duration_sec || 60)));
+                            const _allowUp = _cfg.allow_file_upload !== false;
+                            const _hasAudio = Boolean(currentEssayVal && (String(currentEssayVal).startsWith('data:audio') || /^https?:\/\//i.test(String(currentEssayVal))));
+                            return `<div class="p-3.5 rounded-xl bg-rose-500/5 border border-rose-500/25 space-y-2.5">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button type="button" id="voice-rec-btn-${escapeHtmlText(String(q.id))}" onclick="toggleVoiceRecording('${safeQIdJs}', ${_maxSec})" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs flex items-center gap-1.5 transition">
+                                        <i class="fas fa-microphone"></i> ${_hasAudio ? 'อัดเสียงใหม่' : 'กดเริ่มอัดเสียง'}
+                                    </button>
+                                    ${_allowUp ? `<label class="px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-sky-600 hover:text-white text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition">
+                                        <i class="fas fa-upload"></i> แนบไฟล์เสียง
+                                        <input type="file" accept="audio/*" class="hidden" onchange="handleVoiceFileUpload('${safeQIdJs}', this)">
+                                    </label>` : ''}
+                                    <span class="text-[10.5px] text-slate-500 dark:text-slate-400 font-semibold">สูงสุด ${_maxSec} วินาที</span>
+                                </div>
+                                <p id="voice-status-${escapeHtmlText(String(q.id))}" class="text-[11px] font-semibold text-rose-500">${_hasAudio ? 'บันทึกเสียงเรียบร้อยแล้ว — ฟังทวนก่อนส่งได้ครับ' : 'ยังไม่ได้บันทึกคำตอบเสียง'}</p>
+                                <div id="voice-player-wrap-${escapeHtmlText(String(q.id))}">${_hasAudio ? `<div class="flex items-center gap-2 flex-wrap"><audio controls src="${escapeHtmlText(String(currentEssayVal))}" class="h-9 flex-1 min-w-[200px]"></audio><button type="button" onclick="clearVoiceAnswer('${safeQIdJs}')" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-bold transition"><i class="fas fa-trash-alt mr-1"></i>ลบ/อัดใหม่</button></div>` : ''}</div>
+                            </div>`;
+                        }
+                        return `<textarea id="ans-${escapeHtmlText(String(q.id))}" onfocus="setCurrentQuestionFocus('${safeQIdJs}')" oninput="saveEssayAnswer('${safeQIdJs}', this.value); refreshEssayMathPreview('${safeQIdJs}');" rows="4" class="math-editable w-full p-3 bg-slate-50/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-xl text-xs sm:text-sm leading-relaxed outline-none focus:border-sky-500" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2 + 2x + 1 = 0$...">${escapeHtmlText(currentEssayVal)}</textarea>
+                            ${buildEssayMathToolbar(q.id, currentEssayVal)}`;
+                    })()}
                         </div>
                     `;
                 }
@@ -2588,8 +2652,31 @@
                         </div>
                         ${cleanQText ? `<div class="text-xs font-semibold text-slate-800 dark:text-slate-200 bg-white/70 dark:bg-slate-800/70 p-2.5 rounded-lg border leading-relaxed math-prose">${renderedQText}</div>` : ''}
                         ${q.image_url ? buildExpandableImageBlock(q.image_url, 'max-h-48') : ''}
-                        <textarea id="ans-${escapeHtmlText(String(q.id))}" onfocus="setCurrentQuestionFocus('${safeQIdJs}')" oninput="saveEssayAnswer('${safeQIdJs}', this.value); refreshEssayMathPreview('${safeQIdJs}');" rows="3" class="math-editable w-full p-2.5 bg-white/70 dark:bg-slate-800/70 border rounded-lg text-xs outline-none leading-relaxed" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2$...">${escapeHtmlText(currentEssayVal)}</textarea>
-                        ${buildEssayMathToolbar(q.id, currentEssayVal)}
+                        ${(() => {
+                        const _qt = String(q.question_type || q.type || '').toLowerCase();
+                        if (_qt === 'voice_answer' || _qt === 'voice') {
+                            const _cfg = (typeof q.interactive_config === 'object' && q.interactive_config) ? q.interactive_config : {};
+                            const _maxSec = Math.max(15, Math.min(180, Number(_cfg.max_duration_sec || 60)));
+                            const _allowUp = _cfg.allow_file_upload !== false;
+                            const _hasAudio = Boolean(currentEssayVal && (String(currentEssayVal).startsWith('data:audio') || /^https?:\/\//i.test(String(currentEssayVal))));
+                            return `<div class="p-3.5 rounded-xl bg-rose-500/5 border border-rose-500/25 space-y-2.5">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button type="button" id="voice-rec-btn-${escapeHtmlText(String(q.id))}" onclick="toggleVoiceRecording('${safeQIdJs}', ${_maxSec})" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs flex items-center gap-1.5 transition">
+                                        <i class="fas fa-microphone"></i> ${_hasAudio ? 'อัดเสียงใหม่' : 'กดเริ่มอัดเสียง'}
+                                    </button>
+                                    ${_allowUp ? `<label class="px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-sky-600 hover:text-white text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition">
+                                        <i class="fas fa-upload"></i> แนบไฟล์เสียง
+                                        <input type="file" accept="audio/*" class="hidden" onchange="handleVoiceFileUpload('${safeQIdJs}', this)">
+                                    </label>` : ''}
+                                    <span class="text-[10.5px] text-slate-500 dark:text-slate-400 font-semibold">สูงสุด ${_maxSec} วินาที</span>
+                                </div>
+                                <p id="voice-status-${escapeHtmlText(String(q.id))}" class="text-[11px] font-semibold text-rose-500">${_hasAudio ? 'บันทึกเสียงเรียบร้อยแล้ว — ฟังทวนก่อนส่งได้ครับ' : 'ยังไม่ได้บันทึกคำตอบเสียง'}</p>
+                                <div id="voice-player-wrap-${escapeHtmlText(String(q.id))}">${_hasAudio ? `<div class="flex items-center gap-2 flex-wrap"><audio controls src="${escapeHtmlText(String(currentEssayVal))}" class="h-9 flex-1 min-w-[200px]"></audio><button type="button" onclick="clearVoiceAnswer('${safeQIdJs}')" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-bold transition"><i class="fas fa-trash-alt mr-1"></i>ลบ/อัดใหม่</button></div>` : ''}</div>
+                            </div>`;
+                        }
+                        return `<textarea id="ans-${escapeHtmlText(String(q.id))}" onfocus="setCurrentQuestionFocus('${safeQIdJs}')" oninput="saveEssayAnswer('${safeQIdJs}', this.value); refreshEssayMathPreview('${safeQIdJs}');" rows="4" class="math-editable w-full p-3 bg-slate-50/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-xl text-xs sm:text-sm leading-relaxed outline-none focus:border-sky-500" placeholder="พิมพ์คำตอบหรือสมการของคุณที่นี่ เช่น $x^2 + 2x + 1 = 0$...">${escapeHtmlText(currentEssayVal)}</textarea>
+                            ${buildEssayMathToolbar(q.id, currentEssayVal)}`;
+                    })()}
                     </div>
                 `;
             }
@@ -2627,6 +2714,134 @@
                 </div>
             `;
         }
+
+
+        // === Numeric Live Parser Preview (integers, decimals, negative, commas) ===
+        window.parseNumericDisplayValue = function(raw) {
+            const s = String(raw ?? '').trim().replace(/,/g, '');
+            if (!s) return { empty: true, valid: false, value: null };
+            const valid = /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(s);
+            const n = Number(s);
+            return { empty: false, valid: valid && !Number.isNaN(n), value: (valid && !Number.isNaN(n)) ? n : null };
+        };
+        window.updateNumericLivePreview = function(qId, raw) {
+            const box = document.getElementById(`num-preview-${qId}`);
+            if (!box) return;
+            const res = window.parseNumericDisplayValue(raw);
+            if (res.empty) {
+                box.className = 'text-[11px] text-slate-400 mt-1.5';
+                box.innerHTML = 'กรอกตัวเลข เช่น <code>1250</code>, <code>1,250.5</code>, <code>-3.14</code>';
+            } else if (res.valid) {
+                box.className = 'text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-2.5 py-1.5 mt-1.5 flex items-center gap-1.5';
+                box.innerHTML = `<i class="fas fa-check-circle"></i> ค่าที่ระบบอ่านได้: <span class="font-mono text-sm">${res.value}</span>`;
+            } else {
+                box.className = 'text-[11px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5 mt-1.5 flex items-center gap-1.5';
+                box.innerHTML = `<i class="fas fa-exclamation-triangle"></i> ระบบยังไม่สามารถอ่านเป็นตัวเลขได้ กรุณาตรวจรูปแบบอีกครั้ง`;
+            }
+        };
+
+        // === Voice Answer Recorder (Opus 24kbps -> Supabase Storage with Base64 fallback) ===
+        const activeVoiceRecs = {};
+        window.toggleVoiceRecording = async function(qId, maxSec = 60) {
+            const btn = document.getElementById(`voice-rec-btn-${qId}`);
+            const statusEl = document.getElementById(`voice-status-${qId}`);
+            if (activeVoiceRecs[qId] && activeVoiceRecs[qId].recorder && activeVoiceRecs[qId].recorder.state === 'recording') {
+                activeVoiceRecs[qId].recorder.stop();
+                return;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                Swal.fire('ไม่รองรับไมโครโฟน', 'เบราว์เซอร์นี้ไม่รองรับการอัดเสียงสด สามารถแนบไฟล์เสียงแทนได้ครับ', 'warning');
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+                const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
+                const recOpts = mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 };
+                const recorder = new MediaRecorder(stream, recOpts);
+                const chunks = [];
+                let elapsed = 0;
+                recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+                recorder.onstop = async () => {
+                    clearInterval(activeVoiceRecs[qId]?.timer);
+                    stream.getTracks().forEach(t => t.stop());
+                    if (btn) { btn.innerHTML = '<i class="fas fa-microphone"></i> อัดเสียงใหม่'; btn.className = 'px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs flex items-center gap-1.5 transition'; }
+                    const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+                    if (statusEl) statusEl.textContent = `กำลังบันทึกไฟล์เสียง (${Math.round(blob.size / 1024)} KB)...`;
+                    await window.storeVoiceAnswerBlob(qId, blob);
+                };
+                recorder.start();
+                if (btn) { btn.innerHTML = '<i class="fas fa-stop"></i> หยุดอัด'; btn.className = 'px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-400 border border-rose-500 font-bold text-xs flex items-center gap-1.5 animate-pulse'; }
+                const timer = setInterval(() => {
+                    elapsed++;
+                    const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
+                    const ss = String(elapsed % 60).padStart(2, '0');
+                    const maxMm = String(Math.floor(maxSec / 60)).padStart(2, '0');
+                    const maxSs = String(maxSec % 60).padStart(2, '0');
+                    if (statusEl) statusEl.textContent = `กำลังอัดเสียง ${mm}:${ss} / ${maxMm}:${maxSs}`;
+                    if (elapsed >= maxSec && recorder.state === 'recording') recorder.stop();
+                }, 1000);
+                activeVoiceRecs[qId] = { recorder, timer };
+                if (statusEl) statusEl.textContent = `กำลังอัดเสียง 00:00 / ${String(Math.floor(maxSec/60)).padStart(2,'0')}:${String(maxSec%60).padStart(2,'0')}`;
+            } catch (err) {
+                Swal.fire('ไม่สามารถเปิดไมโครโฟนได้', 'กรุณาอนุญาตการใช้ไมโครโฟน หรือแนบไฟล์เสียงจากเครื่องแทนครับ', 'warning');
+            }
+        };
+        window.handleVoiceFileUpload = async function(qId, inputEl) {
+            const file = inputEl && inputEl.files && inputEl.files[0];
+            if (!file) return;
+            if (file.size > 3.5 * 1024 * 1024) {
+                Swal.fire('ไฟล์ใหญ่เกินไป', 'กรุณาเลือกไฟล์เสียงขนาดไม่เกิน 3.5 MB ครับ', 'warning');
+                inputEl.value = '';
+                return;
+            }
+            const statusEl = document.getElementById(`voice-status-${qId}`);
+            if (statusEl) statusEl.textContent = `กำลังแนบไฟล์ (${Math.round(file.size / 1024)} KB)...`;
+            await window.storeVoiceAnswerBlob(qId, file);
+        };
+        window.storeVoiceAnswerBlob = async function(qId, blob) {
+            const statusEl = document.getElementById(`voice-status-${qId}`);
+            const playerWrap = document.getElementById(`voice-player-wrap-${qId}`);
+            let finalUrl = '';
+            // Try Supabase Storage first (bucket: exam-voices), fallback seamlessly to Base64 Data URL!
+            try {
+                if (typeof mySupabase !== 'undefined' && mySupabase && mySupabase.storage) {
+                    const ext = (blob.type && blob.type.includes('mp4')) ? 'm4a' : (blob.type && blob.type.includes('mpeg')) ? 'mp3' : (blob.type && blob.type.includes('wav')) ? 'wav' : 'webm';
+                    const path = `voice_${Date.now()}_${String(qId).replace(/[^a-zA-Z0-9_-]/g,'')}.${ext}`;
+                    const { error } = await mySupabase.storage.from('exam-voices').upload(path, blob, { contentType: blob.type || 'audio/webm', upsert: true });
+                    if (!error) {
+                        const { data: pub } = mySupabase.storage.from('exam-voices').getPublicUrl(path);
+                        if (pub && pub.publicUrl) finalUrl = pub.publicUrl;
+                    }
+                }
+            } catch (_) {}
+            if (!finalUrl) {
+                finalUrl = await new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(String(reader.result || ''));
+                    reader.onerror = () => resolve('');
+                    reader.readAsDataURL(blob);
+                });
+            }
+            if (!finalUrl) {
+                if (statusEl) statusEl.textContent = 'บันทึกเสียงไม่สำเร็จ กรุณาลองใหม่';
+                return;
+            }
+            if (typeof saveEssayAnswer === 'function') saveEssayAnswer(String(qId), finalUrl);
+            if (playerWrap) {
+                playerWrap.innerHTML = `<div class="flex items-center gap-2 flex-wrap">
+                    <audio controls src="${finalUrl}" class="h-9 flex-1 min-w-[200px]"></audio>
+                    <button type="button" onclick="clearVoiceAnswer('${String(qId).replace(/'/g,"\\'")}')" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-bold transition"><i class="fas fa-trash-alt mr-1"></i>ลบ/อัดใหม่</button>
+                </div>`;
+            }
+            if (statusEl) statusEl.textContent = `บันทึกเสียงเรียบร้อยแล้ว (${Math.round(blob.size / 1024)} KB) — ฟังทวนก่อนส่งได้ครับ`;
+        };
+        window.clearVoiceAnswer = function(qId) {
+            if (typeof saveEssayAnswer === 'function') saveEssayAnswer(String(qId), '');
+            const playerWrap = document.getElementById(`voice-player-wrap-${qId}`);
+            if (playerWrap) playerWrap.innerHTML = '';
+            const statusEl = document.getElementById(`voice-status-${qId}`);
+            if (statusEl) statusEl.textContent = 'ยังไม่ได้บันทึกคำตอบเสียง';
+        };
 
         function renderQuestionsContainer() {
             const container = document.getElementById('questionsListContainer');
