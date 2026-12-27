@@ -227,7 +227,8 @@
             <span class="flex items-center gap-1.5"><i class="fa-solid fa-trophy"></i> <span id="gmLbTitle">Leaderboard รวมทุกคน (รอบที่ดีที่สุด)</span></span>
             <div class="inline-flex bg-slate-900 border border-slate-700/80 rounded-xl p-0.5 text-[11px] font-bold">
               <button type="button" data-gm-lb="all" class="gm-lb-tab px-3 py-1 rounded-lg bg-amber-500 text-slate-950 transition">รวมทั้งหมด</button>
-              <button type="button" data-gm-lb="daily" class="gm-lb-tab px-3 py-1 rounded-lg text-slate-300 hover:text-white transition">ประจำวัน (วันนี้)</button>
+              <button type="button" data-gm-lb="daily" class="gm-lb-tab px-3 py-1 rounded-lg text-slate-300 hover:text-white transition">วันนี้</button>
+              <button type="button" data-gm-lb="history" class="gm-lb-tab px-3 py-1 rounded-lg text-slate-300 hover:text-white transition">ประวัติของฉัน</button>
             </div>
           </div>
           </h3>
@@ -326,48 +327,89 @@
       const n = new Date();
       return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
     }
+    function gmFmtDateTime(dtStr) {
+      if (!dtStr) return '';
+      const d = new Date(dtStr);
+      if (isNaN(d)) return '';
+      return d.toLocaleString('th-TH', { day:'numeric', month:'short', year:'2-digit', hour:'2-digit', minute:'2-digit' });
+    }
+    function isMyScoreRow(r) {
+      if (currentUserId && r.user_id && String(r.user_id) === String(currentUserId)) return true;
+      const rn = String(r.player_name || '').trim().toLowerCase();
+      const cn = String(currentDisplayName || '').trim().toLowerCase();
+      return Boolean(cn && cn !== 'ผู้เล่น' && rn && rn === cn);
+    }
     function renderGmLeaderboard() {
-      const listEl = document.getElementById('lbList');
+      const loadEl  = document.getElementById('lbLoading');
+      const listEl  = document.getElementById('lbTableWrap');
       const emptyEl = document.getElementById('lbEmpty');
       const titleEl = document.getElementById('gmLbTitle');
-      if (titleEl) titleEl.textContent = gmLbMode === 'daily' ? 'Daily Leaderboard (อันดับวันนี้)' : 'Leaderboard รวมทุกคน (รอบที่ดีที่สุด)';
+      const myBestEl = document.getElementById('myBestBadge');
+
+      if (loadEl) loadEl.classList.add('hidden');
+      if (titleEl) {
+        titleEl.textContent = gmLbMode === 'daily'
+          ? 'Daily Leaderboard (อันดับวันนี้)'
+          : gmLbMode === 'history'
+            ? 'ประวัติการเล่นของฉัน (ทุกรอบ)'
+            : 'Leaderboard รวมทุกคน (รอบที่ดีที่สุด)';
+      }
       document.querySelectorAll('.gm-lb-tab').forEach(btn => {
         const active = btn.dataset.gmLb === gmLbMode;
         btn.className = active
           ? 'gm-lb-tab px-3 py-1 rounded-lg bg-amber-500 text-slate-950 transition'
           : 'gm-lb-tab px-3 py-1 rounded-lg text-slate-300 hover:text-white transition';
       });
-      const src = gmLbMode === 'daily' ? gmRawRows.filter(r => gmIsToday(r.created_at)) : gmRawRows;
-      const bestMap = new Map();
-      src.forEach(r => {
-        const k = String(r.user_id || r.player_name || '').trim().toLowerCase();
-        if (!k) return;
-        const prev = bestMap.get(k);
-        if (!prev || Number(r.score || 0) > Number(prev.score || 0)) bestMap.set(k, r);
-      });
-      const rows = Array.from(bestMap.values()).sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+
+      const myRows = gmRawRows.filter(isMyScoreRow).sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      if (myBestEl) {
+        if (myRows.length) {
+          const maxSc = Math.max(...myRows.map(r => Number(r.score || 0)));
+          myBestEl.textContent = `สถิติของคุณ: สูงสุด ${maxSc} แต้ม • เล่นแล้ว ${myRows.length} รอบ`;
+        } else {
+          myBestEl.textContent = 'สถิติของคุณ: ยังไม่มีรอบ';
+        }
+      }
+
+      let rows = [];
+      if (gmLbMode === 'history') {
+        rows = myRows;
+      } else {
+        const src = gmLbMode === 'daily' ? gmRawRows.filter(r => gmIsToday(r.created_at)) : gmRawRows;
+        rows = bestPerPlayer(src);
+      }
+
       if (!listEl) return;
       if (!rows.length) {
         listEl.innerHTML = '';
+        listEl.classList.add('hidden');
         if (emptyEl) {
           emptyEl.classList.remove('hidden');
-          emptyEl.textContent = gmLbMode === 'daily' ? 'วันนี้ยังไม่มีผู้เล่นบันทึกคะแนน มาเป็นคนแรกกันเลย!' : 'ยังไม่มีคะแนนบันทึก';
+          emptyEl.textContent = gmLbMode === 'daily'
+            ? 'วันนี้ยังไม่มีผู้เล่นบันทึกคะแนน มาเป็นคนแรกกันเลย!'
+            : gmLbMode === 'history'
+              ? 'คุณยังไม่มีประวัติการเล่น ลองกดเริ่มเล่นรอบแรกกันเลย!'
+              : 'ยังไม่มีใครเล่นเกมนี้เลย — กดเริ่มเล่นเป็นคนแรกสิ!';
         }
         return;
       }
       if (emptyEl) emptyEl.classList.add('hidden');
+      listEl.classList.remove('hidden');
+
       listEl.innerHTML = rows.map((r, i) => {
-        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<span class="text-slate-400 font-bold">#${i+1}</span>`;
-        const isMe = (currentUserId && String(r.user_id) === String(currentUserId));
-        const dObj = r.created_at ? new Date(r.created_at) : null;
-        const dateStr = (dObj && !isNaN(dObj)) ? dObj.toLocaleDateString('th-TH', { day:'numeric', month:'short' }) : '';
+        const isMe = isMyScoreRow(r);
+        const badge = gmLbMode === 'history'
+          ? `<span class="text-sky-400 font-extrabold text-xs">#${rows.length - i}</span>`
+          : (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<span class="text-slate-400 font-bold">#${i+1}</span>`);
+        const dtText = gmFmtDateTime(r.created_at);
         return `
-          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border ${isMe ? 'bg-sky-500/15 border-sky-400/60' : 'bg-slate-950/75 border-slate-800/80'}">
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border ${isMe && gmLbMode !== 'history' ? 'bg-sky-500/15 border-sky-400/60' : 'bg-slate-950/75 border-slate-800/80'}">
             <div class="flex items-center gap-3 min-w-0">
-              <span class="w-6 text-center text-base shrink-0">${medal}</span>
+              <span class="w-7 text-center text-base shrink-0">${badge}</span>
               <div class="min-w-0">
-                <p class="font-bold text-white text-sm truncate">${String(r.player_name || 'ผู้เล่น').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))} ${isMe ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-sky-500/30 text-sky-200 text-[9.5px] font-extrabold">คุณ</span>' : ''}</p>
-                <p class="text-[11px] text-slate-400 truncate">ฮิต ${r.hits ?? 0} • แม่นยำ ${r.accuracy ?? 0}% • คอมโบสูงสุด x${r.max_combo ?? 0}${dateStr ? ` • ${dateStr}` : ''}</p>
+                <p class="font-bold text-white text-sm truncate">${esc(r.player_name || 'ผู้เล่น')} ${(isMe && gmLbMode !== 'history') ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-sky-500/30 text-sky-200 text-[9.5px] font-extrabold">คุณ</span>' : ''}</p>
+                <p class="text-[11px] text-slate-400 truncate">ฮิต ${r.hits ?? 0} • แม่นยำ ${r.accuracy ?? 0}% • คอมโบสูงสุด x${r.max_combo ?? 0}</p>
+                ${dtText ? `<p class="text-[10px] text-amber-300/80 mt-0.5"><i class="fa-regular fa-clock mr-1"></i>${esc(dtText)} น.</p>` : ''}
               </div>
             </div>
             <span class="font-extrabold text-amber-400 text-base shrink-0">${r.score ?? 0}</span>
@@ -381,33 +423,43 @@
       renderGmLeaderboard();
     });
     async function loadSnowballLeaderboard() {
+      const badgeEl = document.getElementById('lbSourceBadge');
       let rows = [];
+      let sourceLabel = 'ข้อมูลในเครื่อง';
       try {
         if (sb) {
           let { data, error } = await sb
             .from('snowball_scores')
             .select('user_id, player_name, score, hits, throws, accuracy, max_combo, created_at')
             .order('score', { ascending: false })
-            .limit(300);
+            .limit(500);
           if (error) {
             const retry = await sb
               .from('snowball_scores')
               .select('user_id, player_name, score, hits, accuracy, max_combo')
               .order('score', { ascending: false })
-              .limit(300);
+              .limit(500);
             data = retry.data; error = retry.error;
           }
-          if (!error && Array.isArray(data)) rows = data;
+          if (!error && Array.isArray(data) && data.length > 0) {
+            rows = data;
+            sourceLabel = 'อันดับออนไลน์สด';
+          }
         }
       } catch (_) {}
       if (!rows.length) {
         try {
-          // Read BOTH real LOCAL_LB_KEY and legacy key so scores always appear!
           const k1 = JSON.parse(localStorage.getItem(LOCAL_LB_KEY) || '[]');
           const k2 = JSON.parse(localStorage.getItem('kd_snowball_local_scores') || '[]');
           rows = [...(Array.isArray(k1) ? k1 : []), ...(Array.isArray(k2) ? k2 : [])]
             .map(r => ({ ...r, created_at: r.created_at || new Date().toISOString() }));
         } catch (_) { rows = []; }
+      }
+      if (badgeEl) {
+        badgeEl.textContent = sourceLabel;
+        badgeEl.className = sourceLabel.includes('ออนไลน์')
+          ? 'px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold'
+          : 'px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[10px] font-bold';
       }
       gmRawRows = rows;
       const topCardEl = document.getElementById('sbTopScore');
