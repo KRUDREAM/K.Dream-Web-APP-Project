@@ -3450,6 +3450,79 @@
 
         initPage();
     </script>
+
+<script>
+// === Realtime Exam & Questions Sync (keeps student answers 100% intact!) ===
+(function() {
+  let lastExamSnap = '';
+  let lastToastAt = 0;
+  function showLiveExamToast(msg) {
+    const now = Date.now();
+    if (now - lastToastAt < 4000) return;
+    lastToastAt = now;
+    let t = document.getElementById('liveExamSyncToast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'liveExamSyncToast';
+      t.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-2 rounded-full bg-sky-600/95 text-white text-xs font-bold shadow-xl flex items-center gap-2 transition-opacity duration-300';
+      document.body.appendChild(t);
+    }
+    t.innerHTML = `<i class="fas fa-sync-alt fa-spin"></i><span>${msg}</span>`;
+    t.style.opacity = '1';
+    setTimeout(() => { if (t) t.style.opacity = '0'; }, 3600);
+  }
+
+  async function refreshExamLiveData() {
+    if (typeof mySupabase === 'undefined' || !mySupabase) return;
+    const params = new URLSearchParams(window.location.search);
+    const exId = params.get('exam_id') || params.get('id');
+    if (!exId) return;
+    try {
+      const [exRes, qRes] = await Promise.all([
+        mySupabase.from('exams').select('*').eq('id', exId).maybeSingle(),
+        mySupabase.from('questions').select('*').eq('exam_id', exId).order('question_number', { ascending: true })
+      ]);
+      const snap = JSON.stringify({
+        t: exRes.data?.title,
+        d: exRes.data?.duration || exRes.data?.time_limit || exRes.data?.exam_duration,
+        end: exRes.data?.end_time || exRes.data?.close_at,
+        qs: (qRes.data || []).map(q => [q.id, q.question_text, q.correct_answer, q.score, q.updated_at])
+      });
+      if (!lastExamSnap) { lastExamSnap = snap; return; }
+      if (snap === lastExamSnap) return;
+      lastExamSnap = snap;
+
+      if (exRes.data && typeof currentExam !== 'undefined' && currentExam) {
+        Object.assign(currentExam, exRes.data);
+        const titleEl = document.getElementById('examTitle') || document.querySelector('h1');
+        if (titleEl && exRes.data.title) titleEl.textContent = exRes.data.title;
+      }
+      if (Array.isArray(qRes.data) && typeof questionsData !== 'undefined' && Array.isArray(questionsData)) {
+        // Merge updated question content while preserving studentAnswers!
+        questionsData.length = 0;
+        qRes.data.forEach(q => questionsData.push(q));
+        if (typeof renderQuestionsContainer === 'function') renderQuestionsContainer();
+      }
+      showLiveExamToast('อัปเดตโจทย์ / เวลาล่าสุดจากคุณครูแล้ว (คำตอบเดิมอยู่ครบ)');
+    } catch (_) {}
+  }
+
+  setTimeout(() => {
+    refreshExamLiveData();
+    const params = new URLSearchParams(window.location.search);
+    const exId = params.get('exam_id') || params.get('id');
+    if (exId && typeof mySupabase !== 'undefined' && mySupabase && typeof mySupabase.channel === 'function') {
+      try {
+        mySupabase.channel(`live-exam-sync-${exId}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'exams', filter: `id=eq.${exId}` }, refreshExamLiveData)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'questions', filter: `exam_id=eq.${exId}` }, refreshExamLiveData)
+          .subscribe();
+      } catch (_) {}
+    }
+    setInterval(refreshExamLiveData, 25000);
+  }, 2500);
+})();
+</script>
 </body>
 
 </html>
