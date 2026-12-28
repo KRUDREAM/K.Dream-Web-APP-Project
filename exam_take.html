@@ -570,20 +570,30 @@
             };
         }
 
+        if (typeof window._isValidKdStudentId !== 'function') {
+            window._isValidKdStudentId = function (v) {
+                if (v === null || v === undefined) return false;
+                const s = String(v).trim();
+                if (!s) return false;
+                const low = s.toLowerCase();
+                return low !== 'null' && low !== 'undefined' && low !== 'nan' && low !== '[object object]';
+            };
+        }
+
         if (typeof window.getValidatedStudentId !== 'function') {
             window.getValidatedStudentId = function () {
-                const fromUrl = urlParams.get('student_id');
-                if (fromUrl) return String(fromUrl).trim();
+                const fromUrl = urlParams.get('student_id') || urlParams.get('id');
+                if (window._isValidKdStudentId(fromUrl)) return String(fromUrl).trim();
                 try {
-                    const keys = ['lms_student_id', 'student_id', 'current_student_id', 'user_id'];
+                    const keys = ['lms_student_id', 'student_id', 'current_student_id', 'user_id', 'id'];
                     for (const k of keys) {
                         const v = localStorage.getItem(k) || sessionStorage.getItem(k);
-                        if (v && String(v).trim() !== '') return String(v).trim();
+                        if (window._isValidKdStudentId(v)) return String(v).trim();
                     }
-                    const rawUser = localStorage.getItem('lms_user') || localStorage.getItem('currentUser');
+                    const rawUser = localStorage.getItem('lms_user') || localStorage.getItem('currentUser') || localStorage.getItem('profile');
                     if (rawUser) {
                         const parsed = JSON.parse(rawUser);
-                        if (parsed?.id) return String(parsed.id);
+                        if (window._isValidKdStudentId(parsed?.id)) return String(parsed.id).trim();
                     }
                 } catch (_) { }
                 return isPreview ? 'preview-user' : '';
@@ -1936,6 +1946,28 @@
             }
 
             currentStudentId = getValidatedStudentId();
+            if (!isPreview && !window._isValidKdStudentId(currentStudentId)) {
+                try {
+                    const { data: sessData } = await mySupabase.auth.getSession();
+                    if (sessData?.session?.user?.id) {
+                        currentStudentId = String(sessData.session.user.id).trim();
+                        localStorage.setItem('student_id', currentStudentId);
+                        localStorage.setItem('user_id', currentStudentId);
+                        localStorage.setItem('id', currentStudentId);
+                    }
+                } catch (_) {}
+            }
+            if (!isPreview && !window._isValidKdStudentId(currentStudentId)) {
+                await Swal.fire({
+                    icon: 'warning',
+                    title: 'กรุณาเข้าสู่ระบบก่อนทำข้อสอบ',
+                    text: 'ไม่พบรหัสบัญชีนักเรียน กรุณาเข้าสู่ระบบใหม่อีกครั้ง',
+                    confirmButtonText: 'ไปหน้าเข้าสู่ระบบ',
+                    allowOutsideClick: false
+                });
+                window.location.replace('index.html');
+                return;
+            }
             if (isPreview) {
                 document.getElementById('previewBanner').classList.remove('hidden');
             }
