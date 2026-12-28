@@ -172,6 +172,10 @@
                     <span id="navTokenBalance">--</span>
                 </button>
 
+                <a href="learning_media.html" class="px-2 sm:px-3 py-1.5 sm:py-2 bg-gradient-to-r from-emerald-500/15 to-teal-500/15 hover:from-emerald-500 hover:to-teal-600 hover:text-white text-emerald-600 dark:text-emerald-300 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center gap-1 border border-emerald-500/30 shadow-sm shrink-0" title="คลังสื่อการสอน 3D">
+                    <i class="fas fa-earth-asia"></i> <span class="hidden md:inline">สื่อการสอน</span>
+                </a>
+
                 <a href="gamemode.html" class="px-2 sm:px-3 py-1.5 sm:py-2 bg-gradient-to-r from-cyan-500/15 to-blue-500/15 hover:from-cyan-500 hover:to-blue-600 hover:text-white text-cyan-600 dark:text-cyan-300 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all flex items-center gap-1 border border-cyan-500/30 shadow-sm shrink-0" title="Game Mode: ปา Snowball ครูดรีม">
                     <i class="fas fa-gamepad"></i> <span class="hidden md:inline">Game Mode</span>
                 </a>
@@ -998,42 +1002,95 @@
             if (navImg) navImg.src = finalUrl;
         }
 
+        function _isValidKdStudentId(v) {
+            if (v === null || v === undefined) return false;
+            const s = String(v).trim();
+            if (!s) return false;
+            const low = s.toLowerCase();
+            return low !== 'null' && low !== 'undefined' && low !== 'nan' && low !== '[object object]';
+        }
+
         async function authenticateStudent() {
             const urlParams = new URLSearchParams(window.location.search);
-            const studentIdFromUrl = urlParams.get('student_id') || urlParams.get('id');
+            const rawUrlId = urlParams.get('student_id') || urlParams.get('id');
+            let candidateId = _isValidKdStudentId(rawUrlId)
+                ? String(rawUrlId).trim()
+                : (localStorage.getItem('student_id') || localStorage.getItem('user_id') || localStorage.getItem('id') || '');
 
-            if (studentIdFromUrl) {
-                localStorage.setItem('student_id', studentIdFromUrl);
-                localStorage.setItem('id', studentIdFromUrl);
-                currentStudentId = studentIdFromUrl;
-            } else {
-                currentStudentId = localStorage.getItem('student_id') || localStorage.getItem('id');
+            // Try recovering real user ID from Supabase Auth session if localStorage was cleared
+            if (!_isValidKdStudentId(candidateId)) {
+                try {
+                    const { data: sessData } = await mySupabase.auth.getSession();
+                    if (sessData?.session?.user?.id) {
+                        candidateId = String(sessData.session.user.id).trim();
+                    }
+                } catch (_) {}
             }
 
-            if (!currentStudentId) {
-                await Swal.fire({ icon: 'error', title: 'Access Denied', text: 'กรุณาเข้าสู่ระบบผ่านหน้าพอร์ทัลนักเรียนให้ถูกต้อง', confirmButtonColor: '#0284c7' });
-                window.location.href = 'index.html';
+            if (!_isValidKdStudentId(candidateId)) {
+                try {
+                    ['student_id', 'user_id', 'id', 'student_username', 'full_name', 'profile'].forEach(k => localStorage.removeItem(k));
+                } catch (_) {}
+                await Swal.fire({
+                    icon: 'warning',
+                    title: 'กรุณาเข้าสู่ระบบใหม่',
+                    text: 'ไม่พบบัญชีผู้ใช้หรือหมดเวลาการใช้งานแล้ว กรุณาเข้าสู่ระบบอีกครั้ง',
+                    confirmButtonColor: '#0284c7',
+                    allowOutsideClick: false
+                });
+                window.location.replace('index.html');
                 return false;
             }
 
-            let studentFullName = 'นักเรียน';
+            currentStudentId = String(candidateId).trim();
+            localStorage.setItem('student_id', currentStudentId);
+            localStorage.setItem('user_id', currentStudentId);
+            localStorage.setItem('id', currentStudentId);
+
+            let studentFullName = '';
+            let foundProfile = false;
             const { data: profileData } = await mySupabase.from('profiles').select('*').eq('id', currentStudentId).maybeSingle();
 
-            if (profileData) {
+            if (profileData && profileData.id) {
+                foundProfile = true;
                 currentStudentData = profileData;
-                studentFullName = profileData.full_name || profileData.username || 'นักเรียน';
+                const _b1 = profileData.full_name || profileData.username || '';
+                const _n1 = (profileData.nickname || '').trim();
+                studentFullName = _b1 ? ((_n1 && !_b1.includes(_n1)) ? `${_b1} (${_n1})` : _b1) : (_n1 || 'นักเรียน');
                 studentTokenBalance = profileData.tokens ?? profileData.point ?? profileData.coin ?? 0;
             } else {
                 try {
                     const { data: studentData } = await mySupabase.from('students').select('*').eq('id', currentStudentId).maybeSingle();
-                    if (studentData) {
+                    if (studentData && studentData.id) {
+                        foundProfile = true;
                         currentStudentData = studentData;
-                        studentFullName = studentData.full_name || studentData.fullname || studentData.username || 'นักเรียน';
+                        const _b2 = studentData.full_name || studentData.fullname || studentData.username || '';
+                        const _n2 = (studentData.nickname || '').trim();
+                        studentFullName = _b2 ? ((_n2 && !_b2.includes(_n2)) ? `${_b2} (${_n2})` : _b2) : (_n2 || 'นักเรียน');
                         studentTokenBalance = studentData.tokens ?? studentData.point ?? studentData.coin ?? 0;
                     }
                 } catch (err) {
                     console.warn('Table students not found:', err);
                 }
+            }
+
+            // CRITICAL FIX: Never let logged-out / ghost account continue as "นักเรียน"!
+            if (!foundProfile) {
+                try {
+                    await mySupabase.auth.signOut();
+                } catch (_) {}
+                try {
+                    ['student_id', 'user_id', 'id', 'student_username', 'full_name', 'profile'].forEach(k => localStorage.removeItem(k));
+                } catch (_) {}
+                await Swal.fire({
+                    icon: 'warning',
+                    title: 'เซสชันหมดอายุหรือไม่พบบัญชี',
+                    text: 'กรุณาเข้าสู่ระบบด้วยบัญชีนักเรียนอีกครั้งก่อนใช้งาน',
+                    confirmButtonColor: '#0284c7',
+                    allowOutsideClick: false
+                });
+                window.location.replace('index.html');
+                return false;
             }
 
             currentStudentName = studentFullName;
@@ -1717,7 +1774,7 @@
             const { data: profileData } = await mySupabase.from('profiles').select('*').eq('id', currentStudentId).maybeSingle();
             if (profileData) {
                 currentStudentData = profileData;
-                currentStudentName = profileData.full_name || profileData.username || 'นักเรียน';
+                const _b3 = profileData.full_name || profileData.username || 'นักเรียน'; const _n3 = (profileData.nickname || '').trim(); currentStudentName = (_n3 && !_b3.includes(_n3)) ? `${_b3} (${_n3})` : _b3;
                 studentTokenBalance = profileData.tokens ?? profileData.point ?? profileData.coin ?? 0;
             }
             const nameEl = document.getElementById('studentNavName');
