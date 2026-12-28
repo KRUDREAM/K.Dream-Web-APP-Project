@@ -3,702 +3,584 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>KRUDREAM LAND | แผนที่ภูมิศาสตร์ประเทศไทย 3D (ป.4–ป.6)</title>
+  <title>KRUDREAM LAND | แผนที่ภูมิศาสตร์ &amp; พรมแดนไทย (ติวสอบ ป.4–ม.1)</title>
   <link rel="icon" type="image/jpeg" href="logo.jpg" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-      }
-    }
-  </script>
   <style>
-    * { -webkit-tap-highlight-color: transparent; }
-    body { font-family: 'Prompt', sans-serif; background: #041526; color: #f8fafc; overflow: hidden; margin: 0; }
+    * { -webkit-tap-highlight-color: transparent; user-select: none; }
+    body { font-family: 'Prompt', sans-serif; background: #031325; color: #f8fafc; overflow: hidden; margin: 0; }
     .glass {
-      background: rgba(2, 12, 27, 0.78);
-      backdrop-filter: blur(16px);
+      background: rgba(2, 12, 27, 0.86);
+      backdrop-filter: blur(14px);
       border: 1px solid rgba(56, 189, 248, 0.28);
     }
-    .pin-label {
-      position: absolute;
-      transform: translate(-50%, -100%);
-      pointer-events: auto;
+    .region-poly {
       cursor: pointer;
-      transition: transform 0.16s ease, box-shadow 0.16s ease;
-      white-space: nowrap;
-      z-index: 20;
+      transition: opacity 0.22s ease, filter 0.22s ease, stroke-width 0.22s ease;
     }
-    .pin-label:hover { transform: translate(-50%, -108%) scale(1.07); }
-    .pin-label.active {
-      box-shadow: 0 0 0 2px #fbbf24, 0 8px 20px rgba(0,0,0,0.45);
-      transform: translate(-50%, -112%) scale(1.1);
-      z-index: 25;
-    }
-    .layer-btn.active {
-      background: rgba(14, 165, 233, 0.25);
-      border-color: rgba(56, 189, 248, 0.75);
-      color: #e0f2fe;
-    }
-    .region-chip.active {
-      background: #0284c7;
-      border-color: #38bdf8;
-      color: #ffffff;
-    }
+    .region-poly:hover { filter: brightness(1.18); stroke-width: 2.8px; }
+    .region-poly.dimmed { opacity: 0.24; }
+    .region-poly.active { filter: brightness(1.22); stroke: #fde047 !important; stroke-width: 3.4px !important; }
+    .map-hotspot { cursor: pointer; transition: transform 0.16s ease; transform-box: fill-box; transform-origin: center; }
+    .map-hotspot:hover { transform: scale(1.22); }
+    .border-line { cursor: pointer; transition: stroke-width 0.16s ease, opacity 0.2s ease; }
+    .border-line:hover { stroke-width: 8 !important; }
+    .tog-btn.on { background: rgba(14, 165, 233, 0.25); border-color: rgba(56, 189, 248, 0.7); color: #f0f9ff; }
+    .reg-btn.active { background: #0284c7; border-color: #38bdf8; color: #ffffff; }
+    .svg-label { font-family: 'Prompt', sans-serif; pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,0.95); }
     @media (max-width: 768px) {
-      #infoDrawer {
-        top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-height: 52vh;
+      #drawer {
+        top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-height: 48vh;
         border-radius: 24px 24px 0 0;
       }
     }
   </style>
+
+<style id="kd-mobile-responsive-guard">
+  html, body { max-width: 100vw; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  img, video, svg, canvas { max-width: 100%; }
+  @media (max-width: 640px) {
+    table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .modal-box, .swal2-popup { width: 94vw !important; max-width: 94vw !important; }
+  }
+</style>
 </head>
 <body class="w-screen h-screen relative overflow-hidden">
 
-  <!-- 3D WebGL Canvas Container -->
-  <div id="canvasWrap" class="w-full h-full absolute inset-0"></div>
-  <!-- Floating 2D Region Labels Layer -->
-  <div id="labelsLayer" class="absolute inset-0 pointer-events-none overflow-hidden z-10"></div>
-
-  <!-- Top Bar -->
+  <!-- Top Navigation Bar -->
   <header class="fixed top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 flex-wrap pointer-events-none">
     <div class="flex items-center gap-2 pointer-events-auto">
       <a href="learning_media.html" class="glass h-10 px-3 rounded-xl text-xs font-bold text-slate-200 hover:text-white flex items-center gap-1.5 transition">
         <i class="fa-solid fa-arrow-left"></i> <span class="hidden sm:inline">หน้ารวมสื่อ</span>
       </a>
       <div class="glass h-10 px-3.5 rounded-xl flex items-center gap-2">
-        <i class="fa-solid fa-earth-asia text-emerald-400"></i>
-        <span class="text-xs sm:text-sm font-extrabold text-white">แผนที่ภูมิศาสตร์ประเทศไทย 3D</span>
-        <span class="hidden md:inline px-2 py-0.5 rounded-md bg-sky-600/80 text-[10px] font-bold">ป.4–ป.6</span>
+        <i class="fa-solid fa-compass text-amber-400"></i>
+        <span class="text-xs sm:text-sm font-extrabold text-white">แผนที่ภูมิศาสตร์ &amp; พรมแดนไทย</span>
+        <span class="hidden md:inline px-2 py-0.5 rounded bg-rose-600/85 text-[10px] font-bold">จุดออกข้อสอบ ป.4–ม.1</span>
       </div>
     </div>
 
-    <div class="flex items-center gap-2 pointer-events-auto">
-      <button id="resetCamBtn" type="button" class="glass h-10 px-3 rounded-xl text-xs font-bold text-sky-300 hover:text-white flex items-center gap-1.5 transition">
-        <i class="fa-solid fa-rotate-left"></i> <span class="hidden sm:inline">รีเซ็ตมุมมอง</span>
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button id="quizToggleBtn" type="button" class="h-10 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-amber-500/25 transition">
+        <i class="fa-solid fa-bolt"></i> <span>โหมดควิซออกสอบ</span>
       </button>
-      <a id="homeBtn" href="student.html" class="glass h-10 px-3 rounded-xl text-xs font-bold text-slate-200 hover:text-white flex items-center gap-1.5 transition" title="กลับหน้าหลัก">
+      <button id="resetViewBtn" type="button" class="glass h-10 px-3 rounded-xl text-xs font-bold text-sky-300 hover:text-white flex items-center gap-1.5 transition" title="รีเซ็ตมุมมอง">
+        <i class="fa-solid fa-rotate-left"></i>
+      </button>
+      <a id="homeBtn" href="student.html" class="glass h-10 px-3 rounded-xl text-xs font-bold text-slate-200 hover:text-white flex items-center justify-center transition" title="กลับหน้าหลัก">
         <i class="fa-solid fa-house"></i>
       </a>
     </div>
   </header>
 
-  <!-- Left Layer Toggles -->
-  <aside class="fixed left-3 top-16 z-30 flex flex-col gap-1.5 pointer-events-auto">
-    <div class="glass rounded-2xl p-2 flex flex-col gap-1.5 w-[132px] sm:w-[148px]">
-      <p class="text-[10px] font-extrabold text-sky-300 px-1.5 flex items-center gap-1">
-        <i class="fa-solid fa-layer-group"></i> ชั้นข้อมูล 3D
-      </p>
-      <button data-layer="mountains" class="layer-btn active h-8 px-2.5 rounded-xl bg-slate-900/60 border border-slate-700/80 text-[11px] font-bold text-slate-300 flex items-center gap-2 transition">
-        <i class="fa-solid fa-mountain text-amber-400 w-3.5 text-center"></i> ภูเขา
+  <!-- Left Control Panel: Layers + 6 Regions -->
+  <aside class="fixed left-3 top-16 z-20 flex flex-col gap-2 w-[150px] pointer-events-auto">
+    <div class="glass rounded-2xl p-2 flex flex-col gap-1">
+      <p class="text-[9.5px] font-extrabold text-sky-300 px-1.5">ชั้นข้อมูลบนแผนที่</p>
+      <button data-layer="borders" class="tog-btn on h-7 px-2 rounded-lg bg-slate-900/60 border border-slate-700 text-[10.5px] font-bold text-slate-300 flex items-center justify-between">
+        <span><span class="text-rose-400 mr-1">━</span>พรมแดน 4 ทิศ</span><span class="st">เปิด</span>
       </button>
-      <button data-layer="forests" class="layer-btn active h-8 px-2.5 rounded-xl bg-slate-900/60 border border-slate-700/80 text-[11px] font-bold text-slate-300 flex items-center gap-2 transition">
-        <i class="fa-solid fa-tree text-emerald-400 w-3.5 text-center"></i> ป่าไม้
+      <button data-layer="rivers" class="tog-btn on h-7 px-2 rounded-lg bg-slate-900/60 border border-slate-700 text-[10.5px] font-bold text-slate-300 flex items-center justify-between">
+        <span><span class="text-sky-400 mr-1">〰</span>แม่น้ำสำคัญ</span><span class="st">เปิด</span>
       </button>
-      <button data-layer="rivers" class="layer-btn active h-8 px-2.5 rounded-xl bg-slate-900/60 border border-slate-700/80 text-[11px] font-bold text-slate-300 flex items-center gap-2 transition">
-        <i class="fa-solid fa-water text-cyan-400 w-3.5 text-center"></i> แม่น้ำ
+      <button data-layer="mountains" class="tog-btn on h-7 px-2 rounded-lg bg-slate-900/60 border border-slate-700 text-[10.5px] font-bold text-slate-300 flex items-center justify-between">
+        <span><span class="text-amber-400 mr-1">▲</span>ทิวเขา/ดอย</span><span class="st">เปิด</span>
       </button>
-      <button data-layer="cities" class="layer-btn active h-8 px-2.5 rounded-xl bg-slate-900/60 border border-slate-700/80 text-[11px] font-bold text-slate-300 flex items-center gap-2 transition">
-        <i class="fa-solid fa-city text-indigo-300 w-3.5 text-center"></i> ตึก/เมือง
-      </button>
-      <button data-layer="labels" class="layer-btn active h-8 px-2.5 rounded-xl bg-slate-900/60 border border-slate-700/80 text-[11px] font-bold text-slate-300 flex items-center gap-2 transition">
-        <i class="fa-solid fa-location-dot text-rose-400 w-3.5 text-center"></i> หมุด 6 ภาค
+      <button data-layer="extremes" class="tog-btn on h-7 px-2 rounded-lg bg-slate-900/60 border border-slate-700 text-[10.5px] font-bold text-slate-300 flex items-center justify-between">
+        <span><span class="text-yellow-300 mr-1">★</span>จุดออกสอบ</span><span class="st">เปิด</span>
       </button>
     </div>
 
-    <!-- Compass Legend -->
-    <div class="hidden sm:flex glass rounded-2xl px-3 py-2 flex-col gap-1 text-[10px] text-slate-300">
-      <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#8b6b43]"></span> ทิวเขา/ภูเขาสูง</div>
-      <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#2d6a4f]"></span> ป่าไม้สมบูรณ์</div>
-      <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#b08968]"></span> ที่ราบสูงโคราช</div>
-      <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#52b788]"></span> ที่ราบลุ่มแม่น้ำ</div>
-      <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#0ea5e9]"></span> แม่น้ำ/ทะเล</div>
+    <div class="glass rounded-2xl p-2 flex flex-col gap-1">
+      <p class="text-[9.5px] font-extrabold text-amber-300 px-1.5">เลือกดู 6 ภูมิภาค</p>
+      <button data-reg="all" class="reg-btn active h-7 px-2 rounded-lg bg-slate-900/60 border border-slate-700 text-[10.5px] font-bold text-slate-200 text-left">ทั้งประเทศไทย</button>
+      <button data-reg="north" class="reg-btn h-7 px-2 rounded-lg bg-slate-900/60 border border-slate-700 text-[10.5px] font-bold text-slate-200 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#22c55e]"></span>ภาคเหนือ</button>
+      <button data-reg="northeast" class="reg-btn h-7 px-2 rounded-lg bg-slate-900/60 border border-slate-700 text-[10.5px] font-bold text-slate-200 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#f59e0b]"></span>ภาคอีสาน</button>
+      <button data-reg="central" class="reg-btn h-7 px-2 rounded-lg bg-slate-900/60 border border-slate-700 text-[10.5px] font-bold text-slate-200 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#38bdf8]"></span>ภาคกลาง</button>
+      <button data-reg="east" class="reg-btn h-7 px-2 rounded-lg bg-slate-900/60 border border-slate-700 text-[10.5px] font-bold text-slate-200 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#a78bfa]"></span>ตะวันออก</button>
+      <button data-reg="west" class="reg-btn h-7 px-2 rounded-lg bg-slate-900/60 border border-slate-700 text-[10.5px] font-bold text-slate-200 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#fb7185]"></span>ตะวันตก</button>
+      <button data-reg="south" class="reg-btn h-7 px-2 rounded-lg bg-slate-900/60 border border-slate-700 text-[10.5px] font-bold text-slate-200 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#14b8a6]"></span>ภาคใต้</button>
     </div>
   </aside>
 
-  <!-- Bottom 6-Region Selector Bar -->
-  <div class="fixed bottom-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
-    <div class="glass rounded-2xl p-1.5 flex items-center gap-1.5 overflow-x-auto max-w-full pointer-events-auto">
-      <button data-region="north" class="region-chip px-3 h-8 rounded-xl bg-slate-900/70 border border-slate-700 text-[11px] font-bold text-slate-200 whitespace-nowrap transition">ภาคเหนือ</button>
-      <button data-region="northeast" class="region-chip px-3 h-8 rounded-xl bg-slate-900/70 border border-slate-700 text-[11px] font-bold text-slate-200 whitespace-nowrap transition">ภาคอีสาน</button>
-      <button data-region="central" class="region-chip px-3 h-8 rounded-xl bg-slate-900/70 border border-slate-700 text-[11px] font-bold text-slate-200 whitespace-nowrap transition">ภาคกลาง</button>
-      <button data-region="east" class="region-chip px-3 h-8 rounded-xl bg-slate-900/70 border border-slate-700 text-[11px] font-bold text-slate-200 whitespace-nowrap transition">ภาคตะวันออก</button>
-      <button data-region="west" class="region-chip px-3 h-8 rounded-xl bg-slate-900/70 border border-slate-700 text-[11px] font-bold text-slate-200 whitespace-nowrap transition">ภาคตะวันตก</button>
-      <button data-region="south" class="region-chip px-3 h-8 rounded-xl bg-slate-900/70 border border-slate-700 text-[11px] font-bold text-slate-200 whitespace-nowrap transition">ภาคใต้</button>
+  <!-- Quiz Bar (Shown in Quiz Mode) -->
+  <div id="quizBar" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-30 glass rounded-2xl px-4 py-2.5 flex flex-col items-center gap-1.5 max-w-[520px] w-[92%] sm:w-auto shadow-2xl border-amber-400/50">
+    <div class="flex items-center gap-2 text-[10.5px] font-extrabold">
+      <span class="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950" id="quizCount">ข้อ 1/6</span>
+      <span class="text-emerald-400" id="quizScore">คะแนน: 0</span>
     </div>
+    <p id="quizQ" class="text-xs sm:text-sm font-extrabold text-white text-center">ทิวเขาใดกั้นพรมแดนไทยกับมาเลเซีย?</p>
+    <p id="quizFeedback" class="text-[11px] font-bold text-sky-300 h-4"></p>
   </div>
 
-  <!-- Right Geography Info Drawer (อ้างอิงหลักสูตรภูมิศาสตร์ ป.4–ป.6) -->
-  <section id="infoDrawer" class="hidden fixed right-3 top-16 w-[340px] max-h-[calc(100vh-130px)] glass rounded-3xl shadow-2xl z-40 flex flex-col overflow-hidden">
-    <div class="p-4 border-b border-sky-400/20 flex items-center justify-between gap-2 bg-gradient-to-r from-sky-950/90 to-slate-900/90 shrink-0">
+  <!-- Main Self-Contained Interactive SVG Map Canvas -->
+  <div id="mapWrap" class="w-full h-full flex items-center justify-center cursor-grab active:cursor-grabbing">
+    <svg id="thMap" viewBox="0 0 760 920" class="w-full h-full max-h-screen select-none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="oceanGlow" cx="50%" cy="46%" r="60%">
+          <stop offset="0%" stop-color="#0a3a5e" />
+          <stop offset="65%" stop-color="#05213a" />
+          <stop offset="100%" stop-color="#021020" />
+        </radialGradient>
+        <filter id="landShadow" x="-15%" y="-15%" width="130%" height="130%">
+          <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#000000" flood-opacity="0.55" />
+        </filter>
+        <filter id="glowRed" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="2.5" result="blur" />
+          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+      </defs>
+
+      <!-- Ocean Backdrop + Subtle Compass Grid -->
+      <rect width="760" height="920" fill="url(#oceanGlow)" />
+      <g opacity="0.14" stroke="#38bdf8" stroke-width="0.8">
+        <line x1="0" y1="180" x2="760" y2="180" stroke-dasharray="6,6" />
+        <line x1="0" y1="360" x2="760" y2="360" stroke-dasharray="6,6" />
+        <line x1="0" y1="540" x2="760" y2="540" stroke-dasharray="6,6" />
+        <line x1="0" y1="720" x2="760" y2="720" stroke-dasharray="6,6" />
+        <line x1="190" y1="0" x2="190" y2="920" stroke-dasharray="6,6" />
+        <line x1="380" y1="0" x2="380" y2="920" stroke-dasharray="6,6" />
+        <line x1="570" y1="0" x2="570" y2="920" stroke-dasharray="6,6" />
+      </g>
+
+      <!-- Pan/Zoom Group -->
+      <g id="viewport">
+        <!-- Compass Rose -->
+        <g transform="translate(665, 118)" opacity="0.82">
+          <circle r="34" fill="rgba(2,12,27,0.65)" stroke="#38bdf8" stroke-width="1.2" />
+          <polygon points="0,-26 6,0 0,-6 -6,0" fill="#fbbf24" />
+          <polygon points="0,26 6,0 0,6 -6,0" fill="#64748b" />
+          <text x="0" y="-38" text-anchor="middle" fill="#fde047" font-size="13" font-weight="800" class="svg-label">N (เหนือ)</text>
+          <text x="0" y="48" text-anchor="middle" fill="#cbd5e1" font-size="10" font-weight="700" class="svg-label">S</text>
+          <text x="44" y="4" text-anchor="middle" fill="#cbd5e1" font-size="10" font-weight="700" class="svg-label">E</text>
+          <text x="-44" y="4" text-anchor="middle" fill="#cbd5e1" font-size="10" font-weight="700" class="svg-label">W</text>
+        </g>
+
+        <!-- Neighboring Country Labels -->
+        <text x="165" y="210" fill="#94a3b8" font-size="18" font-weight="700" opacity="0.55" class="svg-label">เมียนมา</text>
+        <text x="448" y="168" fill="#94a3b8" font-size="18" font-weight="700" opacity="0.55" class="svg-label">ลาว</text>
+        <text x="530" y="472" fill="#94a3b8" font-size="17" font-weight="700" opacity="0.55" class="svg-label">กัมพูชา</text>
+        <text x="345" y="886" fill="#94a3b8" font-size="17" font-weight="700" opacity="0.55" class="svg-label">มาเลเซีย</text>
+        <text x="380" y="595" fill="#7dd3fc" font-size="16" font-weight="700" opacity="0.65" class="svg-label">อ่าวไทย</text>
+        <text x="155" y="705" fill="#7dd3fc" font-size="15" font-weight="700" opacity="0.65" class="svg-label">ทะเลอันดามัน</text>
+
+        <!-- 6 GEOGRAPHICAL REGIONS POLYGONS (Exact Thai proportions, clean zero-bug SVG!) -->
+        <g id="regionsLayer" filter="url(#landShadow)">
+          <!-- 1. ภาคเหนือ (North) -->
+          <path id="reg-north" data-reg="north" class="region-poly" fill="#22c55e" fill-opacity="0.72" stroke="#d1fae5" stroke-width="1.8"
+            d="M275,78 L315,74 L350,92 L365,130 L358,185 L340,222 L302,226 L262,218 L236,198 L215,172 L222,126 L248,92 Z" />
+
+          <!-- 2. ภาคอีสาน (Northeast) -->
+          <path id="reg-northeast" data-reg="northeast" class="region-poly" fill="#f59e0b" fill-opacity="0.70" stroke="#fef3c7" stroke-width="1.8"
+            d="M362,190 L405,192 L462,202 L528,225 L568,266 L584,322 L568,368 L518,382 L442,388 L398,372 L378,325 L368,258 Z" />
+
+          <!-- 3. ภาคกลาง (Central) -->
+          <path id="reg-central" data-reg="central" class="region-poly" fill="#38bdf8" fill-opacity="0.70" stroke="#e0f2fe" stroke-width="1.8"
+            d="M262,218 L302,226 L340,222 L368,258 L378,325 L398,372 L382,422 L344,442 L308,434 L274,408 L266,348 L256,282 Z" />
+
+          <!-- 4. ภาคตะวันออก (East) -->
+          <path id="reg-east" data-reg="east" class="region-poly" fill="#a78bfa" fill-opacity="0.72" stroke="#ede9fe" stroke-width="1.8"
+            d="M398,372 L442,388 L496,396 L502,438 L478,488 L442,492 L408,468 L382,422 Z" />
+
+          <!-- 5. ภาคตะวันตก (West) -->
+          <path id="reg-west" data-reg="west" class="region-poly" fill="#fb7185" fill-opacity="0.70" stroke="#ffe4e6" stroke-width="1.8"
+            d="M218,214 L256,282 L266,348 L274,408 L308,434 L286,472 L272,530 L246,568 L224,528 L216,456 L198,382 L196,302 Z" />
+
+          <!-- 6. ภาคใต้ (South) -->
+          <path id="reg-south" data-reg="south" class="region-poly" fill="#14b8a6" fill-opacity="0.72" stroke="#ccfbf1" stroke-width="1.8"
+            d="M246,568 L272,530 L276,586 L306,642 L322,704 L352,762 L386,808 L368,832 L326,826 L292,782 L258,722 L236,658 L226,606 Z" />
+          <!-- Phuket & Samui -->
+          <ellipse cx="222" cy="702" rx="7" ry="12" fill="#14b8a6" stroke="#ccfbf1" stroke-width="1.2" class="region-poly" data-reg="south" />
+          <ellipse cx="316" cy="648" rx="6" ry="6" fill="#14b8a6" stroke="#ccfbf1" stroke-width="1.2" class="region-poly" data-reg="south" />
+        </g>
+
+        <!-- Layer: Natural Borders (ออกข้อสอบบ่อยที่สุด!) -->
+        <g id="layer-borders">
+          <!-- ทิวเขาแดนลาว (เหนือ: ไทย-เมียนมา) -->
+          <path d="M242,96 L312,72" stroke="#f43f5e" stroke-width="5.5" stroke-dasharray="10,6" fill="none" stroke-linecap="round"
+            class="border-line" filter="url(#glowRed)" data-info="danlao" />
+          <text x="276" y="60" text-anchor="middle" fill="#fda4af" font-size="11.5" font-weight="800" class="svg-label">━ ทิวเขาแดนลาว (ไทย–เมียนมา)</text>
+
+          <!-- แม่น้ำโขง (อีสาน: ไทย-ลาว) -->
+          <path d="M362,188 L466,200 L535,226 L574,274 L588,332 L572,374" stroke="#00e5ff" stroke-width="5" fill="none" stroke-linecap="round"
+            class="border-line" data-info="mekong" />
+          <text x="536" y="210" text-anchor="middle" fill="#67e8f9" font-size="12" font-weight="800" class="svg-label">〰 แม่น้ำโขง (กั้นไทย–ลาว)</text>
+
+          <!-- ทิวเขาพนมดงรัก (อีสานใต้: ไทย-กัมพูชา) -->
+          <path d="M442,390 L520,384 L568,370" stroke="#f43f5e" stroke-width="5.5" stroke-dasharray="10,6" fill="none" stroke-linecap="round"
+            class="border-line" filter="url(#glowRed)" data-info="phanomdongrak" />
+          <text x="506" y="408" text-anchor="middle" fill="#fda4af" font-size="11" font-weight="800" class="svg-label">━ ทิวเขาพนมดงรัก (ไทย–กัมพูชา)</text>
+
+          <!-- ทิวเขาบรรทัด (ตะวันออก: ไทย-กัมพูชา) -->
+          <path d="M500,418 L484,486" stroke="#f43f5e" stroke-width="5" stroke-dasharray="10,6" fill="none" stroke-linecap="round"
+            class="border-line" filter="url(#glowRed)" data-info="banthat" />
+          <text x="548" y="452" text-anchor="middle" fill="#fda4af" font-size="10.5" font-weight="800" class="svg-label">ทิวเขาบรรทัด</text>
+
+          <!-- ทิวเขาถนนธงชัย & ตะนาวศรี (ตะวันตก: ไทย-เมียนมา) -->
+          <path d="M214,218 L194,312 L198,402 L222,492 L242,566" stroke="#f43f5e" stroke-width="5.5" stroke-dasharray="10,6" fill="none" stroke-linecap="round"
+            class="border-line" filter="url(#glowRed)" data-info="tanawsri" />
+          <text x="128" y="388" text-anchor="middle" fill="#fda4af" font-size="11.5" font-weight="800" class="svg-label">━ ทิวเขาตะนาวศรี</text>
+          <text x="128" y="404" text-anchor="middle" fill="#fecdd3" font-size="10" font-weight="600" class="svg-label">(กั้นไทย–เมียนมา)</text>
+
+          <!-- แม่น้ำกระบุรี (ระนอง: ไทย-เมียนมา ตอนใต้) -->
+          <path d="M224,578 L238,616" stroke="#00e5ff" stroke-width="4.5" fill="none" stroke-linecap="round"
+            class="border-line" data-info="kraburi" />
+          <text x="166" y="600" text-anchor="middle" fill="#67e8f9" font-size="10.5" font-weight="700" class="svg-label">แม่น้ำกระบุรี</text>
+
+          <!-- ทิวเขาสันกาลาคีรี (ใต้สุด: ไทย-มาเลเซีย) -->
+          <path d="M294,812 L348,844 L388,816" stroke="#f43f5e" stroke-width="6" stroke-dasharray="10,6" fill="none" stroke-linecap="round"
+            class="border-line" filter="url(#glowRed)" data-info="sankalakhiri" />
+          <text x="342" y="862" text-anchor="middle" fill="#fda4af" font-size="12" font-weight="800" class="svg-label">━ ทิวเขาสันกาลาคีรี (ไทย–มาเลเซีย)</text>
+        </g>
+
+        <!-- Layer: Key Rivers -->
+        <g id="layer-rivers">
+          <!-- ปิง วัง ยม น่าน -> เจ้าพระยา -->
+          <path d="M268,142 Q278,200 296,264" stroke="#7dd3fc" stroke-width="3" fill="none" class="border-line" data-info="chaophraya" />
+          <path d="M332,148 Q326,204 298,264" stroke="#7dd3fc" stroke-width="3" fill="none" class="border-line" data-info="chaophraya" />
+          <path d="M296,264 Q306,338 332,428" stroke="#0ea5e9" stroke-width="5" fill="none" class="border-line" data-info="chaophraya" />
+          <text x="342" y="348" fill="#e0f2fe" font-size="10.5" font-weight="700" class="svg-label">เจ้าพระยา</text>
+
+          <!-- แม่น้ำชี & มูล (อีสาน) -->
+          <path d="M402,262 Q470,278 556,318" stroke="#7dd3fc" stroke-width="3.5" fill="none" class="border-line" data-info="chimun" />
+          <path d="M416,348 Q488,342 562,324" stroke="#38bdf8" stroke-width="4" fill="none" class="border-line" data-info="chimun" />
+          <text x="486" y="294" fill="#e0f2fe" font-size="10.5" font-weight="700" class="svg-label">ชี</text>
+          <text x="486" y="356" fill="#e0f2fe" font-size="10.5" font-weight="700" class="svg-label">มูล</text>
+
+          <!-- แม่น้ำแม่กลอง & ตาปี -->
+          <path d="M250,368 Q282,402 308,432" stroke="#7dd3fc" stroke-width="3" fill="none" class="border-line" data-info="maeklong" />
+          <path d="M266,688 Q276,652 288,630" stroke="#7dd3fc" stroke-width="3" fill="none" class="border-line" data-info="tapi" />
+        </g>
+
+        <!-- Layer: Key Mountains & Ranges Inside Thailand -->
+        <g id="layer-mountains">
+          <g class="map-hotspot" transform="translate(262,146)" data-info="inthanon">
+            <polygon points="0,-16 14,10 -14,10" fill="#fbbf24" stroke="#451a03" stroke-width="2" />
+            <text x="0" y="24" text-anchor="middle" fill="#fef08a" font-size="10.5" font-weight="800" class="svg-label">ดอยอินทนนท์ (2,565ม.)</text>
+          </g>
+          <g class="map-hotspot" transform="translate(366,282)" data-info="phetchabun">
+            <polygon points="0,-12 11,8 -11,8" fill="#d97706" stroke="#451a03" stroke-width="1.8" />
+            <text x="0" y="20" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="700" class="svg-label">ท.เพชรบูรณ์</text>
+          </g>
+          <g class="map-hotspot" transform="translate(476,262)" data-info="phuphan">
+            <polygon points="0,-12 11,8 -11,8" fill="#d97706" stroke="#451a03" stroke-width="1.8" />
+            <text x="0" y="-16" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="700" class="svg-label">ท.ภูพาน</text>
+          </g>
+          <g class="map-hotspot" transform="translate(278,738)" data-info="khaoluang">
+            <polygon points="0,-13 12,8 -12,8" fill="#fbbf24" stroke="#451a03" stroke-width="1.8" />
+            <text x="64" y="5" text-anchor="middle" fill="#fde68a" font-size="9.5" font-weight="700" class="svg-label">เขาหลวง (สูงสุดภาคใต้)</text>
+          </g>
+        </g>
+
+        <!-- Layer: Extreme Points & Exam Hotspots -->
+        <g id="layer-extremes">
+          <g class="map-hotspot" transform="translate(310,76)" data-info="maesai">
+            <circle r="8" fill="#fde047" stroke="#020617" stroke-width="2" />
+            <text x="58" y="-2" text-anchor="middle" fill="#fde047" font-size="10" font-weight="800" class="svg-label">★ เหนือสุด: แม่สาย</text>
+          </g>
+          <g class="map-hotspot" transform="translate(332,424)" data-info="bangkok">
+            <circle r="9" fill="#f43f5e" stroke="#fff" stroke-width="2" />
+            <text x="0" y="-14" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800" class="svg-label">★ กรุงเทพฯ</text>
+          </g>
+          <g class="map-hotspot" transform="translate(298,266)" data-info="paknampho">
+            <circle r="7" fill="#38bdf8" stroke="#020617" stroke-width="2" />
+            <text x="-52" y="4" text-anchor="middle" fill="#bae6fd" font-size="9.5" font-weight="800" class="svg-label">ปากน้ำโพ</text>
+          </g>
+          <g class="map-hotspot" transform="translate(574,332)" data-info="sirindhorn">
+            <circle r="8" fill="#fde047" stroke="#020617" stroke-width="2" />
+            <text x="64" y="4" text-anchor="middle" fill="#fde047" font-size="10" font-weight="800" class="svg-label">★ ตะวันออกสุด: โขงเจียม</text>
+          </g>
+          <g class="map-hotspot" transform="translate(248,554)" data-info="singkhon">
+            <circle r="7" fill="#fb923c" stroke="#020617" stroke-width="2" />
+            <text x="-66" y="4" text-anchor="middle" fill="#fed7aa" font-size="9.5" font-weight="800" class="svg-label">แคบสุด: ด่านสิงขร</text>
+          </g>
+          <g class="map-hotspot" transform="translate(342,824)" data-info="betong">
+            <circle r="8" fill="#fde047" stroke="#020617" stroke-width="2" />
+            <text x="58" y="4" text-anchor="middle" fill="#fde047" font-size="10" font-weight="800" class="svg-label">★ ใต้สุด: เบตง</text>
+          </g>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <!-- Right Info Drawer -->
+  <section id="drawer" class="hidden fixed right-3 top-16 w-[335px] max-h-[calc(100vh-92px)] glass rounded-3xl shadow-2xl z-40 flex flex-col overflow-hidden">
+    <div class="p-4 border-b border-sky-400/20 flex items-start justify-between gap-2 bg-gradient-to-r from-sky-950/90 to-slate-900/90">
       <div>
-        <span id="drawerBadge" class="inline-block px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9.5px] font-extrabold mb-1">6 ภูมิภาคทางภูมิศาสตร์</span>
-        <h2 id="drawerTitle" class="text-lg font-extrabold text-white leading-tight">ภาคเหนือ</h2>
+        <span id="dBadge" class="inline-block px-2 py-0.5 rounded-full bg-rose-500 text-white text-[9.5px] font-extrabold mb-1">ออกข้อสอบบ่อย!</span>
+        <h2 id="dTitle" class="text-lg font-extrabold text-white leading-tight">ทิวเขาสันกาลาคีรี</h2>
       </div>
-      <button id="closeDrawerBtn" type="button" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center shrink-0">
-        <i class="fa-solid fa-xmark text-sm"></i>
+      <button id="closeDrawerBtn" type="button" class="w-8 h-8 rounded-xl bg-slate-800 text-slate-300 flex items-center justify-center shrink-0">
+        <i class="fa-solid fa-xmark"></i>
       </button>
     </div>
-
-    <div id="drawerContent" class="p-4 overflow-y-auto flex flex-col gap-3 text-xs leading-relaxed"></div>
+    <div id="dBody" class="p-4 overflow-y-auto flex flex-col gap-3 text-xs leading-relaxed"></div>
   </section>
 
-  <!-- Subtle Controls Hint -->
-  <div id="hintToast" class="fixed top-16 right-4 z-20 glass rounded-xl px-3 py-1.5 text-[10.5px] font-semibold text-sky-200 hidden md:flex items-center gap-2 pointer-events-none">
-    <i class="fa-solid fa-hand-pointer text-amber-400"></i> ลากหมุน • เลื่อนลูกกลิ้งซูม • คลิกหมุดดูความรู้ ป.4–ป.6
-  </div>
-
-  <script type="module">
-    import * as THREE from 'three';
-    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-
-    // Smart home link
+  <script>
     if ((document.referrer || '').includes('admin')) {
       document.getElementById('homeBtn').href = 'admin.html';
     }
 
     // =========================================================================
-    // 1. CURRICULUM DATA: 6 ภูมิภาคทางภูมิศาสตร์ประเทศไทย (อ้างอิง ป.4–ป.6 สพฐ.)
+    // 1. EXAM-FOCUSED KNOWLEDGE BASE (พรมแดนธรรมชาติ 4 ทิศ + 6 ภูมิภาค ป.4–ม.1)
     // =========================================================================
+    const INFO = {
+      // Borders
+      danlao: {
+        badge: 'พรมแดนทิศเหนือ • ออกสอบบ่อย', color: '#f43f5e',
+        title: 'ทิวเขาแดนลาว (ไทย–เมียนมา)',
+        desc: 'เป็นแนวทิวเขาธรรมชาติที่กั้นพรมแดนทางตอนเหนือระหว่างประเทศไทย (จ.เชียงราย, เชียงใหม่, แม่ฮ่องสอน) กับประเทศเมียนมา',
+        tip: 'จำง่าย ๆ: “เหนือติดพม่า = ทิวเขาแดนลาว”'
+      },
+      mekong: {
+        badge: 'พรมแดนทิศอีสาน • ออกสอบบ่อยมาก!', color: '#06b6d4',
+        title: 'แม่น้ำโขง (กั้นไทย–ลาว)',
+        desc: 'เป็นแม่น้ำนานาชาติที่กั้นพรมแดนระหว่างภาคเหนือ/ภาคอีสานของไทยกับประเทศลาว ยาวที่สุดในเขตพรมแดนไทย',
+        tip: 'ออกสอบบ่อย: จังหวัดริมโขง เช่น เชียงราย เลย หนองคาย บึงกาฬ นครพนม มุกดาหาร อุบลราชธานี'
+      },
+      phanomdongrak: {
+        badge: 'พรมแดนอีสานใต้ • ออกสอบบ่อย!', color: '#f43f5e',
+        title: 'ทิวเขาพนมดงรัก (ไทย–กัมพูชา)',
+        desc: 'กั้นพรมแดนทางใต้ของภาคอีสาน (บุรีรัมย์, สุรินทร์, ศรีสะเกษ, อุบลราชธานี) กับประเทศกัมพูชา',
+        tip: 'จำง่าย ๆ: “อีสานใต้ชนกัมพูชา = พนมดงรัก”'
+      },
+      banthat: {
+        badge: 'พรมแดนตะวันออก • ออกสอบบ่อย', color: '#f43f5e',
+        title: 'ทิวเขาบรรทัด (ไทย–กัมพูชา)',
+        desc: 'กั้นพรมแดนระหว่างภาคตะวันออกของไทย (จ.ตราด และจันทบุรี) กับประเทศกัมพูชา',
+        tip: 'จำคู่กัน: พนมดงรัก (อีสาน) + บรรทัด (ตราด/ตะวันออก) กั้นไทยกับกัมพูชาทั้งคู่!'
+      },
+      tanawsri: {
+        badge: 'พรมแดนทิศตะวันตก • ออกสอบบ่อยมาก!', color: '#f43f5e',
+        title: 'ทิวเขาตะนาวศรี (ไทย–เมียนมา)',
+        desc: 'แนวเทือกเขายาวที่สุดในฝั่งตะวันตก กั้นพรมแดนไทย–เมียนมา ตั้งแต่ จ.กาญจนบุรี ราชบุรี เพชรบุรี ประจวบคีรีขันธ์ จนถึงชุมพร',
+        tip: 'ออกสอบบ่อย: “ตะวันตกติดพม่า = ตะนาวศรี”'
+      },
+      kraburi: {
+        badge: 'พรมแดนใต้ตอนบน', color: '#06b6d4',
+        title: 'แม่น้ำกระบุรี (ไทย–เมียนมา)',
+        desc: 'แม่น้ำกั้นพรมแดนไทย (จ.ระนอง) กับประเทศเมียนมา และอยู่ใกล้บริเวณ “คอคอดกระ” จุดที่แคบที่สุดของคาบสมุทรไทย',
+        tip: 'ระนอง = ฝนแปดแดดสี่ + แม่น้ำกระบุรี'
+      },
+      sankalakhiri: {
+        badge: 'พรมแดนทิศใต้ • ออกสอบบ่อยมาก!', color: '#f43f5e',
+        title: 'ทิวเขาสันกาลาคีรี (ไทย–มาเลเซีย)',
+        desc: 'กั้นพรมแดนทางตอนใต้สุดระหว่างประเทศไทย (สงขลา, ยะลา, นราธิวาส) กับประเทศมาเลเซีย',
+        tip: 'จำง่าย ๆ: “ใต้สุดติดมาเลฯ = สันกาลาคีรี” (และแม่น้ำโกลก)'
+      },
+      // Rivers & Mountains
+      chaophraya: {
+        badge: 'แม่น้ำสายหลัก • ออกสอบบ่อยมาก!', color: '#0ea5e9',
+        title: 'ปิง วัง ยม น่าน → เจ้าพระยา',
+        desc: 'แม่น้ำ 4 สายจากภาคเหนือไหลมารวมกันที่ “ปากน้ำโพ จ.นครสวรรค์” เกิดเป็นแม่น้ำเจ้าพระยา ไหลผ่านภาคกลางลงสู่อ่าวไทยที่ จ.สมุทรปราการ',
+        tip: '4 สายที่ต้องจำ: ปิง + วัง + ยม + น่าน = เจ้าพระยา'
+      },
+      chimun: {
+        badge: 'แม่น้ำภาคอีสาน', color: '#0ea5e9',
+        title: 'แม่น้ำชี & แม่น้ำมูล',
+        desc: 'แม่น้ำสายหลักของที่ราบสูงโคราช ไหลจากตะวันตกไปตะวันออกบรรจบกันที่ จ.อุบลราชธานี แล้วไหลลงแม่น้ำโขง',
+        tip: 'สังเกต: แม่น้ำภาคอีสานส่วนใหญ่ไหลไปทาง “ตะวันออก” ลงแม่น้ำโขง'
+      },
+      maeklong: {
+        badge: 'แม่น้ำภาคตะวันตก', color: '#0ea5e9',
+        title: 'แม่น้ำแม่กลอง',
+        desc: 'เกิดจากแม่น้ำแควใหญ่และแควน้อยรวมกันที่ จ.กาญจนบุรี ไหลผ่านราชบุรี ลงสู่อ่าวไทยที่สมุทรสงคราม',
+        tip: 'ต้นน้ำอยู่ที่กาญจนบุรี มีเขื่อนศรีนครินทร์และวชิราลงกรณ'
+      },
+      tapi: {
+        badge: 'แม่น้ำภาคใต้', color: '#0ea5e9',
+        title: 'แม่น้ำตาปี',
+        desc: 'เป็นแม่น้ำสายที่ยาวที่สุดในภาคใต้ ไหลผ่าน จ.สุราษฎร์ธานี ลงสู่อ่าวไทย',
+        tip: 'ยาวที่สุดในภาคใต้ = แม่น้ำตาปี'
+      },
+      inthanon: {
+        badge: 'ยอดเขาสูงสุดของไทย!', color: '#f59e0b',
+        title: 'ดอยอินทนนท์ (2,565 ม.)',
+        desc: 'ตั้งอยู่ที่ จ.เชียงใหม่ ในทิวเขาถนนธงชัย เป็นยอดเขาที่สูงที่สุดในประเทศไทย อากาศหนาวเย็นตลอดปี',
+        tip: 'จำตัวเลขยอดนิยม: 2,565 เมตร'
+      },
+      phetchabun: {
+        badge: 'แนวกั้นภูมิภาค', color: '#d97706',
+        title: 'ทิวเขาเพชรบูรณ์',
+        desc: 'เป็นแนวทิวเขาสำคัญที่กั้นระหว่าง “ภาคกลาง” กับ “ภาคตะวันออกเฉียงเหนือ (อีสาน)”',
+        tip: 'อยู่ติดกับทิวเขาดงพญาเย็น'
+      },
+      phuphan: {
+        badge: 'แนวกั้นแอ่งอีสาน!', color: '#d97706',
+        title: 'ทิวเขาภูพาน',
+        desc: 'วางตัวกลางภาคอีสาน แบ่งที่ราบสูงโคราชออกเป็น 2 แอ่ง คือ “แอ่งสกลนคร (เหนือ)” และ “แอ่งโคราช (ใต้)”',
+        tip: 'ข้อสอบชอบถาม: ทิวเขาใดแบ่งแอ่งโคราชกับแอ่งสกลนคร? → ภูพาน!'
+      },
+      khaoluang: {
+        badge: 'ยอดเขาสูงสุดในภาคใต้', color: '#f59e0b',
+        title: 'ยอดเขาหลวง (1,835 ม.)',
+        desc: 'อยู่ในทิวเขานครศรีธรรมราช จ.นครศรีธรรมราช เป็นยอดเขาที่สูงที่สุดในภาคใต้',
+        tip: 'ภาคเหนือ = ดอยอินทนนท์ | ภาคใต้ = เขาหลวง'
+      },
+      // Extremes
+      maesai: { badge: 'จุดสุดเขตประเทศไทย', color: '#eab308', title: 'เหนือสุด: อ.แม่สาย จ.เชียงราย', desc: 'จุดเหนือสุดของประเทศไทย ติดชายแดนประเทศเมียนมาและแม่น้ำสาย', tip: 'ท่องจำ: เหนือสุด = แม่สาย (เชียงราย)' },
+      sirindhorn: { badge: 'จุดสุดเขตประเทศไทย', color: '#eab308', title: 'ตะวันออกสุด: อ.สิรินธร/โขงเจียม จ.อุบลฯ', desc: 'บริเวณผาแต้ม จ.อุบลราชธานี เป็นจุดที่เห็นพระอาทิตย์ขึ้นก่อนใครในประเทศไทย', tip: 'เห็นพระอาทิตย์ขึ้นก่อนใคร = อุบลราชธานี' },
+      singkhon: { badge: 'จุดแคบที่สุดของไทย', color: '#fb923c', title: 'ด่านสิงขร จ.ประจวบคีรีขันธ์', desc: 'ส่วนที่แคบที่สุดของประเทศไทย (กว้างประมาณ 10.6 กม.) ระหว่างชายฝั่งอ่าวไทยกับแนวทิวเขาตะนาวศรี', tip: 'แคบสุดของไทย = ประจวบฯ | แคบสุดของคาบสมุทร = คอคอดกระ (ระนอง)' },
+      betong: { badge: 'จุดสุดเขตประเทศไทย', color: '#eab308', title: 'ใต้สุด: อ.เบตง จ.ยะลา', desc: 'จุดใต้สุดของประเทศไทย อยู่ในหุบเขากลางทิวเขาสันกาลาคีรี ติดชายแดนมาเลเซีย', tip: 'ใต้สุด = เบตง (ยะลา) ไม่ใช่สงขลาหรือปัตตานี!' },
+      paknampho: { badge: 'จุดกำเนิดเจ้าพระยา', color: '#38bdf8', title: 'ปากน้ำโพ จ.นครสวรรค์', desc: 'จุดบรรจบของแม่น้ำปิง วัง ยม และน่าน รวมเป็นแม่น้ำเจ้าพระยาสายเดียว', tip: 'ออกสอบแทบทุกปี!' },
+      bangkok: { badge: 'เมืองหลวง', color: '#f43f5e', title: 'กรุงเทพมหานคร', desc: 'เมืองหลวงของไทย ตั้งอยู่บนดินดอนสามเหลี่ยมปากแม่น้ำเจ้าพระยา ศูนย์กลางเศรษฐกิจและการปกครอง', tip: 'ตั้งอยู่ริมแม่น้ำเจ้าพระยา ใกล้ปากอ่าวไทย' }
+    };
+
     const REGIONS = {
-      north: {
-        name: 'ภาคเหนือ',
-        badge: '9 จังหวัด • ทิวเขาสูงและแอ่งระหว่างเขา',
-        color: '#2d6a4f',
-        pinPos: [-2.1, 1.35, -7.2],
-        camPos: [-6.5, 9.0, -0.5],
-        target: [-2.0, 0.7, -7.0],
-        landform: 'ส่วนใหญ่เป็นเทือกเขาสูงสลับกับหุบเขาและแอ่งที่ราบระหว่างเขา มี “ดอยอินทนนท์” จ.เชียงใหม่ สูงที่สุดในประเทศไทย (2,565 เมตร)',
-        rivers: 'ทิวเขาแดนลาว, ถนนธงชัย, ผีปันน้ำ, หลวงพระบาง • ต้นน้ำสำคัญ 4 สาย: ปิง วัง ยม น่าน',
-        climate: 'ฤดูหนาวอากาศหนาวเย็นบนยอดดอย ป่าไม้สำคัญคือป่าเบญจพรรณ ป่าเต็งรัง และป่าดิบเขา',
-        economy: 'ปลูกพืชเมืองหนาว (สตรอว์เบอร์รี กาแฟ ชา ลำไย ลิ้นจี่) งานหัตถกรรม และท่องเที่ยวธรรมชาติ/วัฒนธรรมล้านนา',
-        highlight: 'ดอยอินทนนท์ • เมืองเชียงใหม่ • สามเหลี่ยมทองคำ'
-      },
-      northeast: {
-        name: 'ภาคตะวันออกเฉียงเหนือ (อีสาน)',
-        badge: '20 จังหวัด • ที่ราบสูงโคราช',
-        color: '#b08968',
-        pinPos: [3.2, 1.15, -3.6],
-        camPos: [10.0, 10.5, 2.5],
-        target: [3.0, 0.6, -3.6],
-        landform: 'เป็น “ที่ราบสูงโคราช” ลาดเอียงจากตะวันตกไปตะวันออก มีแอ่งสำคัญ 2 แอ่ง คือ แอ่งโคราช และแอ่งสกลนคร ดินส่วนใหญ่เป็นดินร่วนปนทราย',
-        rivers: 'ทิวเขาเพชรบูรณ์, ดงพญาเย็น, สันกำแพง, พนมดงรัก, ภูพาน • แม่น้ำสำคัญ: แม่น้ำชี, แม่น้ำมูล และแม่น้ำโขง',
-        climate: 'ฤดูแล้งอากาศร้อนและแล้งกว่าภาคอื่น ฝนตกหนักช่วงมรสุมตะวันตกเฉียงใต้',
-        economy: 'ปลูกข้าวหอมมะลิ (ทุ่งกุลาร้องไห้), มันสำปะหลัง, อ้อย, ยางพารา, เลี้ยงโคเนื้อ และผ้าไหมมัดหมี่',
-        highlight: 'ทุ่งกุลาร้องไห้ • เขาใหญ่ (รอยต่อ) • แม่น้ำโขง'
-      },
-      central: {
-        name: 'ภาคกลาง',
-        badge: '22 จังหวัด • ที่ราบลุ่มแม่น้ำอุดมสมบูรณ์',
-        color: '#52b788',
-        pinPos: [-0.4, 0.72, -1.6],
-        camPos: [-3.5, 8.8, 5.5],
-        target: [-0.3, 0.35, -1.4],
-        landform: 'เป็นที่ราบลุ่มแม่น้ำกว้างใหญ่ เกิดจากการทับถมของตะกอนดินเหนียวจากแม่น้ำสายสำคัญ จึงอุดมสมบูรณ์มากและมีพื้นที่ชายฝั่งตอนล่างติดอ่าวไทย',
-        rivers: 'แม่น้ำเจ้าพระยา (รวมจาก ปิง วัง ยม น่าน ที่นครสวรรค์), แม่น้ำท่าจีน, ป่าสัก, ลพบุรี',
-        climate: 'อากาศร้อนชื้น ปริมาณฝนปานกลาง มีน้ำหลากตามฤดูกาลในอดีต เหมาะแก่การทำนาข้าว',
-        economy: '“อู่ข้าวอู่น้ำของไทย” ทำนาปีละหลายครั้ง อุตสาหกรรม การค้า การเงิน การคมนาคม และศูนย์กลางประเทศ (กรุงเทพฯ)',
-        highlight: 'กรุงเทพมหานคร • อยุธยา • ปากแม่น้ำเจ้าพระยา'
-      },
-      east: {
-        name: 'ภาคตะวันออก',
-        badge: '7 จังหวัด • ชายฝั่งอ่าวไทยและทิวเขาจันทบุรี',
-        color: '#40916c',
-        pinPos: [2.5, 0.72, 1.3],
-        camPos: [8.8, 7.8, 7.5],
-        target: [2.4, 0.35, 1.2],
-        landform: 'มีทิวเขาตอนกลางขวางภาค (ทิวเขาจันทบุรี/บรรทัด) ตอนเหนือเป็นเนินเขาและที่ราบ ส่วนชายฝั่งติดอ่าวไทยมีหาดทราย แหลม และเกาะสวยงาม',
-        rivers: 'ทิวเขาจันทบุรี, ทิวเขาบรรทัด • แม่น้ำสำคัญ: บางปะกง, ประแสร์, จันทบุรี',
-        climate: 'ได้รับลมมรสุมตะวันตกเฉียงใต้เต็มที่ ฝนตกชุก ความชื้นสูง เหมาะกับไม้ผลเมืองร้อน',
-        economy: 'สวนผลไม้ขึ้นชื่อ (ทุเรียน มังคุด เงาะ), ประมง, ท่องเที่ยวเกาะ/ชายหาด และนิคมอุตสาหกรรม EEC (ชลบุรี-ระยอง)',
-        highlight: 'พัทยา • เกาะช้าง • สวนผลไม้จันทบุรี'
-      },
-      west: {
-        name: 'ภาคตะวันตก',
-        badge: '5 จังหวัด • ทิวเขาสูงและผืนป่าตะวันตก',
-        color: '#6b705c',
-        pinPos: [-2.8, 1.05, -0.6],
-        camPos: [-9.8, 8.2, 4.2],
-        target: [-2.6, 0.5, -0.5],
-        landform: 'วางตัวแนวยาวตามทิวเขาถนนธงชัยและตะนาวศรี เป็นพื้นที่สูงแคบ ๆ มีหุบเขา ป่าไม้สมบูรณ์มาก และทางใต้ติดชายฝั่งทะเลอ่าวไทย',
-        rivers: 'ทิวเขาตะนาวศรี, ถนนธงชัยตอนใต้ • แม่น้ำสำคัญ: แม่น้ำแม่กลอง (แควใหญ่-แควน้อย), เพชรบุรี, ปราณบุรี',
-        climate: 'ฝั่งตะวันตกมีฝนชุก ส่วนด้านเงาฝนหลังทิวเขามีปริมาณฝนน้อยกว่า ทำให้เหมาะกับไร่อ้อยและสับปะรด',
-        economy: 'เขื่อนผลิตไฟฟ้า (ศรีนครินทร์, วชิราลงกรณ), ไร่อ้อย สับปะรด, ปศุสัตว์ และท่องเที่ยวป่าไม้/น้ำตก',
-        highlight: 'ป่าตะวันตก • เขื่อนศรีนครินทร์ • แม่น้ำแคว'
-      },
-      south: {
-        name: 'ภาคใต้',
-        badge: '14 จังหวัด • คาบสมุทรขนาบ 2 ทะเล',
-        color: '#1b9aaa',
-        pinPos: [-2.2, 0.78, 6.2],
-        camPos: [-9.0, 9.8, 12.2],
-        target: [-2.0, 0.35, 6.4],
-        landform: 'เป็นคาบสมุทรแคบยาว ขนาบด้วย “ทะเลอันดามัน” ทางตะวันตก และ “อ่าวไทย” ทางตะวันออก มีทิวเขากลางคาบสมุทร ชายหาด เกาะ และป่าชายเลน',
-        rivers: 'ทิวเขาภูเก็ต, นครศรีธรรมราช, สันกาลาคีรี • แม่น้ำสำคัญ: แม่น้ำตาปี, ปัตตานี, กระบุรี',
-        climate: 'มี 2 ฤดู คือ ฤดูฝน (ยาวนาน ~8 เดือน จากมรสุมทั้ง 2 ด้าน) และฤดูร้อน อากาศชุ่มชื้นตลอดปี',
-        economy: 'ยางพารา, ปาล์มน้ำมัน, ประมงทะเล, ท่องเที่ยวทางทะเลและเกาะระดับโลก (ภูเก็ต สมุย พีพี)',
-        highlight: 'เกาะภูเก็ต • เกาะสมุย • ป่าชายเลนอันดามัน'
-      }
+      north: { title: 'ภาคเหนือ (9 จังหวัด)', color: '#22c55e', desc: 'ภูเขาสูงสลับหุบเขาและแอ่งที่ราบระหว่างเขา เป็นแหล่งต้นน้ำ ปิง วัง ยม น่าน', tip: 'พรมแดนติดเมียนมา (ทิวเขาแดนลาว) และลาว (แม่น้ำโขง)' },
+      northeast: { title: 'ภาคอีสาน (20 จังหวัด)', color: '#f59e0b', desc: 'ที่ราบสูงโคราช มีทิวเขาภูพานแบ่งเป็นแอ่งโคราชและแอ่งสกลนคร แม่น้ำหลักคือ ชี และ มูล', tip: 'พรมแดนติดลาว (แม่น้ำโขง) และกัมพูชา (ทิวเขาพนมดงรัก)' },
+      central: { title: 'ภาคกลาง (22 จังหวัด)', color: '#38bdf8', desc: 'ที่ราบลุ่มแม่น้ำเจ้าพระยาอุดมสมบูรณ์ที่สุด “อู่ข้าวอู่น้ำของไทย” และเมืองหลวงกรุงเทพฯ', tip: 'มีทิวเขาเพชรบูรณ์-ดงพญาเย็นกั้นระหว่างภาคกลางกับอีสาน' },
+      east: { title: 'ภาคตะวันออก (7 จังหวัด)', color: '#a78bfa', desc: 'ทิวเขาจันทบุรี/บรรทัด ฝนตกชุก เด่นเรื่องสวนผลไม้ ประมง เกาะช้าง และเขตอุตสาหกรรม EEC', tip: 'พรมแดนติดกัมพูชาโดยมีทิวเขาบรรทัดเป็นแนวกั้น' },
+      west: { title: 'ภาคตะวันตก (5 จังหวัด)', color: '#fb7185', desc: 'แนวทิวเขาตะนาวศรียาวตามพรมแดนเมียนมา ป่าไม้สมบูรณ์ มีเขื่อนภูมิพลและเขื่อนศรีนครินทร์', tip: 'พรมแดนตะวันตก = ทิวเขาตะนาวศรี (กั้นไทย–เมียนมา)' },
+      south: { title: 'ภาคใต้ (14 จังหวัด)', color: '#14b8a6', desc: 'คาบสมุทรขนาบ 2 ทะเล (อันดามัน & อ่าวไทย) มี 2 ฤดู เด่นเรื่องยางพารา ปาล์ม และท่องเที่ยวเกาะ', tip: 'ใต้สุดติดมาเลเซียโดยมี “ทิวเขาสันกาลาคีรี” เป็นแนวกั้น' }
     };
 
-    // =========================================================================
-    // 2. THREE.JS SCENE SETUP (Realistic Globe-like Lighting & Ocean)
-    // =========================================================================
-    const wrap = document.getElementById('canvasWrap');
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x06203a);
-    scene.fog = new THREE.FogExp2(0x06203a, 0.015);
-
-    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 180);
-    const DEFAULT_CAM = new THREE.Vector3(0.5, 19.5, 22.5);
-    const DEFAULT_TARGET = new THREE.Vector3(-0.2, 0.2, -0.5);
-    camera.position.copy(DEFAULT_CAM);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    wrap.appendChild(renderer.domElement);
-
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.07;
-    controls.minDistance = 6.5;
-    controls.maxDistance = 40;
-    controls.maxPolarAngle = Math.PI / 2.15;
-    controls.target.copy(DEFAULT_TARGET);
-
-    // Realistic sun + hemisphere sky lighting
-    const hemiLight = new THREE.HemisphereLight(0xcbe8ff, 0x1e3a2f, 1.15);
-    scene.add(hemiLight);
-
-    const sunLight = new THREE.DirectionalLight(0xfff4dd, 1.85);
-    sunLight.position.set(16, 28, 14);
-    sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(2048, 2048);
-    sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 75;
-    sunLight.shadow.camera.left = -18;
-    sunLight.shadow.camera.right = 18;
-    sunLight.shadow.camera.top = 20;
-    sunLight.shadow.camera.bottom = -20;
-    scene.add(sunLight);
-
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
-    rimLight.position.set(-14, 12, -16);
-    scene.add(rimLight);
-
-    // Ocean plane (Andaman Sea + Gulf of Thailand)
-    const oceanGeo = new THREE.PlaneGeometry(120, 120, 64, 64);
-    oceanGeo.rotateX(-Math.PI / 2);
-    const oceanMat = new THREE.MeshStandardMaterial({
-      color: 0x0b4f7a,
-      roughness: 0.28,
-      metalness: 0.22,
-      flatShading: true
-    });
-    const ocean = new THREE.Mesh(oceanGeo, oceanMat);
-    ocean.position.y = -0.18;
-    ocean.receiveShadow = true;
-    scene.add(ocean);
-
-    // Subtle latitude/longitude grid on ocean
-    const grid = new THREE.GridHelper(90, 30, 0x0ea5e9, 0x0c4a6e);
-    grid.position.y = -0.16;
-    grid.material.opacity = 0.16;
-    grid.material.transparent = true;
-    scene.add(grid);
-
-    // =========================================================================
-    // 3. RECOGNIZABLE 3D THAILAND LANDMASS (Shape extruded along Y!)
-    //    Coordinates: X = East(+), West(-), Z = South(+), North(-)
-    // =========================================================================
-    // Note: rotateX(-Math.PI/2) maps 2D shape (x, y) -> 3D (x, 0, -y), so invert y when defining shape!
-    const rawPts = [
-      // North tip (Chiang Rai / Mae Sai) -> clockwise around border
-      [-2.1, -9.8], [-0.8, -9.6], [-0.1, -8.5], [0.4, -7.2],
-      [0.6, -6.1], [1.5, -5.8], [2.7, -5.8], [4.0, -5.6],
-      // Isan NE Mekong edge
-      [5.4, -4.6], [6.0, -3.4], [5.8, -2.0], [5.0, -1.2],
-      [3.8, -1.0], [2.6, -0.7], [2.2, 0.2],
-      // Eastern seaboard (Chanthaburi / Trat)
-      [3.5, 0.9], [4.0, 2.2], [3.2, 2.6], [2.1, 1.8],
-      [1.2, 1.1], [0.2, 0.6],
-      // Upper Gulf of Thailand (Bangkok -> Phetchaburi)
-      [-0.5, 0.9], [-1.2, 1.5], [-1.6, 2.6], [-1.8, 3.8],
-      // Southern peninsula (Chumphon -> Surat -> Nakhon -> Songkhla -> Narathiwat)
-      [-2.2, 5.2], [-1.5, 6.4], [-1.2, 7.6], [-0.5, 8.9],
-      [-0.1, 9.7], [-0.9, 10.1], [-1.7, 9.5], [-2.3, 8.5],
-      // Andaman west coast (Satun -> Krabi -> Phuket -> Ranong)
-      [-2.7, 7.2], [-3.1, 6.0], [-3.1, 4.7], [-2.8, 3.6],
-      [-2.4, 2.4], [-2.8, 1.2],
-      // Western border (Kanchanaburi -> Tak -> Mae Hong Son)
-      [-3.5, -0.2], [-3.8, -1.8], [-3.4, -3.2], [-3.9, -4.7],
-      [-4.2, -6.4], [-4.5, -7.8], [-3.8, -8.9], [-2.9, -9.6]
-    ];
-
-    const shape = new THREE.Shape();
-    shape.moveTo(rawPts[0][0], -rawPts[0][1]);
-    for (let i = 1; i < rawPts.length; i++) {
-      shape.lineTo(rawPts[i][0], -rawPts[i][1]);
-    }
-    shape.closePath();
-
-    const landGeo = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.48,
-      bevelEnabled: true,
-      bevelSegments: 3,
-      steps: 1,
-      bevelSize: 0.18,
-      bevelThickness: 0.14
-    });
-    landGeo.rotateX(-Math.PI / 2);
-
-    const landMat = new THREE.MeshStandardMaterial({
-      color: 0x3b7a57,
-      roughness: 0.82,
-      metalness: 0.04
-    });
-    const land = new THREE.Mesh(landGeo, landMat);
-    land.position.y = -0.10;
-    land.receiveShadow = true;
-    land.castShadow = true;
-    scene.add(land);
-
-    // Subtle raised Khorat Plateau (ภาคอีสาน earthy realistic tint!)
-    const isanShape = new THREE.Shape();
-    [[0.8, -5.1], [3.8, -5.2], [5.4, -4.0], [5.3, -2.0], [3.7, -1.3], [1.4, -1.6], [0.8, -3.2]]
-      .forEach(([x, z], i) => i === 0 ? isanShape.moveTo(x, -z) : isanShape.lineTo(x, -z));
-    isanShape.closePath();
-    const isanGeo = new THREE.ExtrudeGeometry(isanShape, { depth: 0.24, bevelEnabled: true, bevelSize: 0.22, bevelThickness: 0.12, bevelSegments: 2 });
-    isanGeo.rotateX(-Math.PI / 2);
-    const isanMesh = new THREE.Mesh(isanGeo, new THREE.MeshStandardMaterial({ color: 0xa4855e, roughness: 0.9 }));
-    isanMesh.position.y = 0.42;
-    isanMesh.receiveShadow = true;
-    isanMesh.castShadow = true;
-    scene.add(isanMesh);
-
-    // Lush Central Plains green overlay (ภาคกลางอู่ข้าวอู่น้ำ)
-    const centralGeo = new THREE.CylinderGeometry(1.85, 2.0, 0.08, 28);
-    centralGeo.scale(1.05, 1, 1.45);
-    const centralMesh = new THREE.Mesh(centralGeo, new THREE.MeshStandardMaterial({ color: 0x52b788, roughness: 0.85 }));
-    centralMesh.position.set(-0.6, 0.51, -1.8);
-    centralMesh.receiveShadow = true;
-    scene.add(centralMesh);
-
-    // Coastal Sandy Beaches / Islands (Phuket, Samui, Chang)
-    const islandData = [
-      { pos: [-3.5, 0.02, 7.1], r: 0.34, h: 0.32 }, // Phuket
-      { pos: [-0.85, 0.02, 5.8], r: 0.28, h: 0.26 }, // Samui
-      { pos: [3.1, 0.02, 2.95], r: 0.24, h: 0.24 },  // Koh Chang
-    ];
-    islandData.forEach(isl => {
-      const im = new THREE.Mesh(
-        new THREE.ConeGeometry(isl.r, isl.h, 8),
-        new THREE.MeshStandardMaterial({ color: 0x3b7a57, roughness: 0.85 })
-      );
-      im.position.set(isl.pos[0], isl.pos[1] + isl.h / 2, isl.pos[2]);
-      im.castShadow = true; im.receiveShadow = true;
-      scene.add(im);
-    });
-
-    // =========================================================================
-    // 4. LAYER GROUPS (Mountains, Forests, Rivers, City Buildings)
-    // =========================================================================
-    const groups = {
-      mountains: new THREE.Group(),
-      forests: new THREE.Group(),
-      rivers: new THREE.Group(),
-      cities: new THREE.Group()
-    };
-    Object.values(groups).forEach(g => scene.add(g));
-
-    // Helper: realistic mountain peak (earthy brown base + highland stone/mist cap for tall peaks!)
-    function addMountain(x, z, r, h, hasPeakCap = false, baseY = 0.50) {
-      const m = new THREE.Mesh(
-        new THREE.ConeGeometry(r, h, 7),
-        new THREE.MeshStandardMaterial({ color: hasPeakCap ? 0x6f5e4d : 0x7f6a4f, roughness: 0.92, flatShading: true })
-      );
-      m.position.set(x, baseY + h / 2, z);
-      m.rotation.y = Math.random() * Math.PI;
-      m.castShadow = true; m.receiveShadow = true;
-      groups.mountains.add(m);
-      if (hasPeakCap) {
-        const cap = new THREE.Mesh(
-          new THREE.ConeGeometry(r * 0.42, h * 0.36, 7),
-          new THREE.MeshStandardMaterial({ color: 0xd8d5cf, roughness: 0.8, flatShading: true })
-        );
-        cap.position.set(x, baseY + h * 0.84, z);
-        cap.rotation.y = m.rotation.y;
-        groups.mountains.add(cap);
-      }
-    }
-
-    // Northern Highlands (including ดอยอินทนนท์!)
-    addMountain(-2.9, -7.8, 0.72, 1.85, true); // ดอยอินทนนท์
-    [[-3.6,-8.2,0.58,1.35],[-3.9,-6.9,0.55,1.25],[-2.1,-9.0,0.62,1.45],[-1.1,-8.7,0.55,1.25],
-     [-0.5,-7.6,0.52,1.15],[-1.6,-7.0,0.48,1.05],[-3.4,-5.9,0.56,1.22],[-0.8,-6.5,0.46,0.95]]
-      .forEach(([x,z,r,h]) => addMountain(x, z, r, h, h > 1.35));
-    // Phetchabun / Dong Phaya Yen / Phnom Dong Rak (Isan border)
-    [[0.4,-4.8,0.48,0.92,0.68],[0.5,-3.6,0.46,0.85,0.68],[1.2,-2.2,0.44,0.80,0.68],[2.9,-1.4,0.46,0.82,0.68],[4.2,-1.5,0.42,0.75,0.68]]
-      .forEach(([x,z,r,h,by]) => addMountain(x, z, r, h, false, by));
-    // Tenasserim Range (West)
-    [[-3.5,-4.2,0.52,1.15],[-3.2,-2.6,0.54,1.20],[-3.3,-1.0,0.56,1.25],[-2.8,0.5,0.48,1.05],[-2.1,2.0,0.44,0.92]]
-      .forEach(([x,z,r,h]) => addMountain(x, z, r, h, false));
-    // East Chanthaburi hills
-    [[2.6,0.9,0.42,0.78],[3.3,1.5,0.44,0.86]]
-      .forEach(([x,z,r,h]) => addMountain(x, z, r, h, false));
-    // South Nakhon Si Thammarat / Phuket / Sankalakhiri spine
-    [[-2.5,4.2,0.42,0.88],[-2.4,5.6,0.46,0.98],[-1.9,7.1,0.45,0.96],[-1.4,8.6,0.48,1.05],[-0.9,9.3,0.40,0.82]]
-      .forEach(([x,z,r,h]) => addMountain(x, z, r, h, false));
-
-    // Helper: realistic 3D tree cluster
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
-    const leafMats = [
-      new THREE.MeshStandardMaterial({ color: 0x1b4332, roughness: 0.85, flatShading: true }),
-      new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.85, flatShading: true }),
-      new THREE.MeshStandardMaterial({ color: 0x40916c, roughness: 0.85, flatShading: true })
-    ];
-    function addTree(x, z, s = 1, baseY = 0.50) {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.045 * s, 0.16 * s, 5), trunkMat);
-      trunk.position.set(x, baseY + 0.08 * s, z);
-      const crown = new THREE.Mesh(
-        new THREE.ConeGeometry(0.16 * s, 0.36 * s, 6),
-        leafMats[Math.floor(Math.random() * leafMats.length)]
-      );
-      crown.position.set(x, baseY + 0.28 * s, z);
-      crown.castShadow = true;
-      groups.forests.add(trunk, crown);
-    }
-
-    // Forest belts: North, West, East (Khao Yai/Chanthaburi), South tropical rainforest
-    const forestClusters = [
-      { cx: -2.4, cz: -7.2, n: 18, spread: 1.5, by: 0.50 },
-      { cx: -3.1, cz: -1.6, n: 16, spread: 1.1, by: 0.50 },
-      { cx: 2.3, cz: 1.1, n: 11, spread: 0.8, by: 0.50 },
-      { cx: 1.6, cz: -2.8, n: 12, spread: 1.0, by: 0.72 },
-      { cx: 4.1, cz: -3.9, n: 10, spread: 0.9, by: 0.72 },
-      { cx: -2.0, cz: 5.5, n: 16, spread: 0.9, by: 0.50 },
-      { cx: -1.4, cz: 8.1, n: 12, spread: 0.8, by: 0.50 },
-    ];
-    forestClusters.forEach(fc => {
-      for (let i = 0; i < fc.n; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const rad = Math.random() * fc.spread;
-        addTree(fc.cx + Math.cos(ang) * rad, fc.cz + Math.sin(ang) * rad, 0.85 + Math.random() * 0.55, fc.by);
-      }
-    });
-
-    // Helper: 3D Ribbon River Tubes
-    const riverMat = new THREE.MeshStandardMaterial({
-      color: 0x0ea5e9,
-      emissive: 0x0369a1,
-      emissiveIntensity: 0.25,
-      roughness: 0.2,
-      metalness: 0.35
-    });
-    function addRiver(points, radius = 0.09, y = 0.53) {
-      const vecs = points.map(([x, z]) => new THREE.Vector3(x, y, z));
-      const curve = new THREE.CatmullRomCurve3(vecs);
-      const geo = new THREE.TubeGeometry(curve, 32, radius, 6, false);
-      const mesh = new THREE.Mesh(geo, riverMat);
-      groups.rivers.add(mesh);
-    }
-    // Ping -> Chao Phraya (North to Gulf of Thailand!)
-    addRiver([[-2.5,-7.6], [-2.1,-6.0], [-1.3,-4.5], [-0.9,-3.3], [-0.6,-1.9], [-0.5,-0.5], [-0.3,0.45]], 0.11, 0.54);
-    // Nan River joining Chao Phraya
-    addRiver([[0.1,-7.2], [-0.2,-5.6], [-0.5,-4.4], [-0.9,-3.3]], 0.075, 0.54);
-    // Chi River (Isan)
-    addRiver([[1.5,-4.2], [2.6,-3.6], [3.6,-3.1], [4.7,-2.4]], 0.085, 0.78);
-    // Mun River (Isan)
-    addRiver([[1.6,-1.9], [2.9,-2.1], [4.2,-2.2], [5.4,-2.2]], 0.095, 0.78);
-    // Mae Klong (West)
-    addRiver([[-3.1,-1.5], [-2.5,-0.5], [-1.9,0.2], [-1.1,0.9]], 0.075, 0.54);
-    // Tapi River (South)
-    addRiver([[-2.3,6.6], [-2.0,5.8], [-1.6,5.2]], 0.075, 0.54);
-
-    // Helper: realistic 3D city skyline buildings!
-    const bldgMats = [
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.45 }),
-      new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.25, metalness: 0.65 }),
-      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.55 })
-    ];
-    function addCityCluster(cx, cz, count, maxH, spread, baseY = 0.52) {
-      for (let i = 0; i < count; i++) {
-        const w = 0.14 + Math.random() * 0.14;
-        const d = 0.14 + Math.random() * 0.14;
-        const h = (0.35 + Math.random() * 0.65) * maxH;
-        const bm = new THREE.Mesh(
-          new THREE.BoxGeometry(w, h, d),
-          bldgMats[i % bldgMats.length]
-        );
-        bm.position.set(
-          cx + (Math.random() - 0.5) * spread,
-          baseY + h / 2,
-          cz + (Math.random() - 0.5) * spread
-        );
-        bm.castShadow = true;
-        groups.cities.add(bm);
-      }
-    }
-    // กรุงเทพมหานคร skyline (prominent!)
-    addCityCluster(-0.4, 0.05, 16, 1.35, 0.95, 0.53);
-    // เชียงใหม่
-    addCityCluster(-2.2, -7.1, 7, 0.65, 0.55, 0.52);
-    // ขอนแก่น
-    addCityCluster(2.6, -3.5, 7, 0.65, 0.55, 0.78);
-    // ชลบุรี/พัทยา
-    addCityCluster(1.2, 0.9, 6, 0.72, 0.45, 0.52);
-    // ภูเก็ต & หาดใหญ่
-    addCityCluster(-1.2, 8.7, 6, 0.62, 0.45, 0.52);
-
-    // =========================================================================
-    // 5. FLOATING 2D REGION PINS + DRAWER + SMOOTH CAMERA FLY-TO
-    // =========================================================================
-    const labelsLayer = document.getElementById('labelsLayer');
-    const pinElements = {};
-    let activeRegionKey = null;
-
-    Object.entries(REGIONS).forEach(([key, r]) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'pin-label px-2.5 py-1 rounded-full bg-slate-950/90 border border-sky-400/60 text-white text-[11px] font-extrabold shadow-lg flex items-center gap-1.5';
-      btn.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${r.color}"></span>${r.name}`;
-      btn.addEventListener('click', () => selectRegion(key));
-      labelsLayer.appendChild(btn);
-      pinElements[key] = btn;
-    });
-
-    // Camera fly animation state
-    let fly = null;
-    function flyTo(posArr, tgtArr) {
-      fly = {
-        startPos: camera.position.clone(),
-        endPos: new THREE.Vector3(...posArr),
-        startTgt: controls.target.clone(),
-        endTgt: new THREE.Vector3(...tgtArr),
-        t: 0
-      };
-    }
-
-    function selectRegion(key) {
-      const r = REGIONS[key];
-      if (!r) return;
-      activeRegionKey = key;
-
-      Object.entries(pinElements).forEach(([k, el]) => el.classList.toggle('active', k === key));
-      document.querySelectorAll('.region-chip').forEach(ch => ch.classList.toggle('active', ch.dataset.region === key));
-
-      document.getElementById('drawerTitle').textContent = r.name;
-      document.getElementById('drawerBadge').textContent = r.badge;
-      document.getElementById('drawerContent').innerHTML = `
-        <div class="rounded-2xl bg-slate-950/75 border border-slate-800 p-3">
-          <p class="font-extrabold text-amber-400 mb-1"><i class="fa-solid fa-mountain mr-1"></i> ลักษณะภูมิประเทศ</p>
-          <p class="text-slate-200">${r.landform}</p>
-        </div>
-        <div class="rounded-2xl bg-slate-950/75 border border-slate-800 p-3">
-          <p class="font-extrabold text-sky-400 mb-1"><i class="fa-solid fa-water mr-1"></i> ทิวเขา &amp; แม่น้ำสำคัญ</p>
-          <p class="text-slate-200">${r.rivers}</p>
-        </div>
-        <div class="rounded-2xl bg-slate-950/75 border border-slate-800 p-3">
-          <p class="font-extrabold text-emerald-400 mb-1"><i class="fa-solid fa-cloud-sun mr-1"></i> ภูมิอากาศ &amp; พืชพรรณ</p>
-          <p class="text-slate-200">${r.climate}</p>
-        </div>
-        <div class="rounded-2xl bg-slate-950/75 border border-slate-800 p-3">
-          <p class="font-extrabold text-indigo-300 mb-1"><i class="fa-solid fa-briefcase mr-1"></i> อาชีพ &amp; เศรษฐกิจเด่น</p>
-          <p class="text-slate-200">${r.economy}</p>
-        </div>
-        <div class="rounded-2xl bg-sky-500/10 border border-sky-400/30 p-3">
-          <p class="font-extrabold text-sky-300 mb-1"><i class="fa-solid fa-star mr-1"></i> จุดสำคัญที่ควรจำ</p>
-          <p class="text-white font-semibold">${r.highlight}</p>
+    function showDrawer(badge, color, title, desc, tip) {
+      document.getElementById('dBadge').textContent = badge;
+      document.getElementById('dBadge').style.background = color;
+      document.getElementById('dTitle').textContent = title;
+      document.getElementById('dBody').innerHTML = `
+        <div class="rounded-2xl bg-slate-950/80 border border-slate-800 p-3.5 text-slate-200">${desc}</div>
+        <div class="rounded-2xl bg-amber-500/15 border border-amber-400/40 p-3.5">
+          <p class="font-extrabold text-amber-300 mb-1"><i class="fa-solid fa-lightbulb mr-1"></i> ทริกจำสอบ ป.4–ม.1</p>
+          <p class="text-white font-semibold">${tip}</p>
         </div>
       `;
-      document.getElementById('infoDrawer').classList.remove('hidden');
-      flyTo(r.camPos, r.target);
+      document.getElementById('drawer').classList.remove('hidden');
     }
 
-    document.querySelectorAll('.region-chip').forEach(btn => {
-      btn.addEventListener('click', () => selectRegion(btn.dataset.region));
-    });
-    document.getElementById('closeDrawerBtn').addEventListener('click', () => {
-      document.getElementById('infoDrawer').classList.add('hidden');
-      Object.values(pinElements).forEach(el => el.classList.remove('active'));
-      document.querySelectorAll('.region-chip').forEach(ch => ch.classList.remove('active'));
-      activeRegionKey = null;
-    });
-    document.getElementById('resetCamBtn').addEventListener('click', () => {
-      flyTo([DEFAULT_CAM.x, DEFAULT_CAM.y, DEFAULT_CAM.z], [DEFAULT_TARGET.x, DEFAULT_TARGET.y, DEFAULT_TARGET.z]);
-    });
+    // =========================================================================
+    // 2. QUIZ MODE (ควิซชี้พรมแดนและจุดออกสอบจริงบนแผนที่!)
+    // =========================================================================
+    const QUIZ = [
+      { q: 'คลิกที่แนวกั้นพรมแดนระหว่าง “ไทย กับ มาเลเซีย” (ภาคใต้)', ans: ['sankalakhiri', 'south'] },
+      { q: 'คลิกที่แม่น้ำที่กั้นพรมแดนระหว่าง “ไทย กับ ลาว”', ans: ['mekong'] },
+      { q: 'คลิกที่ทิวเขาที่กั้นพรมแดน “อีสาน กับ กัมพูชา”', ans: ['phanomdongrak'] },
+      { q: 'คลิกที่จุดรวมตัวของแม่น้ำ ปิง วัง ยม น่าน → เจ้าพระยา', ans: ['paknampho'] },
+      { q: 'คลิกที่ยอดเขาที่สูงที่สุดในประเทศไทย (2,565 ม.)', ans: ['inthanon'] },
+      { q: 'คลิกที่จุด “ใต้สุดของประเทศไทย”', ans: ['betong'] }
+    ];
+    let quizOn = false, qIdx = 0, qScore = 0;
 
-    // Layer toggles
-    let showLabels = true;
-    document.querySelectorAll('.layer-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const layer = btn.dataset.layer;
-        btn.classList.toggle('active');
-        const on = btn.classList.contains('active');
-        if (layer === 'labels') {
-          showLabels = on;
-          labelsLayer.style.display = on ? 'block' : 'none';
-        } else if (groups[layer]) {
-          groups[layer].visible = on;
-        }
-      });
-    });
-
-    // Update projected 2D pins each frame
-    const tempV = new THREE.Vector3();
-    function updateLabels() {
-      if (!showLabels) return;
-      Object.entries(REGIONS).forEach(([key, r]) => {
-        tempV.set(...r.pinPos);
-        tempV.project(camera);
-        const el = pinElements[key];
-        if (tempV.z > 1) {
-          el.style.opacity = '0';
-          el.style.pointerEvents = 'none';
-          return;
-        }
-        const x = (tempV.x * 0.5 + 0.5) * window.innerWidth;
-        const y = (-tempV.y * 0.5 + 0.5) * window.innerHeight;
-        el.style.left = `${x}px`;
-        el.style.top = `${y}px`;
-        el.style.opacity = '1';
-        el.style.pointerEvents = 'auto';
-      });
+    function updateQuizUI() {
+      document.getElementById('quizCount').textContent = `ข้อ ${qIdx + 1}/${QUIZ.length}`;
+      document.getElementById('quizScore').textContent = `คะแนน: ${qScore}`;
+      document.getElementById('quizQ').textContent = QUIZ[qIdx].q;
     }
 
-    // Animate ocean gentle wave + smooth fly-to
-    const clock = new THREE.Clock();
-    function animate() {
-      requestAnimationFrame(animate);
-      const t = clock.getElapsedTime();
-      ocean.position.y = -0.18 + Math.sin(t * 1.1) * 0.03;
-
-      if (fly) {
-        fly.t += 0.035;
-        const p = Math.min(1, fly.t);
-        const ease = 1 - Math.pow(1 - p, 3);
-        camera.position.lerpVectors(fly.startPos, fly.endPos, ease);
-        controls.target.lerpVectors(fly.startTgt, fly.endTgt, ease);
-        if (p >= 1) fly = null;
+    function handleQuizAnswer(id) {
+      if (!quizOn) return false;
+      const cur = QUIZ[qIdx];
+      const fb = document.getElementById('quizFeedback');
+      if (cur.ans.includes(id)) {
+        qScore++;
+        fb.textContent = 'เก่งมาก! ถูกต้องเลย 🎉';
+        fb.className = 'text-[11px] font-bold text-emerald-400 h-4';
+      } else {
+        fb.textContent = 'ยังไม่ใช่นะ ลองดูจุดอื่นอีกที!';
+        fb.className = 'text-[11px] font-bold text-rose-400 h-4';
+        return true;
       }
-
-      controls.update();
-      updateLabels();
-      renderer.render(scene, camera);
+      setTimeout(() => {
+        qIdx++;
+        if (qIdx >= QUIZ.length) {
+          fb.textContent = `จบควิซ! ได้ ${qScore}/${QUIZ.length} คะแนน`;
+          qIdx = 0; qScore = 0;
+        } else {
+          fb.textContent = '';
+        }
+        updateQuizUI();
+      }, 950);
+      return true;
     }
-    animate();
 
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+    document.getElementById('quizToggleBtn').addEventListener('click', () => {
+      quizOn = !quizOn;
+      qIdx = 0; qScore = 0;
+      document.getElementById('quizBar').classList.toggle('hidden', !quizOn);
+      document.getElementById('quizFeedback').textContent = '';
+      if (quizOn) { updateQuizUI(); document.getElementById('drawer').classList.add('hidden'); }
+    });
+
+    // Attach click events to all borders, mountains, rivers, extremes
+    document.querySelectorAll('[data-info]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = el.dataset.info;
+        if (handleQuizAnswer(key)) return;
+        const d = INFO[key];
+        if (d) showDrawer(d.badge, d.color, d.title, d.desc, d.tip);
+      });
+    });
+
+    // Attach click events to 6 region polygons & buttons
+    function selectRegion(regKey) {
+      document.querySelectorAll('.reg-btn').forEach(b => b.classList.toggle('active', b.dataset.reg === regKey));
+      document.querySelectorAll('.region-poly').forEach(p => {
+        if (regKey === 'all') { p.classList.remove('dimmed', 'active'); }
+        else {
+          p.classList.toggle('active', p.dataset.reg === regKey);
+          p.classList.toggle('dimmed', p.dataset.reg !== regKey);
+        }
+      });
+      if (regKey !== 'all' && !quizOn) {
+        const r = REGIONS[regKey];
+        if (r) showDrawer('มุมมองรายภูมิภาค', r.color, r.title, r.desc, r.tip);
+      } else if (regKey === 'all') {
+        document.getElementById('drawer').classList.add('hidden');
+      }
+    }
+
+    document.querySelectorAll('.region-poly').forEach(el => {
+      el.addEventListener('click', () => {
+        const rk = el.dataset.reg;
+        if (handleQuizAnswer(rk)) return;
+        selectRegion(rk);
+      });
+    });
+    document.querySelectorAll('.reg-btn').forEach(btn => {
+      btn.addEventListener('click', () => selectRegion(btn.dataset.reg));
+    });
+
+    // Layer Toggles
+    document.querySelectorAll('.tog-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        btn.classList.toggle('on');
+        const on = btn.classList.contains('on');
+        btn.querySelector('.st').textContent = on ? 'เปิด' : 'ปิด';
+        document.getElementById('layer-' + btn.dataset.layer).style.display = on ? '' : 'none';
+      });
+    });
+
+    document.getElementById('closeDrawerBtn').addEventListener('click', () => {
+      document.getElementById('drawer').classList.add('hidden');
+    });
+
+    // Smooth Pan & Zoom on the SVG Map (zero library bugs!)
+    const vp = document.getElementById('viewport');
+    const wrap = document.getElementById('mapWrap');
+    let scale = 1, tx = 0, ty = 0, dragging = false, sx = 0, sy = 0;
+    const applyTx = () => vp.setAttribute('transform', `translate(${tx},${ty}) scale(${scale})`);
+
+    wrap.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      scale = Math.max(0.75, Math.min(2.8, scale * (e.deltaY < 0 ? 1.1 : 0.91)));
+      applyTx();
+    }, { passive: false });
+    wrap.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button') || e.target.closest('a')) return;
+      dragging = true; sx = e.clientX - tx; sy = e.clientY - ty;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      tx = e.clientX - sx; ty = e.clientY - sy; applyTx();
+    });
+    window.addEventListener('pointerup', () => dragging = false);
+    document.getElementById('resetViewBtn').addEventListener('click', () => {
+      scale = 1; tx = 0; ty = 0; applyTx(); selectRegion('all');
     });
   </script>
 </body>
