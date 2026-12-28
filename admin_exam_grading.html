@@ -1064,16 +1064,32 @@ function hydrateQuestionMetaForGrading(q) {
             if (typeof rawAns === 'string') {
                 try { rawAns = JSON.parse(rawAns); } catch (e) { rawAns = {}; }
             }
-            return (rawAns && typeof rawAns === 'object' && !Array.isArray(rawAns)) ? rawAns : {};
+            return (rawAns && typeof rawAns === 'object') ? rawAns : {};
         }
 
-        function extractStudentAnswerForQuestion(attempt, question, attemptAnswersRows = []) {
+        function extractStudentAnswerForQuestion(attempt, question, attemptAnswersRows = [], questionIndex = undefined) {
             const qId = String(question.id);
-            const qNum = String(question.question_number ?? question.order_index ?? '');
+            const qNumRaw = question.question_number ?? question.order_index ?? '';
+            const qNum = String(qNumRaw);
 
             const ansMap = getParsedAttemptAnswersMap(attempt);
-            if (ansMap[qId] !== undefined && ansMap[qId] !== null && ansMap[qId] !== '') return ansMap[qId];
-            if (qNum && ansMap[qNum] !== undefined && ansMap[qNum] !== null && ansMap[qNum] !== '') return ansMap[qNum];
+            if (Array.isArray(ansMap)) {
+                // อ่านคำตอบจาก answer_saved แบบ Array ตาม index (0-based)
+                let arrIdx = (typeof questionIndex === 'number' && questionIndex >= 0) ? questionIndex : -1;
+                if (arrIdx < 0 && Array.isArray(typeof currentQuestions !== 'undefined' ? currentQuestions : null)) {
+                    arrIdx = currentQuestions.findIndex(item => String(item.id) === qId);
+                }
+                if (arrIdx < 0 && qNumRaw !== '' && Number.isFinite(Number(qNumRaw)) && Number(qNumRaw) >= 1) {
+                    arrIdx = Number(qNumRaw) - 1;
+                }
+                if (arrIdx >= 0 && ansMap[arrIdx] !== undefined && ansMap[arrIdx] !== null && ansMap[arrIdx] !== '') {
+                    return ansMap[arrIdx];
+                }
+            } else {
+                if (ansMap[qId] !== undefined && ansMap[qId] !== null && ansMap[qId] !== '') return ansMap[qId];
+                if (qNum && ansMap[qNum] !== undefined && ansMap[qNum] !== null && ansMap[qNum] !== '') return ansMap[qNum];
+                if (qNum && ansMap[`q${qNum}`] !== undefined && ansMap[`q${qNum}`] !== null && ansMap[`q${qNum}`] !== '') return ansMap[`q${qNum}`];
+            }
 
             const row = (attemptAnswersRows || []).find(r => String(r.question_id) === qId);
             if (row) {
