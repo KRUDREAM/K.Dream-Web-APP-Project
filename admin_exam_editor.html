@@ -4047,7 +4047,7 @@
 
             if (attempts && attempts.length > 0 && questionsForGrade) {
                 for (const att of attempts) {
-                    let rawAnswers = att.answer_saved || att.answers || att.user_answers || att.student_answers || att.responses || att.submitted_answers;
+                    let rawAnswers = att.answer_saved ?? att.answers ?? att.user_answers ?? att.student_answers ?? att.responses ?? att.submitted_answers;
                     if (typeof rawAnswers === 'string') {
                         try { rawAnswers = JSON.parse(rawAnswers); } catch(e) { rawAnswers = {}; }
                     }
@@ -4056,20 +4056,20 @@
 
                     questionsForGrade.forEach((q, index) => {
                         let userAns = null;
-                        if (typeof rawAnswers === 'object' && rawAnswers !== null) {
+                        if (Array.isArray(rawAnswers)) {
+                            // กรณี answer_saved เป็น Array: อ่านตาม index (0-based) เท่านั้น ไม่ใช้ question_number เป็น key ตรงๆ เพื่อกันเลื่อนข้อ
+                            if (rawAnswers[index] !== undefined) {
+                                userAns = rawAnswers[index];
+                            } else if (q.question_number !== undefined && Number.isFinite(Number(q.question_number)) && Number(q.question_number) >= 1 && rawAnswers[Number(q.question_number) - 1] !== undefined) {
+                                userAns = rawAnswers[Number(q.question_number) - 1];
+                            }
+                        } else if (typeof rawAnswers === 'object' && rawAnswers !== null) {
                             if (rawAnswers[q.id] !== undefined) userAns = rawAnswers[q.id];
                             else if (rawAnswers[String(q.id)] !== undefined) userAns = rawAnswers[String(q.id)];
-                            else if (rawAnswers[q.question_number] !== undefined) userAns = rawAnswers[q.question_number];
-                            else if (rawAnswers[String(q.question_number)] !== undefined) userAns = rawAnswers[String(q.question_number)];
-                            else if (rawAnswers[`q${q.question_number}`] !== undefined) userAns = rawAnswers[`q${q.question_number}`];
-
-                            if (userAns === null && Array.isArray(rawAnswers)) {
-                                userAns = rawAnswers[index] !== undefined ? rawAnswers[index] : rawAnswers[index + 1];
-                            }
-                            if (userAns === null) {
-                                const keys = Object.keys(rawAnswers);
-                                if (keys[index] !== undefined) userAns = rawAnswers[keys[index]];
-                            }
+                            else if (q.question_number !== undefined && rawAnswers[q.question_number] !== undefined) userAns = rawAnswers[q.question_number];
+                            else if (q.question_number !== undefined && rawAnswers[String(q.question_number)] !== undefined) userAns = rawAnswers[String(q.question_number)];
+                            else if (q.question_number !== undefined && rawAnswers[`q${q.question_number}`] !== undefined) userAns = rawAnswers[`q${q.question_number}`];
+                            // ไม่ใช้ Object.keys(rawAnswers)[index] เพื่อกันคำตอบเลื่อนเมื่อนักเรียนเว้นบางข้อ
                         }
 
                         recalculatedScore += computeQuestionRegradeScore(q, userAns);
@@ -4079,9 +4079,17 @@
                     const primaryKeyName = att.id !== undefined ? 'id' : (att.attempt_id !== undefined ? 'attempt_id' : 'uuid');
 
                     if (targetId) {
-                        const { error: updateErr } = await mySupabase.from('exam_attempts').update({
-                            total_score: Math.round(recalculatedScore * 1000) / 1000
+                        const finalScore = Math.round(recalculatedScore * 1000) / 1000;
+                        let { error: updateErr } = await mySupabase.from('exam_attempts').update({
+                            total_score: finalScore,
+                            score: finalScore
                         }).eq(primaryKeyName, targetId);
+                        if (updateErr) {
+                            const fallbackUpd = await mySupabase.from('exam_attempts').update({
+                                total_score: finalScore
+                            }).eq(primaryKeyName, targetId);
+                            updateErr = fallbackUpd.error;
+                        }
 
                         if (updateErr) {
                             errorLogs.push(updateErr.message);
