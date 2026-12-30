@@ -171,9 +171,17 @@
 
         <!-- Cover Background Theme & Optional Image URL -->
         <div class="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2">
-          <label class="block font-bold text-sky-300"><i class="fa-solid fa-palette mr-1"></i>พื้นหลังภาพปกการ์ด (Preset หรือวาง URL รูปภาพ)</label>
+          <label class="block font-bold text-sky-300"><i class="fa-solid fa-palette mr-1"></i>พื้นหลังภาพปกการ์ด (Preset / อัปโหลดรูป / วาง URL)</label>
           <div id="coverThemePicker" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5"></div>
-          <input id="editCoverUrl" type="text" placeholder="วาง URL รูปภาพปก (เว้นว่างได้เพื่อใช้พื้นหลังไล่สี)" class="w-full h-9 px-3 rounded-xl bg-slate-900 border border-slate-700 text-white focus:border-sky-400 focus:outline-none" />
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <label for="editCoverFile" class="px-3 h-9 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer transition shrink-0">
+              <i class="fa-solid fa-cloud-arrow-up"></i><span>อัปโหลดรูปภาพปก (16:9)</span>
+            </label>
+            <input id="editCoverFile" type="file" accept="image/*" class="hidden" />
+            <button id="clearCoverBtn" type="button" class="hidden px-2.5 h-9 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[10.5px] font-bold">ถอดรูปปก</button>
+            <span id="coverFileStatus" class="text-[10px] text-slate-400 truncate">รองรับ JPG/PNG/WebP แนะนำ 1280×720 หรือ 1344×756 px</span>
+          </div>
+          <input id="editCoverUrl" type="text" placeholder="หรือวาง URL รูปภาพปก (เว้นว่างได้เพื่อใช้พื้นหลังไล่สี)" class="w-full h-9 px-3 rounded-xl bg-slate-900 border border-slate-700 text-white focus:border-sky-400 focus:outline-none" />
         </div>
 
         <!-- Markdown Description with Live Preview -->
@@ -293,7 +301,48 @@
     let modalSelectedTags = new Set();
     let modalSelectedCourseIds = new Set();
     let modalCoverBg = 'emerald-sky';
+    let modalPendingCoverFile = null;
+    let modalPendingCoverDataUrl = '';
     let dataSource = 'Local';
+    const MEDIA_STORAGE_BUCKET = 'learning-media';
+
+    function compressImageToDataUrl(file, maxW = 960, quality = 0.78) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => resolve(reader.result);
+          img.onload = () => {
+            const scale = Math.min(1, maxW / img.width);
+            const cv = document.createElement('canvas');
+            cv.width = Math.round(img.width * scale);
+            cv.height = Math.round(img.height * scale);
+            cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+            resolve(cv.toDataURL('image/jpeg', quality));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadCoverImage(file) {
+      if (!file) return '';
+      if (sb && sb.storage) {
+        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const path = `covers/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+        try {
+          const { error: upErr } = await sb.storage.from(MEDIA_STORAGE_BUCKET).upload(path, file, { upsert: true });
+          if (!upErr) {
+            const { data: pub } = sb.storage.from(MEDIA_STORAGE_BUCKET).getPublicUrl(path);
+            if (pub?.publicUrl) return pub.publicUrl;
+          }
+        } catch (_) {}
+      }
+      // Graceful fallback: compressed JPEG data URL so it works immediately even without creating Storage bucket!
+      return await compressImageToDataUrl(file);
+    }
 
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
@@ -526,7 +575,8 @@
     }
     function updateCoverPreview() {
       const p = document.getElementById('coverPreviewBox');
-      const url = document.getElementById('editCoverUrl').value.trim();
+      const url = modalPendingCoverDataUrl || document.getElementById('editCoverUrl').value.trim();
+      document.getElementById('clearCoverBtn').classList.toggle('hidden', !url);
       const themeCls = (COVER_THEMES[modalCoverBg] || COVER_THEMES['emerald-sky']).cls;
       p.className = `h-28 rounded-2xl p-4 flex items-end justify-between relative overflow-hidden border border-slate-700/70 ${url ? '' : `bg-gradient-to-br ${themeCls}`}`;
       p.style.cssText = url ? `background-image: linear-gradient(to top, rgba(2,6,23,0.85), rgba(2,6,23,0.22)), url('${url}'); background-size: cover; background-position: center;` : '';
@@ -607,6 +657,9 @@
       document.getElementById('editUrl').value = item ? item.url : '';
       document.getElementById('editGrade').value = item ? (item.grade || '') : 'ป.4–ป.6';
       document.getElementById('editIcon').value = item ? (item.icon || 'fa-earth-asia') : 'fa-earth-asia';
+      modalPendingCoverFile = null; modalPendingCoverDataUrl = '';
+      document.getElementById('editCoverFile').value = '';
+      document.getElementById('coverFileStatus').textContent = 'รองรับ JPG/PNG/WebP แนะนำ 1280×720 หรือ 1344×756 px';
       document.getElementById('editCoverUrl').value = item ? (item.cover_url || '') : '';
       document.getElementById('editIsFree').checked = item ? Boolean(item.is_free_public) : true;
       modalCoverBg = item ? (item.cover_bg || 'emerald-sky') : 'emerald-sky';
@@ -623,7 +676,24 @@
     document.getElementById('addMediaBtn').addEventListener('click', () => openEditModal(''));
     document.getElementById('closeEditBtn').addEventListener('click', closeEdit);
     document.getElementById('cancelEditBtn').addEventListener('click', closeEdit);
-    ['editTitle','editGrade','editIcon','editCoverUrl'].forEach(id => document.getElementById(id).addEventListener('input', updateCoverPreview));
+    ['editTitle','editGrade','editIcon'].forEach(id => document.getElementById(id).addEventListener('input', updateCoverPreview));
+    document.getElementById('editCoverUrl').addEventListener('input', () => { modalPendingCoverFile = null; modalPendingCoverDataUrl = ''; updateCoverPreview(); });
+    document.getElementById('editCoverFile').addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      modalPendingCoverFile = f;
+      document.getElementById('coverFileStatus').textContent = `เลือกไฟล์แล้ว: ${f.name} (กำลังย่อภาพตัวอย่าง...)`;
+      modalPendingCoverDataUrl = await compressImageToDataUrl(f, 960, 0.80);
+      document.getElementById('coverFileStatus').textContent = `✓ พร้อมอัปโหลด: ${f.name}`;
+      updateCoverPreview();
+    });
+    document.getElementById('clearCoverBtn').addEventListener('click', () => {
+      modalPendingCoverFile = null; modalPendingCoverDataUrl = '';
+      document.getElementById('editCoverFile').value = '';
+      document.getElementById('editCoverUrl').value = '';
+      document.getElementById('coverFileStatus').textContent = 'ถอดรูปปกแล้ว (กลับไปใช้พื้นหลังไล่สี)';
+      updateCoverPreview();
+    });
     document.getElementById('toggleMdPreviewBtn').addEventListener('click', () => {
       const box = document.getElementById('mdPreviewBox');
       box.classList.toggle('hidden');
@@ -649,7 +719,11 @@
       const course_ids = Array.from(modalSelectedCourseIds);
       const is_free_public = document.getElementById('editIsFree').checked;
       const cover_bg = modalCoverBg;
-      const cover_url = document.getElementById('editCoverUrl').value.trim();
+      let cover_url = document.getElementById('editCoverUrl').value.trim();
+      if (modalPendingCoverFile) {
+        document.getElementById('coverFileStatus').textContent = 'กำลังอัปโหลดรูปภาพปก...';
+        cover_url = await uploadCoverImage(modalPendingCoverFile);
+      }
       const icon = document.getElementById('editIcon').value.trim() || 'fa-earth-asia';
 
       const basePayload = {
