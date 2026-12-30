@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KRUDREAM LAND | โลก–ดวงอาทิตย์ 3D (ดาวเทียม PBR • 32 ลองจิจูด • IDL • เทียบ 2 ประเทศ)</title>
+  <link rel="icon" type="image/jpeg" href="logo.jpg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; font-family: 'Prompt', sans-serif;
+      background: #030914; color: #f8fafc;
+    }
+    .glass {
+      background: rgba(6, 16, 32, 0.90);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+    }
+    .pill-btn {
+      transition: all 0.15s ease;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(15, 28, 46, 0.78);
+      color: #e2e8f0; cursor: pointer;
+    }
+    .pill-btn:hover { background: rgba(56, 189, 248, 0.22); color: #ffffff; border-color: rgba(125, 211, 252, 0.6); }
+    .pill-btn.active { background: linear-gradient(135deg, #0c4a6e, #0284c7); color: #fff; border-color: #7dd3fc; }
+    .tog-btn.on { background: rgba(16, 185, 129, 0.24); border-color: rgba(52, 211, 153, 0.72); color: #ecfdf5; }
+    .scroll-thin::-webkit-scrollbar { width: 5px; height: 5px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 99px; }
+    #canvas3d { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    #labelsLayer { position: fixed; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+    .orb-lbl, .zone-lbl, .dist-lbl {
+      position: absolute; transform: translate(-50%, -50%);
+      font-size: 9.5px; font-weight: 700; white-space: nowrap;
+      padding: 2px 6px; border-radius: 99px;
+      background: rgba(5, 13, 25, 0.88); border: 1px solid rgba(148, 163, 184, 0.4);
+      color: #f1f5f9; text-shadow: 0 1px 3px rgba(0,0,0,0.95);
+    }
+    .orb-lbl { pointer-events: auto; cursor: pointer; }
+    .orb-lbl:hover { border-color: #fde047; color: #fef08a; }
+    .dist-lbl { pointer-events: none; border-color: rgba(251, 191, 36, 0.7); color: #fde68a; font-family: monospace; }
+    .zone-lbl { pointer-events: none; font-size: 9px; }
+    @media (max-width: 768px) {
+      #leftDrawerWrap { top: 58px; left: 8px; }
+      #leftDrawer { width: 215px; max-height: calc(100vh - 130px); }
+      #infoCardWrap { top: auto; bottom: 8px; right: 8px; left: 8px; align-items: stretch; }
+      #infoCard { width: 100%; max-height: 44vh; }
+      .zone-lbl { font-size: 8px; padding: 1px 4px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas3d"></div>
+  <div id="labelsLayer"></div>
+  <datalist id="countriesDatalist"></datalist>
+
+  <!-- Crisp Uncluttered Header -->
+  <header class="fixed top-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between gap-2 flex-wrap pointer-events-none">
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <a href="learning_media.html" class="glass h-9 px-3 rounded-xl text-xs font-bold text-slate-200 hover:text-white flex items-center gap-1.5">
+        <i class="fa-solid fa-arrow-left"></i><span class="hidden sm:inline">สื่อการเรียน</span>
+      </a>
+      <div class="glass h-9 px-3 rounded-xl flex items-center gap-2">
+        <i class="fa-solid fa-earth-asia text-emerald-300"></i>
+        <span class="text-xs sm:text-sm font-extrabold text-white">โลก &amp; ดวงอาทิตย์ 3D</span>
+        <span id="dataBadge" class="hidden md:inline px-2 py-0.5 rounded-full bg-slate-700/60 border border-slate-500/40 text-slate-300 text-[9.5px] font-bold">กำลังโหลดดาวเทียม...</span>
+      </div>
+    </div>
+
+    <div class="relative pointer-events-auto w-[180px] sm:w-[250px]">
+      <div class="glass h-9 rounded-xl px-2.5 flex items-center gap-1.5">
+        <i class="fa-solid fa-magnifying-glass text-sky-300 text-[11px]"></i>
+        <input id="countrySearchInput" type="text" placeholder="ค้นหาประเทศ..." class="w-full bg-transparent text-[11.5px] font-semibold text-white placeholder-slate-400 outline-none" autocomplete="off" />
+        <button id="countrySearchClear" type="button" class="hidden text-slate-400 hover:text-white text-[10px]"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="countrySearchResults" class="hidden absolute top-10 left-0 right-0 glass rounded-xl p-1.5 max-h-[240px] overflow-y-auto scroll-thin flex flex-col gap-0.5"></div>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <a href="thailand_geo_3d.html" class="glass h-9 px-3 rounded-xl text-xs font-bold text-emerald-300 hover:text-white flex items-center gap-1.5">
+        <i class="fa-solid fa-map-location-dot"></i><span class="hidden sm:inline">แผนที่ไทย 3D</span>
+      </a>
+      <button id="guideBtn" type="button" class="glass h-9 px-2.5 rounded-xl text-xs font-bold text-sky-200 hover:text-white flex items-center gap-1" title="คำแนะนำการใช้งาน">
+        <i class="fa-solid fa-circle-question"></i><span class="hidden sm:inline">วิธีใช้</span>
+      </button>
+      <button id="quizBtn" type="button" class="h-9 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow">
+        <i class="fa-solid fa-bolt"></i><span>ควิซ</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Collapsible Controls -->
+  <div id="leftDrawerWrap" class="fixed left-2.5 top-14 z-20 flex flex-col gap-1.5 items-start">
+    <button id="toggleDrawerBtn" type="button" class="glass h-8 px-3 rounded-xl text-[11px] font-extrabold text-white hover:text-sky-300 flex items-center gap-1.5 cursor-pointer">
+      <i class="fa-solid fa-sliders text-sky-300"></i><span>ควบคุม</span><i id="drawerChev" class="fa-solid fa-chevron-up text-[9px]"></i>
+    </button>
+    <aside id="leftDrawer" class="glass rounded-2xl p-2.5 flex flex-col gap-2.5 w-[244px] max-h-[calc(100vh-124px)] overflow-y-auto scroll-thin">
+      <div class="grid grid-cols-2 gap-1 bg-slate-900/75 p-0.5 rounded-xl border border-slate-700/60">
+        <button type="button" id="camTrackOrbitBtn" class="pill-btn active h-7 rounded-lg text-[10px] font-bold"><i class="fa-solid fa-compass mr-1"></i>ดูวงโคจร</button>
+        <button type="button" id="camTrackEarthBtn" class="pill-btn h-7 rounded-lg text-[10px] font-bold"><i class="fa-solid fa-crosshairs mr-1"></i>ติดตามโลก</button>
+      </div>
+
+      <div class="flex flex-col gap-1.5 pt-1 border-t border-slate-700/60">
+        <div class="flex items-center gap-1.5">
+          <button id="playBtn" type="button" class="pill-btn flex-1 h-7 rounded-lg text-[10.5px] font-bold flex items-center justify-center gap-1">
+            <i id="playIcon" class="fa-solid fa-pause text-[9px]"></i><span id="playText">หยุดชั่วคราว</span>
+          </button>
+          <button id="focusThaiBtn" type="button" class="pill-btn h-7 px-2.5 rounded-lg text-[10px] font-bold text-emerald-300">ไทย +7</button>
+        </div>
+        <div>
+          <div class="flex justify-between text-[10px] font-bold"><span class="text-sky-300">ความเร็วหมุนรอบตัวเอง</span><span id="spinSpdVal" class="text-white font-mono">1.0×</span></div>
+          <input id="spinSpeedSlider" type="range" min="0" max="5" step="0.2" value="1" class="w-full accent-sky-400 cursor-pointer" />
+        </div>
+        <div>
+          <div class="flex justify-between text-[10px] font-bold"><span class="text-amber-300">ความเร็วโคจรรอบอาทิตย์</span><span id="orbitSpdVal" class="text-white font-mono">0.6×</span></div>
+          <input id="orbitSpeedSlider" type="range" min="0" max="5" step="0.1" value="0.6" class="w-full accent-amber-400 cursor-pointer" />
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1 pt-1 border-t border-slate-700/60">
+        <div class="flex justify-between text-[10.5px] font-bold">
+          <span class="text-amber-300">วันในรอบปี</span>
+          <span id="dateLabel" class="text-white">21 มิ.ย.</span>
+        </div>
+        <input id="daySlider" type="range" min="1" max="365" step="0.1" value="172" class="w-full accent-amber-400 cursor-pointer" />
+        <div class="grid grid-cols-4 gap-1 text-[9.5px]">
+          <button type="button" data-day="80" class="preset-btn pill-btn h-6 rounded-md font-bold">21 มี.ค.</button>
+          <button type="button" data-day="172" class="preset-btn pill-btn h-6 rounded-md font-bold">21 มิ.ย.</button>
+          <button type="button" data-day="265" class="preset-btn pill-btn h-6 rounded-md font-bold">22 ก.ย.</button>
+          <button type="button" data-day="355" class="preset-btn pill-btn h-6 rounded-md font-bold">21 ธ.ค.</button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1 pt-1 border-t border-slate-700/60">
+        <div class="flex justify-between text-[10.5px] font-bold">
+          <span class="text-sky-300">เวลาโลก (UTC / GMT)</span>
+          <span id="utcLabel" class="text-white font-mono">05:00</span>
+        </div>
+        <input id="utcSlider" type="range" min="0" max="23.99" step="0.01" value="5" class="w-full accent-sky-400 cursor-pointer" />
+      </div>
+
+      <div class="flex flex-col gap-1 pt-1 border-t border-slate-700/60">
+        <p class="text-[10px] font-extrabold text-slate-300 px-0.5">ชั้นข้อมูลบนลูกโลก</p>
+        <button data-layer="lat" class="tog-btn on pill-btn h-7 px-2 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>ละติจูดสำคัญ (5 เส้น)</span><span class="st text-[9px]">เปิด</span></button>
+        <button data-layer="lon" class="tog-btn on pill-btn h-7 px-2 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>ลองจิจูด (32 เส้น + IDL)</span><span class="st text-[9px]">เปิด</span></button>
+        <button data-layer="rays" class="tog-btn on pill-btn h-7 px-2 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>รังสีดวงอาทิตย์ตกกระทบ</span><span class="st text-[9px]">เปิด</span></button>
+        <button data-layer="distLine" class="tog-btn on pill-btn h-7 px-2 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>เส้นระยะห่างโลก–อาทิตย์</span><span class="st text-[9px]">เปิด</span></button>
+        <button data-layer="volumetric" class="tog-btn on pill-btn h-7 px-2 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>Volumetric Light</span><span class="st text-[9px]">เปิด</span></button>
+        <button data-layer="borders" class="tog-btn on pill-btn h-7 px-2 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>เส้นแบ่งเขตประเทศ</span><span class="st text-[9px]">เปิด</span></button>
+        <button data-layer="climateBands" class="tog-btn pill-btn h-7 px-2 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>แถบสีเขตภูมิอากาศ</span><span class="st text-[9px]">ปิด</span></button>
+        <button data-layer="axis" class="tog-btn on pill-btn h-7 px-2 rounded-lg text-[10px] font-bold flex items-center justify-between"><span>แกนเอียง 23.44°</span><span class="st text-[9px]">เปิด</span></button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Right Collapsible Panel (Info / Compare 2 Countries / Multi-leg GMT & IDL Flight Calculator) -->
+  <div id="infoCardWrap" class="fixed right-2.5 top-14 z-20 flex flex-col gap-1.5 items-end">
+    <button id="toggleInfoBtn" type="button" class="glass h-8 px-3 rounded-xl text-[11px] font-extrabold text-amber-200 hover:text-white flex items-center gap-1.5 cursor-pointer">
+      <i class="fa-solid fa-earth-americas text-sky-300"></i><span>ข้อมูล • เทียบ • GMT</span><i id="infoChev" class="fa-solid fa-chevron-up text-[9px]"></i>
+    </button>
+    <aside id="infoCard" class="glass rounded-2xl p-2.5 w-[308px] max-h-[calc(100vh-124px)] overflow-y-auto scroll-thin flex flex-col gap-2 text-[11px]">
+      <div class="grid grid-cols-3 gap-1 bg-slate-900/75 p-0.5 rounded-xl border border-slate-700/60">
+        <button type="button" data-rtab="info" class="rtab-btn pill-btn active h-7 rounded-lg text-[10px] font-bold">ข้อมูล</button>
+        <button type="button" data-rtab="compare" class="rtab-btn pill-btn h-7 rounded-lg text-[10px] font-bold">เทียบ 2 ประเทศ</button>
+        <button type="button" data-rtab="calc" class="rtab-btn pill-btn h-7 rounded-lg text-[10px] font-bold">GMT / บิน</button>
+      </div>
+
+      <!-- Tab 1: Selected Country Info (Shows Hemisphere + True Local Season!) -->
+      <div id="rtab-info" class="flex flex-col gap-2">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span id="cHemiBadge" class="inline-block px-2 py-0.5 rounded-md bg-emerald-700/70 text-emerald-100 text-[9.5px] font-bold mb-1">ซีกโลกเหนือ</span>
+            <h2 id="cName" class="text-sm font-extrabold text-white leading-snug">ประเทศไทย (Thailand)</h2>
+            <p id="cCoords" class="text-[10px] text-slate-300 font-mono">13.75°N, 100.50°E</p>
+          </div>
+          <span id="cGmtPill" class="px-2 py-0.5 rounded-lg bg-sky-900/80 border border-sky-400/50 text-sky-200 text-[10.5px] font-extrabold shrink-0">GMT+7</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div class="rounded-xl bg-slate-900/80 border border-slate-700/60 p-2">
+            <p class="text-[9.5px] text-slate-400">เวลาท้องถิ่น</p>
+            <p id="cLocalTime" class="text-base font-extrabold text-amber-300 font-mono">12:00</p>
+          </div>
+          <div class="rounded-xl bg-slate-900/80 border border-slate-700/60 p-2">
+            <p class="text-[9.5px] text-slate-400">ความยาวกลางวัน</p>
+            <p id="cDaylight" class="text-base font-extrabold text-sky-300">12.9 ชม.</p>
+          </div>
+        </div>
+        <div class="rounded-xl bg-slate-900/80 border border-slate-700/60 p-2.5 space-y-1.5 text-[10.5px]">
+          <div class="flex justify-between gap-2"><span class="text-slate-400">ฤดูกาลของประเทศนี้:</span><span id="cSeason" class="font-bold text-emerald-300 text-right">ฤดูร้อน</span></div>
+          <div class="flex justify-between gap-2"><span class="text-slate-400">เขตภูมิอากาศ:</span><span id="cClimate" class="font-bold text-white text-right">เขตร้อน</span></div>
+          <div class="flex justify-between gap-2"><span class="text-slate-400">ระยะห่างอาทิตย์:</span><span id="cOrbitDist" class="font-bold text-amber-200 text-right">~152.1 ล้าน กม.</span></div>
+          <div class="flex justify-between gap-2"><span class="text-slate-400">แสงตั้งฉาก (90°):</span><span id="cSubsolar" class="font-bold text-amber-300 text-right">23.4°N</span></div>
+        </div>
+        <div id="cEventNote" class="rounded-xl bg-amber-500/10 border border-amber-400/35 p-2 text-[10px] text-amber-100 leading-relaxed"></div>
+      </div>
+
+      <!-- Tab 2: Compare 2 Countries Side-by-Side (Live!) -->
+      <div id="rtab-compare" class="hidden flex flex-col gap-2">
+        <div class="grid grid-cols-2 gap-1.5">
+          <input id="cmpAInput" list="countriesDatalist" value="ประเทศไทย" class="h-7 px-2 rounded-lg bg-slate-900 border border-emerald-500/50 text-[10.5px] font-bold text-white outline-none" />
+          <input id="cmpBInput" list="countriesDatalist" value="ออสเตรเลีย (ซิดนีย์)" class="h-7 px-2 rounded-lg bg-slate-900 border border-amber-400/50 text-[10.5px] font-bold text-white outline-none" />
+        </div>
+        <div id="cmpCards" class="grid grid-cols-2 gap-1.5 text-[10px]"></div>
+        <p id="cmpInsight" class="rounded-xl bg-sky-950/60 border border-sky-400/35 p-2 text-[10px] text-sky-100 leading-relaxed"></p>
+      </div>
+
+      <!-- Tab 3: Multi-leg GMT & IDL Day-Crossing Flight Calculator -->
+      <div id="rtab-calc" class="hidden flex flex-col gap-2">
+        <div class="grid grid-cols-2 gap-1 bg-slate-900/75 p-0.5 rounded-lg border border-slate-700/60">
+          <button type="button" id="modeDirectBtn" class="pill-btn active h-6 rounded-md text-[10px] font-bold">คำนวณตรง ๆ</button>
+          <button type="button" id="modeFlightBtn" class="pill-btn h-6 rounded-md text-[10px] font-bold">นั่งเครื่องบิน (ต่อได้)</button>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div class="col-span-2">
+            <label class="text-[9.5px] font-bold text-emerald-300">จุดเริ่มต้น</label>
+            <input id="gmtStartName" list="countriesDatalist" value="ประเทศไทย" class="w-full h-7 px-2 rounded-lg bg-slate-900 border border-slate-700 text-[10.5px] text-white outline-none" />
+          </div>
+          <div class="col-span-2">
+            <label class="text-[9.5px] font-bold text-sky-300">เวลาออกเดินทาง (ท้องถิ่น)</label>
+            <input id="gmtStartTime" type="time" value="09:00" class="w-full h-7 px-2 rounded-lg bg-slate-900 border border-slate-700 text-[10.5px] text-white font-mono outline-none" />
+          </div>
+        </div>
+        <div id="legsContainer" class="flex flex-col gap-1.5"></div>
+        <button id="addLegBtn" type="button" class="pill-btn h-7 rounded-lg text-[10px] font-bold text-emerald-300 border-emerald-500/40">
+          <i class="fa-solid fa-plus mr-1"></i>เพิ่มประเทศปลายทาง / จุดต่อเครื่อง
+        </button>
+        <div id="idlWarning" class="hidden rounded-xl bg-rose-500/20 border border-rose-400/60 p-2 text-[10px] font-bold text-rose-200 leading-snug"></div>
+        <div class="rounded-xl bg-sky-950/75 border border-sky-400/45 p-2 text-center">
+          <p class="text-[9.5px] text-sky-200">เวลาถึงปลายทางสุดท้าย</p>
+          <p id="gmtFinalTime" class="text-xl font-extrabold text-amber-300 font-mono">02:00</p>
+          <p id="gmtFinalDay" class="text-[10px] font-bold text-emerald-300">วันเดียวกัน</p>
+        </div>
+        <div id="gmtSteps" class="rounded-xl bg-slate-900/80 border border-slate-700/60 p-2 text-[9.5px] text-slate-200 space-y-1.5 leading-relaxed max-h-[140px] overflow-y-auto scroll-thin"></div>
+        <button id="flyRouteBtn" type="button" class="h-8 rounded-xl bg-gradient-to-r from-amber-500 to-sky-500 hover:from-amber-400 text-slate-950 text-[10.5px] font-extrabold flex items-center justify-center gap-1.5 shadow">
+          <i class="fa-solid fa-plane-departure"></i><span>ปล่อยเครื่องบิน 3D ตามเส้นทาง!</span>
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Quick Action Bar: Choose what to do in 1 tap -->
+  <div id="quickActionBar" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 glass rounded-2xl p-1 flex items-center gap-1 max-w-[95vw] overflow-x-auto scroll-thin">
+    <button type="button" data-qa="seasons" class="qa-btn pill-btn h-7 px-2.5 rounded-xl text-[10px] font-bold whitespace-nowrap flex items-center gap-1"><i class="fa-solid fa-sun text-amber-300"></i>ฤดูกาล &amp; กลางวัน–คืน</button>
+    <button type="button" data-qa="climate" class="qa-btn pill-btn h-7 px-2.5 rounded-xl text-[10px] font-bold whitespace-nowrap flex items-center gap-1"><i class="fa-solid fa-temperature-half text-emerald-300"></i>เขตภูมิอากาศ</button>
+    <button type="button" data-qa="compare" class="qa-btn pill-btn h-7 px-2.5 rounded-xl text-[10px] font-bold whitespace-nowrap flex items-center gap-1"><i class="fa-solid fa-scale-balanced text-sky-300"></i>เทียบ 2 ประเทศ</button>
+    <button type="button" data-qa="gmt" class="qa-btn pill-btn h-7 px-2.5 rounded-xl text-[10px] font-bold whitespace-nowrap flex items-center gap-1"><i class="fa-solid fa-plane-departure text-rose-300"></i>GMT &amp; บินข้ามวัน</button>
+  </div>
+
+  <!-- Interactive Usage Guide Modal -->
+  <div id="guideModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass rounded-3xl p-4 sm:p-5 w-full max-w-[500px] max-h-[85vh] overflow-y-auto scroll-thin space-y-3 border-sky-400/40">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-sm sm:text-base font-extrabold text-white"><i class="fa-solid fa-book-open text-sky-300 mr-1.5"></i>คำแนะนำการใช้งาน โลก &amp; ดวงอาทิตย์ 3D</h2>
+        <button id="guideCloseBtn" type="button" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="space-y-2 text-[11.5px] text-slate-200 leading-relaxed">
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70">
+          <b class="text-amber-300">1. การควบคุมมุมมอง 3D</b><br>
+          ลากเมาส์/นิ้วเพื่อหมุนรอบลูกโลก • เลื่อนลูกกลิ้ง/ถ่างนิ้วเพื่อซูม • กดปุ่ม <b>ดูวงโคจร / ติดตามโลก</b> ในแถบควบคุมด้านซ้ายเพื่อเลือกให้กล้องอยู่กับวงโคจรหรือเกาะติดโลกขณะหมุน
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70">
+          <b class="text-emerald-300">2. ดูฤดูกาล &amp; กลางวัน–กลางคืน</b><br>
+          โลกหมุนรอบตัวเอง (24 ชม. → 00:00) และโคจรรอบดวงอาทิตย์ (31 ธ.ค. → 1 ม.ค.) อัตโนมัติ สามารถลากสไลเดอร์ความเร็วแยกกันได้ หรือกดวันสำคัญ <b>21 มี.ค. / 21 มิ.ย. / 22 ก.ย. / 21 ธ.ค.</b>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70">
+          <b class="text-sky-300">3. เส้นละติจูด ลองจิจูด &amp; เทียบ 2 ประเทศ</b><br>
+          ซูมเข้าใกล้ลูกโลกจะเห็นป้าย <b>GMT±</b> ทั้ง 24 เขต, <b>เส้นละติจูด 5 เส้นหลัก</b>, <b>เส้นลองจิจูด 32 เส้น</b> และ <b>เส้นแบ่งวันสากล IDL 180° (สีแดงยึกยัก)</b> • กดแท็บ <b>เทียบ 2 ประเทศ</b> เพื่อเทียบซีกโลก ฤดูกาล และความยาวกลางวันสด ๆ
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70">
+          <b class="text-rose-300">4. เครื่องคิดเลข GMT &amp; เครื่องบิน 3D</b><br>
+          เข้าแท็บ <b>GMT / บิน</b> พิมพ์ชื่อประเทศได้ทุกช่อง เลือกโหมดคำนวณตรงหรือต่อเครื่องบินหลายต่อ แล้วกด <b>ปล่อยเครื่องบิน 3D</b> ระบบจะแจ้งเตือนอัตโนมัติถ้าข้ามเส้น IDL 180°
+        </div>
+      </div>
+      <button id="guideStartBtn" type="button" class="w-full h-9 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold">เข้าใจแล้ว เริ่มใช้งานเลย!</button>
+    </div>
+  </div>
+
+  <!-- Compact Quiz Bar -->
+  <div id="quizBar" class="hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-30 glass rounded-2xl px-4 py-3 w-[92%] max-w-[460px] border-amber-400/50 flex flex-col gap-2">
+    <div class="flex items-center justify-between text-[11px] font-extrabold">
+      <div class="flex items-center gap-2"><span id="qCount" class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">ข้อ 1/6</span><span id="qScore" class="text-emerald-300">คะแนน: 0</span></div>
+      <button id="qClose" type="button" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <p id="qText" class="text-xs font-bold text-white leading-snug"></p>
+    <div id="qChoices" class="grid grid-cols-2 gap-1.5"></div>
+    <p id="qFeedback" class="text-[10.5px] font-semibold text-center min-h-[14px]"></p>
+  </div>
+
+  <script>
+    const EARTH_R = 2.65;
+    const AXIAL_TILT = 23.44 * Math.PI / 180;
+    const ORBIT_A = 28.0, ORBIT_B = 27.2;
+    const ORBIT_C = Math.sqrt(ORBIT_A * ORBIT_A - ORBIT_B * ORBIT_B);
+
+    // True JS floating-point simulation clocks (FIXES step="0.1" slider freeze bug!)
+    let simDay = 172.0;   // 1..365 -> loops 31 Dec -> 1 Jan forever!
+    let simUtc = 5.0;     // 0..24  -> loops 23:59 -> 00:00 forever!
+
+    const THAI_NAMES = {
+      'Thailand':'ประเทศไทย', 'Japan':'ญี่ปุ่น', 'United Kingdom':'สหราชอาณาจักร (UK)', 'United States of America':'สหรัฐอเมริกา',
+      'China':'จีน', 'India':'อินเดีย', 'Australia':'ออสเตรเลีย', 'France':'ฝรั่งเศส', 'Germany':'เยอรมนี', 'Russia':'รัสเซีย',
+      'Brazil':'บราซิล', 'Egypt':'อียิปต์', 'Norway':'นอร์เวย์', 'Sweden':'สวีเดน', 'Finland':'ฟินแลนด์', 'Canada':'แคนาดา',
+      'South Korea':'เกาหลีใต้', 'Vietnam':'เวียดนาม', 'Laos':'สปป.ลาว', 'Cambodia':'กัมพูชา', 'Myanmar':'เมียนมา',
+      'Malaysia':'มาเลเซีย', 'Indonesia':'อินโดนีเซีย', 'Philippines':'ฟิลิปปินส์', 'Singapore':'สิงคโปร์',
+      'Italy':'อิตาลี', 'Spain':'สเปน', 'New Zealand':'นิวซีแลนด์', 'South Africa':'แอฟริกาใต้', 'Argentina':'อาร์เจนตินา',
+      'Mexico':'เม็กซิโก', 'Saudi Arabia':'ซาอุดีอาระเบีย', 'United Arab Emirates':'UAE', 'Turkey':'ตุรกี', 'Iceland':'ไอซ์แลนด์'
+    };
+
+    const COUNTRY_LOOKUP_PRESETS = [
+      { name:'ประเทศไทย', en:'Thailand', lon:100.5, lat:13.75, offset:7 },
+      { name:'สหราชอาณาจักร (UK)', en:'United Kingdom', lon:-0.1, lat:51.5, offset:0 },
+      { name:'ญี่ปุ่น', en:'Japan', lon:139.7, lat:35.7, offset:9 },
+      { name:'เกาหลีใต้', en:'South Korea', lon:127.0, lat:37.5, offset:9 },
+      { name:'จีน', en:'China', lon:116.4, lat:39.9, offset:8 },
+      { name:'สิงคโปร์', en:'Singapore', lon:103.8, lat:1.35, offset:8 },
+      { name:'อินเดีย', en:'India', lon:77.2, lat:28.6, offset:5.5 },
+      { name:'UAE (ดูไบ)', en:'United Arab Emirates', lon:55.3, lat:25.2, offset:4 },
+      { name:'ฝรั่งเศส', en:'France', lon:2.35, lat:48.85, offset:1 },
+      { name:'เยอรมนี', en:'Germany', lon:13.4, lat:52.5, offset:1 },
+      { name:'สหรัฐอเมริกา (นิวยอร์ก)', en:'New York', lon:-74.0, lat:40.7, offset:-5 },
+      { name:'สหรัฐอเมริกา (แอลเอ)', en:'Los Angeles', lon:-118.2, lat:34.0, offset:-8 },
+      { name:'ออสเตรเลีย (ซิดนีย์)', en:'Australia', lon:151.2, lat:-33.8, offset:10 },
+      { name:'นิวซีแลนด์', en:'New Zealand', lon:174.7, lat:-36.8, offset:12 },
+      { name:'บราซิล', en:'Brazil', lon:-46.6, lat:-23.5, offset:-3 },
+      { name:'นอร์เวย์', en:'Norway', lon:10.7, lat:64.0, offset:1 }
+    ];
+
+    const MONTHS_TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+    const MONTH_DAYS = [31,28,31,30,31,30,31,31,30,31,30,31];
+    function dayOfYearToText(doy) { let d=Math.max(1,Math.min(365,Math.round(doy))); for(let m=0;m<12;m++){ if(d<=MONTH_DAYS[m])return `${d} ${MONTHS_TH[m]}`; d-=MONTH_DAYS[m]; } return '31 ธ.ค.'; }
+    function solarDeclinationDeg(doy) { return 23.44 * Math.sin(((2 * Math.PI) / 365) * (doy - 81)); }
+    function daylightHours(latDeg, declDeg) { const cosH=-Math.tan(latDeg*Math.PI/180)*Math.tan(declDeg*Math.PI/180); if(cosH<=-1)return 24; if(cosH>=1)return 0; return (2*Math.acos(cosH)*180/Math.PI)/15; }
+    function climateZoneName(latDeg) { const a=Math.abs(latDeg); return a<23.5?'เขตร้อน (Tropical)':(a<66.5?'เขตอบอุ่น (Temperate)':'เขตหนาว (Polar)'); }
+    function seasonForCountry(doy, latDeg) {
+      const north = latDeg >= 0;
+      const hemi = north ? 'ซีกโลกเหนือ' : 'ซีกโลกใต้';
+      if (Math.abs(doy - 80) <= 3) return { hemi, label: north?'ฤดูใบไม้ผลิ (วสันตวิษุวัต)':'ฤดูใบไม้ร่วง (Equinox)', note:`${hemi}: กลางวันเท่ากับกลางคืน ~12 ชม. ทั่วโลก` };
+      if (Math.abs(doy - 265) <= 3) return { hemi, label: north?'ฤดูใบไม้ร่วง (ศารทวิษุวัต)':'ฤดูใบไม้ผลิ (Equinox)', note:`${hemi}: กลางวันเท่ากับกลางคืน ~12 ชม. ทั่วโลก` };
+      if (Math.abs(doy - 172) <= 4) return { hemi, label: north?'ฤดูร้อน (ครีษมายัน)':'ฤดูหนาว (เหมายันใต้)', note: north?`${hemi}เอียงเข้าหาดวงอาทิตย์ กลางวันยาวสุด!`:`${hemi}เอียงหนีดวงอาทิตย์ กลางคืนยาวสุด!` };
+      if (Math.abs(doy - 355) <= 4) return { hemi, label: north?'ฤดูหนาว (เหมายัน)':'ฤดูร้อน (ครีษมายันใต้)', note: north?`${hemi}เอียงหนีดวงอาทิตย์ กลางคืนยาวสุด!`:`${hemi}เอียงเข้าหาดวงอาทิตย์ กลางวันยาวสุด!` };
+      if (doy >= 80 && doy < 172) return { hemi, label: north?'ฤดูใบไม้ผลิ':'ฤดูใบไม้ร่วง', note:`${hemi}: รังสีอาทิตย์กำลังเลื่อนขึ้นทางเหนือสู่ 23.4°N` };
+      if (doy >= 172 && doy < 265) return { hemi, label: north?'ฤดูร้อน':'ฤดูหนาว', note:`${hemi}: ${north?'รับแสงตรง กลางวันยาว':'รับแสงเฉียง กลางคืนยาว'}` };
+      if (doy >= 265 && doy < 355) return { hemi, label: north?'ฤดูใบไม้ร่วง':'ฤดูใบไม้ผลิ', note:`${hemi}: รังสีอาทิตย์กำลังเลื่อนลงทางใต้สู่ 23.4°S` };
+      return { hemi, label: north?'ฤดูหนาว':'ฤดูร้อน', note:`${hemi}: ${north?'รับแสงเฉียง กลางคืนยาว':'รับแสงตรง กลางวันยาว'}` };
+    }
+    function llToVec3(lonDeg, latDeg, r = EARTH_R) {
+      const phi = (90 - latDeg) * Math.PI / 180, theta = (lonDeg + 180) * Math.PI / 180;
+      return new THREE.Vector3(-r*Math.sin(phi)*Math.cos(theta), r*Math.cos(phi), r*Math.sin(phi)*Math.sin(theta));
+    }
+    function fmtTime(h){ const n=((h%24)+24)%24; const hh=Math.floor(n),mm=Math.floor((n-hh)*60); return `${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`; }
+
+    // Scene & Renderer
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x030914);
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth/window.innerHeight, 0.1, 360);
+    camera.position.set(2, 28, 56);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight); renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+    document.getElementById('canvas3d').appendChild(renderer.domElement);
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.dampingFactor = 0.06; controls.minDistance = 4.2; controls.maxDistance = 135;
+
+    // Stars
+    const starPts = new Float32Array(2000*3);
+    for(let i=0;i<2000;i++){ const r=120+Math.random()*130,th=Math.random()*Math.PI*2,ph=Math.acos(2*Math.random()-1); starPts[i*3]=r*Math.sin(ph)*Math.cos(th); starPts[i*3+1]=r*Math.cos(ph); starPts[i*3+2]=r*Math.sin(ph)*Math.sin(th); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(starPts,3));
+    scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color:0xe2e8f0, size:0.38, transparent:true, opacity:0.68 })));
+
+    // Sun + Solar Prominences
+    const sunGroup = new THREE.Group(); scene.add(sunGroup);
+    const sunMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: `varying vec3 vP; varying vec3 vN; void main(){ vP=position; vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader: `uniform float uTime; varying vec3 vP; varying vec3 vN; void main(){ float g=0.5+0.5*(0.65*sin(vP.x*2.4+uTime*0.9)*cos(vP.y*2.7-uTime*0.7)+0.35*sin(vP.z*3.2+uTime*0.6)); vec3 c=mix(vec3(0.95,0.34,0.04),vec3(1.0,0.92,0.58),g); float r=pow(1.0-max(0.0,dot(vN,vec3(0.,0.,1.))),2.1); gl_FragColor=vec4(c+vec3(1.0,0.55,0.12)*r*0.85,1.0); }`
+    });
+    sunGroup.add(new THREE.Mesh(new THREE.SphereGeometry(2.85, 48, 36), sunMat));
+    const corCv=document.createElement('canvas'); corCv.width=256; corCv.height=256;
+    const cctx=corCv.getContext('2d'), crg=cctx.createRadialGradient(128,128,28,128,128,126);
+    crg.addColorStop(0,'rgba(253,224,71,0.85)'); crg.addColorStop(0.38,'rgba(249,115,22,0.32)'); crg.addColorStop(1,'rgba(245,158,11,0)');
+    cctx.fillStyle=crg; cctx.fillRect(0,0,256,256);
+    const corona=new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(corCv), transparent:true, blending:THREE.AdditiveBlending }));
+    corona.scale.set(14.5,14.5,1); sunGroup.add(corona);
+    scene.add(new THREE.AmbientLight(0x162235, 0.28));
+    const sunDirLight = new THREE.DirectionalLight(0xfff4d6, 1.55); scene.add(sunDirLight);
+
+    // Elliptical Orbit + Distance Line + Volumetric Light Cone
+    const orbitPts=[]; for(let i=0;i<=160;i++){ const a=i/160*Math.PI*2; orbitPts.push(new THREE.Vector3(Math.cos(a)*ORBIT_A-ORBIT_C,0,-Math.sin(a)*ORBIT_B)); }
+    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(orbitPts), new THREE.LineBasicMaterial({ color:0x7dd3fc, transparent:true, opacity:0.55 })));
+
+    const layerDistLine = new THREE.Group(); scene.add(layerDistLine);
+    const distLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(20,0,0)]);
+    const distLine = new THREE.Line(distLineGeo, new THREE.LineDashedMaterial({ color:0xfbbf24, dashSize:0.6, gapSize:0.35, transparent:true, opacity:0.85 }));
+    distLine.computeLineDistances(); layerDistLine.add(distLine);
+
+    const layerVolumetric = new THREE.Group(); scene.add(layerVolumetric);
+    const volGeo = new THREE.ConeGeometry(4.2, 1, 24, 1, true); volGeo.translate(0,-0.5,0); volGeo.rotateX(Math.PI/2);
+    const volBeam = new THREE.Mesh(volGeo, new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, side:THREE.DoubleSide, blending:THREE.AdditiveBlending,
+      vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader:`varying vec2 vUv; void main(){ float fade=smoothstep(0.0,0.45,vUv.y)*(1.0-smoothstep(0.65,1.0,vUv.y)); gl_FragColor=vec4(1.0,0.85,0.42,fade*0.14); }`
+    }));
+    layerVolumetric.add(volBeam);
+
+    const labelsLayer = document.getElementById('labelsLayer');
+    const distLblEl = document.createElement('div'); distLblEl.className='dist-lbl'; labelsLayer.appendChild(distLblEl);
+    function orbitPosForDay(doy) { const theta=((doy-3)/365)*Math.PI*2; return new THREE.Vector3(Math.cos(theta)*ORBIT_A-ORBIT_C, 0, -Math.sin(theta)*ORBIT_B); }
+
+    const orbLabelEls = [
+      { day:3, name:'3 ม.ค. ใกล้สุด', col:'#fbbf24' },
+      { day:80, name:'21 มี.ค. Equinox', col:'#e2e8f0' },
+      { day:172, name:'21 มิ.ย. Solstice', col:'#86efac' },
+      { day:185, name:'4 ก.ค. ไกลสุด', col:'#7dd3fc' },
+      { day:265, name:'22 ก.ย. Equinox', col:'#e2e8f0' },
+      { day:355, name:'21 ธ.ค. Solstice', col:'#fda4af' }
+    ].map(ev => {
+      const p=orbitPosForDay(ev.day);
+      const dot=new THREE.Mesh(new THREE.SphereGeometry(0.28,10,10), new THREE.MeshBasicMaterial({ color:ev.col })); dot.position.copy(p); scene.add(dot);
+      const el=document.createElement('div'); el.className='orb-lbl'; el.textContent=ev.name; el.style.color=ev.col;
+      el.addEventListener('click',()=>{ simDay=ev.day; syncState(); }); labelsLayer.appendChild(el);
+      return { el, pos:p.clone().add(new THREE.Vector3(0,1.55,0)) };
+    });
+
+    // Earth System
+    const earthOrbit=new THREE.Group(); scene.add(earthOrbit);
+    const earthTilt=new THREE.Group(); earthTilt.rotation.z=AXIAL_TILT; earthOrbit.add(earthTilt);
+    const earthSpin=new THREE.Group(); earthTilt.add(earthSpin);
+
+    // Parallel Solar Rays strictly along +Z -> -Z aimed at Sun (0,0,0)
+    const layerRays=new THREE.Group(); earthOrbit.add(layerRays);
+    [-2.05,-1.02,0,1.02,2.05].forEach((oy,i)=>{
+      const isC=i===2, col=isC?0xfef08a:0xf59e0b, r=isC?0.055:0.032;
+      const sh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,4.4,8), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:isC?0.96:0.62 }));
+      sh.rotation.x=Math.PI/2; sh.position.set(0,oy,5.4);
+      const hd=new THREE.Mesh(new THREE.ConeGeometry(r*3.0,0.44,8), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:isC?0.98:0.74 }));
+      hd.rotation.x=-Math.PI/2; hd.position.set(0,oy,3.05);
+      layerRays.add(sh,hd);
+    });
+
+    // PBR Satellite Earth + Topology Displacement + Pure Amber Night City Lights (Zero Green!)
+    const earthPBRMat = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:0.72, metalness:0.08, displacementScale:0.14, bumpScale:0.06 });
+    earthSpin.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_R,128,96), earthPBRMat));
+
+    const nightUniforms = { uNightTex:{value:null}, uHasNight:{value:0}, uSunDir:{value:new THREE.Vector3(1,0,0)} };
+    earthSpin.add(new THREE.Mesh(
+      new THREE.SphereGeometry(EARTH_R*1.005, 64, 48),
+      new THREE.ShaderMaterial({
+        transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, uniforms:nightUniforms,
+        vertexShader:`varying vec2 vUv; varying vec3 vWN; void main(){ vUv=uv; vWN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+        fragmentShader:`uniform sampler2D uNightTex; uniform float uHasNight; uniform vec3 uSunDir; varying vec2 vUv; varying vec3 vWN;
+          void main(){
+            float ndl = dot(normalize(vWN), normalize(uSunDir));
+            float darkMask = 1.0 - smoothstep(-0.18, 0.08, ndl);
+            vec3 rawN = uHasNight > 0.5 ? texture2D(uNightTex, vUv).rgb : vec3(0.0);
+            float lum = dot(rawN, vec3(0.299, 0.587, 0.114));
+            float cityGlow = pow(max(0.0, lum - 0.04), 1.25) * 3.4;
+            vec3 warmAmber = vec3(1.0, 0.58, 0.15) * cityGlow;
+            gl_FragColor = vec4(warmAmber * darkMask, darkMask);
+          }`
+      })
+    ));
+
+    const tLoader = new THREE.TextureLoader(); tLoader.setCrossOrigin('anonymous');
+    tLoader.load('https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg', tex => { tex.anisotropy=4; earthPBRMat.map=tex; earthPBRMat.needsUpdate=true; const b=document.getElementById('dataBadge'); b.textContent='✓ ดาวเทียม PBR + 3D Relief'; b.className='hidden md:inline px-2 py-0.5 rounded-full bg-emerald-800/50 border border-emerald-500/50 text-emerald-200 text-[9.5px] font-bold'; });
+    tLoader.load('https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-topology.png', tex => { earthPBRMat.displacementMap=tex; earthPBRMat.bumpMap=tex; earthPBRMat.needsUpdate=true; });
+    tLoader.load('https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-water.png', tex => { earthPBRMat.roughnessMap=tex; earthPBRMat.roughness=0.78; earthPBRMat.needsUpdate=true; });
+    tLoader.load('https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-night.jpg', tex => { nightUniforms.uNightTex.value=tex; nightUniforms.uHasNight.value=1; });
+
+    // Atmosphere
+    earthTilt.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_R*1.06,48,36), new THREE.ShaderMaterial({
+      transparent:true, side:THREE.BackSide, blending:THREE.AdditiveBlending, depthWrite:false,
+      vertexShader:`varying vec3 vN; void main(){ vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader:`varying vec3 vN; void main(){ float i=pow(0.62-dot(vN,vec3(0.,0.,1.)),3.0); gl_FragColor=vec4(0.32,0.72,1.0,1.0)*i*0.95; }`
+    })));
+
+    const layerAxis=new THREE.Group(); layerAxis.add(new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,EARTH_R*2.65,8), new THREE.MeshBasicMaterial({ color:0xfde047, transparent:true, opacity:0.8 }))); earthTilt.add(layerAxis);
+
+    // STRICTLY 5 Key Latitude Lines (0°, ±23.5°, ±66.5°)
+    const layerLat=new THREE.Group();
+    [[0,0xfde047,0.95],[23.5,0xfb923c,0.78],[-23.5,0xfb923c,0.78],[66.5,0x7dd3fc,0.78],[-66.5,0x7dd3fc,0.78]].forEach(([lat,col,op])=>{
+      const r=EARTH_R*1.036*Math.cos(lat*Math.PI/180), y=EARTH_R*1.036*Math.sin(lat*Math.PI/180), pts=[];
+      for(let i=0;i<=96;i++){ const a=i/96*Math.PI*2; pts.push(new THREE.Vector3(Math.cos(a)*r,y,Math.sin(a)*r)); }
+      layerLat.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color:col, transparent:true, opacity:op })));
+    }); earthSpin.add(layerLat);
+
+    // FULL 32 Longitude Meridians (every 11.25°) + Real ZIGZAG International Date Line (IDL 180°)!
+    const layerLon=new THREE.Group();
+    for(let k=0;k<32;k++){
+      const lon=-180 + k*(360/32);
+      const isPrime=Math.abs(lon)<0.1, isThai=Math.abs(lon-101.25)<6;
+      const col=isPrime?0xffffff:(isThai?0x34d399:0x94a3b8);
+      const op=isPrime?0.95:(isThai?0.65:0.30);
+      const pts=[]; for(let lat=-88;lat<=88;lat+=4) pts.push(llToVec3(lon,lat,EARTH_R*1.033));
+      layerLon.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color:col, transparent:true, opacity:op })));
+    }
+    // Highlight exact 105°E Thailand standard meridian
+    const thPts=[]; for(let lat=-88;lat<=88;lat+=4) thPts.push(llToVec3(105,lat,EARTH_R*1.037));
+    layerLon.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(thPts), new THREE.LineBasicMaterial({ color:0x34d399, transparent:true, opacity:0.95 })));
+    // Real ZIGZAG International Date Line (IDL 180°) in vivid rose-red!
+    const idlCoords = [
+      [180,88],[180,72],[-169,65],[-172,58],[172,52],[180,48],[180,0],
+      [-172,-4],[-158,-8],[-150,-11],[-172,-14],[-178,-18],[180,-22],[-175,-35],[180,-46],[180,-88]
+    ];
+    const idlPts = idlCoords.map(([lo,la]) => llToVec3(lo,la,EARTH_R*1.044));
+    layerLon.add(new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(idlPts), 64, 0.028, 6, false),
+      new THREE.MeshBasicMaterial({ color:0xf43f5e })
+    ));
+    earthSpin.add(layerLon);
+
+    const layerClimate=new THREE.Group();
+    [[66.5,90,0x94a3b8],[23.5,66.5,0x6b9e78],[-23.5,23.5,0xd4a359],[-66.5,-23.5,0x6b9e78],[-90,-66.5,0x94a3b8]].forEach(([l0,l1,col])=>{
+      layerClimate.add(new THREE.Mesh(new THREE.SphereGeometry(EARTH_R*1.04,48,12,0,Math.PI*2,(90-l1)*Math.PI/180,(l1-l0)*Math.PI/180), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:0.24, side:THREE.DoubleSide, depthWrite:false })));
+    }); layerClimate.visible=false; earthSpin.add(layerClimate);
+
+    // Floating Zone & 24 GMT Labels
+    const ZONE_LABELS = [
+      { txt:'เขตหนาว (66.5°–90°N)', lon:0, lat:76, col:'#7dd3fc', grp:'lat' },
+      { txt:'เขตอบอุ่น (23.5°–66.5°N)', lon:35, lat:44, col:'#86efac', grp:'lat' },
+      { txt:'เขตร้อน (0°–23.5°N/S)', lon:100, lat:8, col:'#fde047', grp:'lat' },
+      { txt:'เขตอบอุ่นใต้', lon:135, lat:-38, col:'#86efac', grp:'lat' },
+      { txt:'เขตหนาวใต้', lon:0, lat:-76, col:'#7dd3fc', grp:'lat' },
+      { txt:'IDL 180° (ยึกยักจริง)', lon:180, lat:16, col:'#fda4af', grp:'lon' },
+      ...Array.from({ length: 24 }, (_, i) => {
+        const off = i - 11;
+        const txt = off === 0 ? 'GMT±0' : (off === 7 ? '+7 ไทย' : (off === 12 ? '±12 IDL' : (off > 0 ? `+${off}` : `${off}`)));
+        return { txt, lon: off * 15, lat: -8, col: off === 7 ? '#34d399' : (off === 0 ? '#ffffff' : (off === 12 ? '#fda4af' : '#bae6fd')), grp: 'lon' };
+      })
+    ];
+    const zoneLabelEls = ZONE_LABELS.map(z => {
+      const el=document.createElement('div'); el.className='zone-lbl'; el.textContent=z.txt; el.style.color=z.col; el.style.borderColor=z.col+'88';
+      labelsLayer.appendChild(el); return { el, z, localPos:llToVec3(z.lon,z.lat,EARTH_R*1.16) };
+    });
+
+    // Borders + Route Arcs + Airplane
+    const layerBorders=new THREE.Group(), layerHighlight=new THREE.Group(), layerFlight=new THREE.Group();
+    earthSpin.add(layerBorders, layerHighlight, layerFlight);
+    const pinMarker = new THREE.Mesh(new THREE.SphereGeometry(0.09,12,12), new THREE.MeshBasicMaterial({ color:0xfde047 }));
+    earthSpin.add(pinMarker);
+
+    const flightPlane=new THREE.Group();
+    const planeBodyMat=new THREE.MeshStandardMaterial({ color:0xf8fafc, emissive:0xf59e0b, emissiveIntensity:0.25, metalness:0.55, roughness:0.28 });
+    const planeAccentMat=new THREE.MeshStandardMaterial({ color:0x38bdf8, emissive:0x0284c7, emissiveIntensity:0.38, metalness:0.65, roughness:0.25 });
+    const fFuse=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.042,0.46,10),planeBodyMat); fFuse.rotation.x=Math.PI/2;
+    const fNose=new THREE.Mesh(new THREE.ConeGeometry(0.055,0.12,10),planeBodyMat); fNose.rotation.x=Math.PI/2; fNose.position.z=0.29;
+    const fWing=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.018,0.13),planeBodyMat); fWing.position.set(0,0,0.01);
+    const fTail=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.16,0.12),planeAccentMat); fTail.position.set(0,0.08,-0.19);
+    flightPlane.add(fFuse,fNose,fWing,fTail); flightPlane.visible=false; earthSpin.add(flightPlane);
+    let flightCurves=[], flightU=0, flightActive=false;
+
+    const countriesIndex=[]; let selectedCountry=COUNTRY_LOOKUP_PRESETS[0];
+    function refreshDatalist(){ const dl=document.getElementById('countriesDatalist'), seen=new Set(), opts=[]; [...COUNTRY_LOOKUP_PRESETS,...countriesIndex].forEach(c=>{ if(!seen.has(c.name)){ seen.add(c.name); opts.push(`<option value="${c.name}">`); } }); dl.innerHTML=opts.join(''); }
+    refreshDatalist();
+
+    async function loadWorldBorders() {
+      try {
+        const res=await fetch('https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json'); if(!res.ok)return;
+        const gj=await res.json(), bMat=new THREE.LineBasicMaterial({ color:0xf1f5f9, transparent:true, opacity:0.26 });
+        gj.features.forEach(feat=>{
+          const enName=feat.properties?.name||'Country', thName=THAI_NAMES[enName]||enName, g=feat.geometry; if(!g)return;
+          const polys=g.type==='Polygon'?[g.coordinates]:(g.type==='MultiPolygon'?g.coordinates:[]);
+          let sLon=0,sLat=0,cnt=0;
+          polys.forEach(poly=>{ const outer=poly[0]; if(!outer||outer.length<3)return; const pts=[]; outer.forEach(([lo,la],idx)=>{ if(idx%2===0||idx===outer.length-1) pts.push(llToVec3(lo,la,EARTH_R*1.033)); sLon+=lo; sLat+=la; cnt++; }); if(pts.length>2) layerBorders.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),bMat)); });
+          const lon=enName==='Thailand'?100.50:(cnt?sLon/cnt:0), lat=enName==='Thailand'?13.75:(cnt?sLat/cnt:0);
+          const entry={ name:thName, en:enName, lon, lat, offset:Math.round(lon/15), polys };
+          countriesIndex.push(entry); if(enName==='Thailand') selectedCountry=entry;
+        });
+        highlightCountry(selectedCountry); refreshDatalist();
+      } catch {}
+    }
+    loadWorldBorders();
+
+    function findCountryByText(txt){ const q=(txt||'').trim().toLowerCase(); if(!q)return COUNTRY_LOOKUP_PRESETS[0]; return COUNTRY_LOOKUP_PRESETS.find(c=>c.name.toLowerCase()===q||c.en.toLowerCase()===q)||countriesIndex.find(c=>c.name.toLowerCase()===q||c.en.toLowerCase()===q)||COUNTRY_LOOKUP_PRESETS.find(c=>c.name.toLowerCase().includes(q)||c.en.toLowerCase().includes(q))||countriesIndex.find(c=>c.name.toLowerCase().includes(q)||c.en.toLowerCase().includes(q))||COUNTRY_LOOKUP_PRESETS[0]; }
+    function highlightCountry(c){ while(layerHighlight.children.length) layerHighlight.remove(layerHighlight.children[0]); const hiMat=new THREE.LineBasicMaterial({ color:0xfde047 }); (c.polys||[]).forEach(poly=>{ const pts=(poly[0]||[]).map(([lo,la])=>llToVec3(lo,la,EARTH_R*1.042)); if(pts.length>2) layerHighlight.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),hiMat)); }); pinMarker.position.copy(llToVec3(c.lon,c.lat,EARTH_R*1.055)); }
+
+    // Controls & Sync
+    const daySlider=document.getElementById('daySlider'), utcSlider=document.getElementById('utcSlider');
+    const spinSpeedSlider=document.getElementById('spinSpeedSlider'), orbitSpeedSlider=document.getElementById('orbitSpeedSlider');
+    let isPlaying=true, trackEarth=false, flyGoal=null;
+
+    function updateCompareTab() {
+      const a=findCountryByText(document.getElementById('cmpAInput').value);
+      const b=findCountryByText(document.getElementById('cmpBInput').value);
+      const decl=solarDeclinationDeg(simDay);
+      const card = (c, borderCls) => {
+        const off=c.offset??Math.round(c.lon/15), s=seasonForCountry(simDay,c.lat), dl=daylightHours(c.lat,decl);
+        return `<div class="rounded-xl bg-slate-900/80 border ${borderCls} p-2 space-y-1">
+          <div class="font-extrabold text-white truncate">${c.name}</div>
+          <div class="text-[9px] text-slate-400">${s.hemi}</div>
+          <div class="font-mono text-sm font-extrabold text-amber-300">${fmtTime(simUtc+off)} <span class="text-[9px] text-sky-300">GMT${off>=0?'+':''}${off}</span></div>
+          <div class="text-[9.5px] text-emerald-300 font-bold">${s.label}</div>
+          <div class="text-[9.5px] text-slate-300">กลางวัน: <b>${dl===24?'24':(dl===0?'0':dl.toFixed(1))} ชม.</b></div>
+          <div class="text-[9.5px] text-slate-400">${climateZoneName(c.lat)}</div>
+        </div>`;
+      };
+      document.getElementById('cmpCards').innerHTML = card(a,'border-emerald-500/50') + card(b,'border-amber-400/50');
+      const dHr = (b.offset??Math.round(b.lon/15)) - (a.offset??Math.round(a.lon/15));
+      document.getElementById('cmpInsight').textContent = (a.lat>=0) !== (b.lat>=0)
+        ? `อยู่คนละซีกโลก → ฤดูกาลสลับตรงข้ามกัน! เวลาต่างกัน ${dHr>=0?'+':''}${dHr} ชม.`
+        : `อยู่ซีกโลกเดียวกัน → ฤดูกาลเหมือนกัน (เวลาต่างกัน ${dHr>=0?'+':''}${dHr} ชม.)`;
+    }
+
+    function syncState() {
+      const decl=solarDeclinationDeg(simDay);
+      const pos=orbitPosForDay(simDay);
+      earthOrbit.position.copy(pos);
+
+      const toSun=pos.clone().negate().normalize();
+      nightUniforms.uSunDir.value.copy(toSun);
+      sunDirLight.position.copy(toSun.clone().multiplyScalar(50));
+      layerRays.lookAt(0,0,0);
+
+      volBeam.position.set(0,0,0); volBeam.scale.set(1,1,pos.length()); volBeam.lookAt(pos);
+
+      // Continuous smooth axial rotation locked to simUtc!
+      const sunAngle=Math.atan2(-pos.z,-pos.x);
+      earthSpin.rotation.y=sunAngle+((simUtc-12)/24)*Math.PI*2;
+
+      daySlider.value=simDay.toFixed(1);
+      utcSlider.value=simUtc.toFixed(2);
+      document.getElementById('dateLabel').textContent=dayOfYearToText(simDay);
+      document.getElementById('utcLabel').textContent=fmtTime(simUtc);
+
+      distLineGeo.setFromPoints([new THREE.Vector3(0,0,0), pos.clone()]); distLine.computeLineDistances();
+      const minR=ORBIT_A-ORBIT_C, maxR=ORBIT_A+ORBIT_C;
+      const tNorm=Math.max(0,Math.min(1,(pos.length()-minR)/(maxR-minR)));
+      const kmM=(147.1+tNorm*5.0).toFixed(1), au=(0.983+tNorm*0.034).toFixed(3);
+      distLblEl.textContent=`${kmM} ล้าน กม. (${au} AU)`;
+
+      const c=selectedCountry, off=c.offset!==undefined?c.offset:Math.round(c.lon/15);
+      const dl=daylightHours(c.lat,decl), sInfo=seasonForCountry(simDay,c.lat);
+      document.getElementById('cHemiBadge').textContent=sInfo.hemi;
+      document.getElementById('cHemiBadge').className=`inline-block px-2 py-0.5 rounded-md ${c.lat>=0?'bg-emerald-700/70 text-emerald-100':'bg-sky-700/70 text-sky-100'} text-[9.5px] font-bold mb-1`;
+      document.getElementById('cName').textContent=c.name===c.en?c.name:`${c.name} (${c.en})`;
+      document.getElementById('cCoords').textContent=`${Math.abs(c.lat).toFixed(2)}°${c.lat>=0?'N':'S'}, ${Math.abs(c.lon).toFixed(2)}°${c.lon>=0?'E':'W'}`;
+      document.getElementById('cGmtPill').textContent=`GMT${off>=0?'+':''}${off}`;
+      document.getElementById('cLocalTime').textContent=fmtTime(simUtc+off);
+      document.getElementById('cDaylight').textContent=dl===24?'24 ชม.':(dl===0?'0 ชม.':`${dl.toFixed(1)} ชม.`);
+      document.getElementById('cSeason').textContent=sInfo.label;
+      document.getElementById('cClimate').textContent=climateZoneName(c.lat);
+      document.getElementById('cOrbitDist').textContent=`~${kmM} ล้าน กม.`;
+      document.getElementById('cSubsolar').textContent=`${Math.abs(decl).toFixed(1)}°${decl>=0?'N':'S'}`;
+      document.getElementById('cEventNote').textContent=sInfo.note;
+      updateCompareTab();
+    }
+
+    function flyTo(camPos, targetPos){ flyGoal={ p:camPos.clone(), t:targetPos.clone(), prog:0 }; }
+    function focusCameraOnEarth(lon=null, lat=null, dist=7.6){
+      const ePos=earthOrbit.position.clone();
+      const off=(lon!==null&&lat!==null)?llToVec3(lon,lat,dist).applyEuler(new THREE.Euler(0,earthSpin.rotation.y,0)).applyEuler(earthTilt.rotation):new THREE.Vector3(0.4,2.2,dist);
+      flyTo(ePos.clone().add(off), ePos);
+    }
+
+    const camTrackOrbitBtn=document.getElementById('camTrackOrbitBtn'), camTrackEarthBtn=document.getElementById('camTrackEarthBtn');
+    function setTrackEarth(on){ trackEarth=on; camTrackOrbitBtn.classList.toggle('active',!on); camTrackEarthBtn.classList.toggle('active',on); if(on) focusCameraOnEarth(selectedCountry.lon,selectedCountry.lat,8.0); else flyTo(new THREE.Vector3(-4,28,58),new THREE.Vector3(-ORBIT_C*0.5,0,0)); }
+    camTrackOrbitBtn.addEventListener('click',()=>setTrackEarth(false));
+    camTrackEarthBtn.addEventListener('click',()=>setTrackEarth(true));
+
+    spinSpeedSlider.addEventListener('input',()=>document.getElementById('spinSpdVal').textContent=`${Number(spinSpeedSlider.value).toFixed(1)}×`);
+    orbitSpeedSlider.addEventListener('input',()=>document.getElementById('orbitSpdVal').textContent=`${Number(orbitSpeedSlider.value).toFixed(1)}×`);
+    daySlider.addEventListener('input',()=>{ simDay=Number(daySlider.value); syncState(); });
+    utcSlider.addEventListener('input',()=>{ simUtc=Number(utcSlider.value); syncState(); });
+    document.querySelectorAll('.preset-btn').forEach(b=>b.addEventListener('click',()=>{ simDay=Number(b.dataset.day); syncState(); }));
+    const playBtn=document.getElementById('playBtn'),playIcon=document.getElementById('playIcon'),playText=document.getElementById('playText');
+    playBtn.addEventListener('click',()=>{ isPlaying=!isPlaying; playIcon.className=isPlaying?'fa-solid fa-pause text-[9px]':'fa-solid fa-play text-[9px]'; playText.textContent=isPlaying?'หยุดชั่วคราว':'เล่นการเคลื่อนที่'; });
+    document.getElementById('focusThaiBtn').addEventListener('click',()=>{ const th=COUNTRY_LOOKUP_PRESETS[0]; selectedCountry=th; highlightCountry(th); setTrackEarth(true); syncState(); });
+
+    const layerMap={ lat:layerLat, lon:layerLon, rays:layerRays, distLine:layerDistLine, volumetric:layerVolumetric, borders:layerBorders, climateBands:layerClimate, axis:layerAxis };
+    document.querySelectorAll('.tog-btn').forEach(btn=>btn.addEventListener('click',()=>{ btn.classList.toggle('on'); const on=btn.classList.contains('on'); btn.querySelector('.st').textContent=on?'เปิด':'ปิด'; layerMap[btn.dataset.layer].visible=on; }));
+    document.getElementById('toggleDrawerBtn').addEventListener('click',()=>{ const d=document.getElementById('leftDrawer'),ch=document.getElementById('drawerChev'); const h=!d.classList.contains('hidden'); d.classList.toggle('hidden',h); ch.className=h?'fa-solid fa-chevron-down text-[9px]':'fa-solid fa-chevron-up text-[9px]'; });
+    document.getElementById('toggleInfoBtn').addEventListener('click',()=>{ const d=document.getElementById('infoCard'),ch=document.getElementById('infoChev'); const h=!d.classList.contains('hidden'); d.classList.toggle('hidden',h); ch.className=h?'fa-solid fa-chevron-down text-[9px]':'fa-solid fa-chevron-up text-[9px]'; });
+    document.querySelectorAll('.rtab-btn').forEach(btn=>btn.addEventListener('click',()=>{ document.querySelectorAll('.rtab-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); ['info','compare','calc'].forEach(k=>document.getElementById('rtab-'+k).classList.toggle('hidden',k!==btn.dataset.rtab)); }));
+    document.getElementById('cmpAInput').addEventListener('input',updateCompareTab);
+    document.getElementById('cmpBInput').addEventListener('input',updateCompareTab);
+
+    // Multi-leg GMT & IDL Day-Crossing Flight Calculator
+    let calcMode='direct', flightLegs=[{ name:'สหรัฐอเมริกา (แอลเอ)', hours:16 }];
+    const legsContainer=document.getElementById('legsContainer');
+    function renderLegs(){
+      legsContainer.innerHTML=flightLegs.map((leg,i)=>`<div class="p-2 rounded-xl bg-slate-900/75 border border-slate-700/70 space-y-1"><div class="flex items-center justify-between gap-1"><label class="text-[9.5px] font-bold text-amber-300">ปลายทางที่ ${i+1}</label>${flightLegs.length>1?`<button type="button" data-rm="${i}" class="text-[9.5px] text-rose-400">ลบ</button>`:''}</div><input type="text" list="countriesDatalist" data-lidx="${i}" value="${leg.name}" class="leg-name w-full h-7 px-2 rounded-lg bg-slate-800 border border-slate-700 text-[10.5px] text-white outline-none" />${calcMode==='flight'?`<div class="flex items-center gap-1.5 text-[9.5px]"><span class="text-slate-400">เวลาบิน (ชม.):</span><input type="number" step="0.5" min="0" data-lhr="${i}" value="${leg.hours}" class="leg-hr w-16 h-6 px-1.5 rounded bg-slate-800 border border-slate-700 text-amber-300 font-mono outline-none" /></div>`:''}</div>`).join('');
+      legsContainer.querySelectorAll('.leg-name').forEach(el=>el.addEventListener('input',e=>{ flightLegs[Number(e.target.dataset.lidx)].name=e.target.value; computeMultiLeg(); }));
+      legsContainer.querySelectorAll('.leg-hr').forEach(el=>el.addEventListener('input',e=>{ flightLegs[Number(e.target.dataset.lhr)].hours=parseFloat(e.target.value)||0; computeMultiLeg(); }));
+      legsContainer.querySelectorAll('button[data-rm]').forEach(el=>el.addEventListener('click',e=>{ flightLegs.splice(Number(e.target.dataset.rm),1); renderLegs(); computeMultiLeg(); }));
+    }
+    function computeMultiLeg(){
+      const startC=findCountryByText(document.getElementById('gmtStartName').value);
+      const [hh,mm]=(document.getElementById('gmtStartTime').value||'09:00').split(':').map(Number);
+      let curC=startC, curMin=hh*60+mm, curDay=0, crossedIDL=false; const steps=[];
+      flightLegs.forEach((leg,i)=>{
+        const destC=findCountryByText(leg.name), dOffHr=(destC.offset??Math.round(destC.lon/15))-(curC.offset??Math.round(curC.lon/15));
+        if (Math.abs(destC.lon - curC.lon) > 180) crossedIDL = true;
+        const flyMin=calcMode==='flight'?Math.round((leg.hours||0)*60):0;
+        const rawEnd=curMin+Math.round(dOffHr*60)+flyMin;
+        curDay+=Math.floor(rawEnd/1440); curMin=((rawEnd%1440)+1440)%1440;
+        steps.push(`<div><b class="text-sky-300">ขา ${i+1}: ${curC.name} → ${destC.name}</b><br>ΔGMT: <code class="text-amber-200">${dOffHr>=0?'+':''}${dOffHr} ชม.</code>${calcMode==='flight'?` + บิน <code class="text-emerald-300">${leg.hours||0} ชม.</code>`:''}<br>ถึงเวลา <b class="text-amber-300 font-mono">${String(Math.floor(curMin/60)).padStart(2,'0')}:${String(curMin%60).padStart(2,'0')}</b></div>`);
+        curC=destC;
+      });
+      const idlEl=document.getElementById('idlWarning');
+      if (crossedIDL || curDay !== 0) {
+        idlEl.classList.remove('hidden');
+        idlEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i>เส้นทางนี้ข้ามเขตวัน/เส้น <b>IDL 180°</b> → ปรับวันที่เป็น <b>${curDay>0?`+${curDay} วัน (พรุ่งนี้)`:(curDay<0?`${curDay} วัน (เมื่อวาน)`:'วันเดียวกัน')}</b>`;
+      } else idlEl.classList.add('hidden');
+      document.getElementById('gmtFinalTime').textContent=`${String(Math.floor(curMin/60)).padStart(2,'0')}:${String(curMin%60).padStart(2,'0')}`;
+      document.getElementById('gmtFinalDay').textContent=curDay===0?'วันเดียวกัน':(curDay>0?`+${curDay} วัน (วันถัดไป)`:`${curDay} วัน (เมื่อวาน)`);
+      document.getElementById('gmtSteps').innerHTML=steps.join('<hr class="border-slate-700/60 my-1">');
+    }
+    document.getElementById('modeDirectBtn').addEventListener('click',()=>{ calcMode='direct'; document.getElementById('modeDirectBtn').classList.add('active'); document.getElementById('modeFlightBtn').classList.remove('active'); renderLegs(); computeMultiLeg(); });
+    document.getElementById('modeFlightBtn').addEventListener('click',()=>{ calcMode='flight'; document.getElementById('modeFlightBtn').classList.add('active'); document.getElementById('modeDirectBtn').classList.remove('active'); renderLegs(); computeMultiLeg(); });
+    document.getElementById('addLegBtn').addEventListener('click',()=>{ flightLegs.push({ name:'ญี่ปุ่น', hours:6 }); renderLegs(); computeMultiLeg(); });
+    document.getElementById('gmtStartName').addEventListener('input',computeMultiLeg);
+    document.getElementById('gmtStartTime').addEventListener('input',computeMultiLeg);
+    renderLegs(); computeMultiLeg();
+
+    document.getElementById('flyRouteBtn').addEventListener('click',()=>{
+      while(layerFlight.children.length) layerFlight.remove(layerFlight.children[0]); flightCurves=[];
+      const stops=[findCountryByText(document.getElementById('gmtStartName').value),...flightLegs.map(l=>findCountryByText(l.name))];
+      stops.forEach((st,i)=>{
+        const pt=llToVec3(st.lon,st.lat,EARTH_R*1.06);
+        const dot=new THREE.Mesh(new THREE.SphereGeometry(0.095,10,10),new THREE.MeshBasicMaterial({ color:i===0?0x34d399:0xfde047 })); dot.position.copy(pt); layerFlight.add(dot);
+        if(i<stops.length-1){ const nxt=llToVec3(stops[i+1].lon,stops[i+1].lat,EARTH_R*1.06); const mid=pt.clone().add(nxt).multiplyScalar(0.5).normalize().multiplyScalar(EARTH_R*1.52); const cv=new THREE.QuadraticBezierCurve3(pt,mid,nxt); layerFlight.add(new THREE.Mesh(new THREE.TubeGeometry(cv,32,0.032,6,false),new THREE.MeshBasicMaterial({ color:0x38bdf8, transparent:true, opacity:0.85 }))); flightCurves.push(cv); }
+      });
+      flightU=0; flightActive=flightCurves.length>0; flightPlane.visible=flightActive; setTrackEarth(true);
+    });
+
+    // Search
+    const sIn=document.getElementById('countrySearchInput'), sCl=document.getElementById('countrySearchClear'), sRes=document.getElementById('countrySearchResults');
+    function renderCountrySearch(q){ const clean=(q||'').trim().toLowerCase(); sCl.classList.toggle('hidden',!clean); if(!clean){ sRes.classList.add('hidden'); return; } const hits=[...COUNTRY_LOOKUP_PRESETS,...countriesIndex].filter(c=>c.name.toLowerCase().includes(clean)||c.en.toLowerCase().includes(clean)).slice(0,8); sRes.innerHTML=hits.length?hits.map((c,i)=>`<button type="button" data-ci="${i}" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-sky-500/20 flex items-center justify-between gap-2"><span class="text-[11px] font-bold text-white truncate">${c.name}</span><span class="text-[9.5px] text-slate-400 shrink-0">${c.en}</span></button>`).join(''):`<div class="p-2 text-[10.5px] text-slate-400 text-center">ไม่พบ “${clean}”</div>`; sRes.querySelectorAll('button[data-ci]').forEach(btn=>btn.addEventListener('click',()=>{ selectedCountry=hits[Number(btn.dataset.ci)]; highlightCountry(selectedCountry); setTrackEarth(true); syncState(); sRes.classList.add('hidden'); })); sRes.classList.remove('hidden'); }
+    sIn.addEventListener('input',e=>renderCountrySearch(e.target.value)); sCl.addEventListener('click',()=>{ sIn.value=''; renderCountrySearch(''); });
+
+    // Quiz
+    const QUIZ=[
+      { q:'วันที่ 21 มิถุนายน ซีกโลกเหนือเกิดฤดูใด?', opts:['ฤดูร้อน (กลางวันยาวสุด)','ฤดูหนาว (กลางคืนยาวสุด)','ฤดูใบไม้ผลิ','ฤดูใบไม้ร่วง'], ans:0 },
+      { q:'วันที่ 21 มิถุนายน ซีกโลกใต้ (เช่น ออสเตรเลีย) เกิดฤดูใด?', opts:['ฤดูหนาว','ฤดูร้อน','ฤดูใบไม้ผลิ','หน้าฝน'], ans:0 },
+      { q:'เส้นแบ่งวันสากล (IDL 180°) มีลักษณะอย่างไร?', opts:['ยึกยักหลบเกาะและประเทศ','ตรงเป๊ะจากขั้วถึงขั้ว','ผ่านเมืองกรีนิช','ขนานเส้นศูนย์สูตร'], ans:0 },
+      { q:'ลองจิจูดห่างกัน 45° เวลาต่างกันกี่ชั่วโมง?', opts:['3 ชั่วโมง','2 ชั่วโมง','4 ชั่วโมง','1.5 ชั่วโมง'], ans:0 },
+      { q:'ถ้าไทย (GMT+7) 09:00 บินไปโตเกียว (GMT+9) 6 ชม. ถึงกี่โมง?', opts:['17:00 น.','15:00 น.','13:00 น.','19:00 น.'], ans:0 },
+      { q:'ช่วงละติจูด 23.5°–66.5° คือเขตใด?', opts:['เขตอบอุ่น','เขตร้อน','เขตหนาว','เขตเส้นศูนย์สูตร'], ans:0 }
+    ];
+    let qIdx=0, qScore=0; const quizBar=document.getElementById('quizBar');
+    function showQ(){ const it=QUIZ[qIdx]; document.getElementById('qCount').textContent=`ข้อ ${qIdx+1}/${QUIZ.length}`; document.getElementById('qScore').textContent=`คะแนน: ${qScore}`; document.getElementById('qText').textContent=it.q; document.getElementById('qFeedback').textContent=''; const box=document.getElementById('qChoices'); box.innerHTML=it.opts.map((o,i)=>`<button type="button" data-oi="${i}" class="pill-btn py-1.5 px-2 rounded-lg text-[10.5px] font-bold text-left">${o}</button>`).join(''); box.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{ const ok=Number(b.dataset.oi)===it.ans; if(ok)qScore++; const fb=document.getElementById('qFeedback'); fb.textContent=ok?'ถูกต้อง! 🎉':`คำตอบที่ถูก: ${it.opts[it.ans]}`; fb.className=`text-[10.5px] font-bold text-center ${ok?'text-emerald-300':'text-amber-300'}`; setTimeout(()=>{ qIdx=(qIdx+1)%QUIZ.length; if(qIdx===0)qScore=0; showQ(); },1100); })); }
+    document.getElementById('quizBtn').addEventListener('click',()=>{ quizBar.classList.remove('hidden'); qIdx=0; qScore=0; showQ(); });
+    document.getElementById('qClose').addEventListener('click',()=>quizBar.classList.add('hidden'));
+
+
+    // Quick Action Bar + Guide Modal
+    const guideModal = document.getElementById('guideModal');
+    document.getElementById('guideBtn').addEventListener('click', () => guideModal.classList.remove('hidden'));
+    document.getElementById('guideCloseBtn').addEventListener('click', () => guideModal.classList.add('hidden'));
+    document.getElementById('guideStartBtn').addEventListener('click', () => guideModal.classList.add('hidden'));
+
+    document.querySelectorAll('.qa-btn').forEach(btn => btn.addEventListener('click', () => {
+      const qa = btn.dataset.qa;
+      const infoCard = document.getElementById('infoCard');
+      infoCard.classList.remove('hidden');
+      document.getElementById('infoChev').className = 'fa-solid fa-chevron-up text-[9px]';
+      if (qa === 'seasons') {
+        layerRays.visible = true; layerAxis.visible = true; layerClimate.visible = false;
+        setTrackEarth(true);
+        document.querySelector('[data-rtab="info"]').click();
+      } else if (qa === 'climate') {
+        layerClimate.visible = true; layerLat.visible = true; layerRays.visible = true;
+        setTrackEarth(true); focusCameraOnEarth(selectedCountry.lon, 25, 8.2);
+        document.querySelector('[data-rtab="info"]').click();
+      } else if (qa === 'compare') {
+        setTrackEarth(true);
+        document.querySelector('[data-rtab="compare"]').click();
+        updateCompareTab();
+      } else if (qa === 'gmt') {
+        layerLon.visible = true; layerClimate.visible = false;
+        setTrackEarth(true);
+        document.querySelector('[data-rtab="calc"]').click();
+        document.getElementById('flyRouteBtn').click();
+      }
+    }));
+
+    // Continuous smooth loop (31 Dec -> 1 Jan AND 23:59 -> 00:00 NEVER freezes!)
+    syncState(); let tNow=0;
+    const warmCol=new THREE.Color(0xfff3d1), coolCol=new THREE.Color(0x7dd3fc);
+    function animate() {
+      requestAnimationFrame(animate); tNow += 0.016;
+      sunMat.uniforms.uTime.value = tNow;
+      if (isPlaying) {
+        const prevPos = earthOrbit.position.clone();
+        const sp = Number(spinSpeedSlider.value), ob = Number(orbitSpeedSlider.value);
+        if (sp > 0) {
+          simUtc += 0.045 * sp;
+          if (simUtc >= 24) simUtc -= 24;
+        }
+        if (ob > 0) {
+          simDay += 0.12 * ob;
+          if (simDay > 365) simDay = 1 + (simDay - 365);
+        }
+        syncState();
+        if (trackEarth) {
+          const delta = earthOrbit.position.clone().sub(prevPos);
+          camera.position.add(delta); controls.target.add(delta);
+          if (flyGoal) { flyGoal.p.add(delta); flyGoal.t.add(delta); }
+        }
+      }
+      if (flightActive && flightCurves.length > 0) {
+        flightU = (flightU + 0.005) % flightCurves.length;
+        const idx=Math.floor(flightU), frac=flightU-idx;
+        const pt=flightCurves[idx].getPointAt(frac), tg=flightCurves[idx].getTangentAt(frac);
+        flightPlane.position.copy(pt); flightPlane.lookAt(pt.clone().add(tg));
+        const wp=flightPlane.getWorldPosition(new THREE.Vector3());
+        const sunSide=Math.max(0,Math.min(1,(wp.sub(earthOrbit.position).normalize().dot(nightUniforms.uSunDir.value)+0.3)*1.4));
+        planeBodyMat.color.copy(coolCol).lerp(warmCol,sunSide);
+        planeBodyMat.emissive.setHex(sunSide>0.5?0xf59e0b:0x38bdf8);
+      }
+      if (flyGoal) {
+        flyGoal.prog+=0.04; const k=1-Math.pow(1-Math.min(1,flyGoal.prog),3);
+        camera.position.lerp(flyGoal.p,k*0.14+0.02); controls.target.lerp(flyGoal.t,k*0.14+0.02);
+        if(flyGoal.prog>=1) flyGoal=null;
+      }
+      controls.update(); renderer.render(scene, camera);
+
+      const hw=window.innerWidth/2, hh=window.innerHeight/2;
+      orbLabelEls.forEach(({ el, pos }) => { const v=pos.clone().project(camera); if(v.z>1||trackEarth){ el.style.opacity='0'; return; } el.style.opacity='1'; el.style.left=`${v.x*hw+hw}px`; el.style.top=`${-v.y*hh+hh}px`; });
+      if (layerDistLine.visible && !trackEarth) {
+        const mid=earthOrbit.position.clone().multiplyScalar(0.5); mid.y+=1.2; const vm=mid.project(camera);
+        if(vm.z<=1){ distLblEl.style.opacity='1'; distLblEl.style.left=`${vm.x*hw+hw}px`; distLblEl.style.top=`${-vm.y*hh+hh}px`; } else distLblEl.style.opacity='0';
+      } else distLblEl.style.opacity='0';
+
+      const showZone = camera.position.distanceTo(earthOrbit.position) < 15.5;
+      zoneLabelEls.forEach(({ el, z, localPos }) => {
+        if(!showZone||(z.grp==='lat'&&!layerLat.visible)||(z.grp==='lon'&&!layerLon.visible)){ el.style.opacity='0'; return; }
+        const wp=localPos.clone().applyMatrix4(earthSpin.matrixWorld);
+        if(wp.clone().sub(earthOrbit.position).normalize().dot(camera.position.clone().sub(earthOrbit.position).normalize())<0.12){ el.style.opacity='0'; return; }
+        const v=wp.project(camera); el.style.opacity='1'; el.style.left=`${v.x*hw+hw}px`; el.style.top=`${-v.y*hh+hh}px`;
+      });
+    }
+    animate();
+    window.addEventListener('resize',()=>{ camera.aspect=window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth,window.innerHeight); });
+  </script>
+</body>
+</html>
