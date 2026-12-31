@@ -809,9 +809,126 @@
         if (typeof window.refreshEssayMathPreview !== 'function') {
             window.refreshEssayMathPreview = function () { };
         }
-        if (typeof window.syncExamDownloadUI !== 'function') {
-            window.syncExamDownloadUI = function () { };
+        function readLocalExamFilesMetaTake(examId) {
+            if (!examId) return {};
+            try {
+                const all = JSON.parse(localStorage.getItem('lms_exam_files_fallback_v1') || '{}');
+                return all[String(examId)] || {};
+            } catch {
+                return {};
+            }
         }
+        function getExamQuestionFileInfo(examObj) {
+            if (!examObj) return { url: '', name: '', allowDownload: false };
+            const localMeta = readLocalExamFilesMetaTake(examObj.id);
+            const urlCandidates = [
+                examObj.exam_file_url,
+                examObj.question_file_url,
+                examObj.pdf_url,
+                examObj.file_url,
+                examObj.attachment_url,
+                examObj.sheet_url,
+                localMeta.exam_file_url
+            ];
+            let url = '';
+            for (const u of urlCandidates) {
+                if (typeof u === 'string' && u.trim() !== '') { url = u.trim(); break; }
+            }
+            const name = String(
+                examObj.exam_file_name ||
+                examObj.question_file_name ||
+                localMeta.exam_file_name ||
+                (examObj.title ? `${examObj.title}.pdf` : 'ไฟล์ข้อสอบ.pdf')
+            ).trim();
+            const explicitFlag = typeof examObj.allow_file_download === 'boolean'
+                ? examObj.allow_file_download
+                : (typeof localMeta.allow_file_download === 'boolean' ? localMeta.allow_file_download : null);
+            const allowDownload = Boolean(url) && (explicitFlag !== false);
+            return { url, name, allowDownload };
+        }
+        function dataUrlToBlobUrlTake(dataUrl) {
+            const parts = String(dataUrl).split(',');
+            if (parts.length < 2) return dataUrl;
+            const mimeMatch = parts[0].match(/:(.*?);/);
+            const mimeType = mimeMatch ? mimeMatch[1] : 'application/pdf';
+            const binaryStr = atob(parts[1]);
+            const len = binaryStr.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) bytes[i] = binaryStr.charCodeAt(i);
+            const blob = new Blob([bytes], { type: mimeType });
+            return URL.createObjectURL(blob);
+        }
+        window.syncExamDownloadUI = function () {
+            const fileInfo = getExamQuestionFileInfo(currentExam);
+            const isOnlineDelivery = currentExam?.delivery_type === 'online';
+            const pdfBtn = document.getElementById('pdfDownloadBtn');
+            const pdfLabel = document.getElementById('pdfDownloadLabel');
+            const noDlBadge = document.getElementById('pdfNoDownloadBadge');
+            const onlineBanner = document.getElementById('onlineExamDownloadBanner');
+            const onlineFileName = document.getElementById('onlineDownloadFileName');
+
+            if (fileInfo.allowDownload && fileInfo.url) {
+                if (pdfBtn) pdfBtn.classList.remove('hidden');
+                if (pdfLabel) pdfLabel.textContent = fileInfo.name ? `ดาวน์โหลดโจทย์ (${fileInfo.name})` : 'ดาวน์โหลดไฟล์โจทย์';
+                if (noDlBadge) noDlBadge.classList.add('hidden');
+                if (onlineBanner) {
+                    const pdfCard = document.getElementById('pdfViewerCard');
+                    const pdfCardVisible = pdfCard && !pdfCard.classList.contains('hidden');
+                    if (isOnlineDelivery || !pdfCardVisible) {
+                        onlineBanner.classList.remove('hidden');
+                        onlineBanner.classList.add('flex');
+                    } else {
+                        onlineBanner.classList.add('hidden');
+                        onlineBanner.classList.remove('flex');
+                    }
+                }
+                if (onlineFileName) onlineFileName.textContent = fileInfo.name || 'ไฟล์โจทย์ข้อสอบ (.pdf)';
+            } else {
+                if (pdfBtn) pdfBtn.classList.add('hidden');
+                if (noDlBadge) noDlBadge.classList.remove('hidden');
+                if (onlineBanner) {
+                    onlineBanner.classList.add('hidden');
+                    onlineBanner.classList.remove('flex');
+                }
+            }
+        };
+        window.triggerExamFileDownload = function () {
+            const fileInfo = getExamQuestionFileInfo(currentExam);
+            if (!fileInfo.url) {
+                Swal.fire('ไม่พบไฟล์ข้อสอบ', 'ชุดข้อสอบนี้ยังไม่มีไฟล์โจทย์แนบไว้สำหรับดาวน์โหลด', 'info');
+                return;
+            }
+            if (!fileInfo.allowDownload) {
+                Swal.fire('ไม่อนุญาตให้ดาวน์โหลด', 'ผู้สอนปิดสิทธิ์การดาวน์โหลดไฟล์โจทย์สำหรับชุดข้อสอบนี้', 'warning');
+                return;
+            }
+            let cleanUrl = String(fileInfo.url).trim();
+            try {
+                if (cleanUrl.startsWith('https%3A') || cleanUrl.startsWith('http%3A') || cleanUrl.startsWith('data%3A')) {
+                    cleanUrl = decodeURIComponent(cleanUrl);
+                }
+            } catch (_) {}
+            const safeName = (fileInfo.name || 'exam_questions.pdf').replace(/[\\/:*?"<>|]/g, '_');
+            if (cleanUrl.startsWith('data:')) {
+                const blobUrl = dataUrlToBlobUrlTake(cleanUrl);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = safeName;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+                return;
+            }
+            const a = document.createElement('a');
+            a.href = cleanUrl;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.download = safeName;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        };
         if (typeof window.toggleZoomLock !== 'function') {
             window.toggleZoomLock = function () {
                 isZoomLocked = !isZoomLocked;
@@ -2106,7 +2223,9 @@
             const viewModeToggleContainer = document.getElementById('viewModeToggleContainer');
 
             const isOnlineDelivery = exam.delivery_type === 'online';
-            const hasPdf = !isOnlineDelivery && exam.pdf_url && exam.pdf_url.trim() !== '';
+            const questionFileInfo = getExamQuestionFileInfo(exam);
+            const activePdfUrl = questionFileInfo.url;
+            const hasPdf = !isOnlineDelivery && activePdfUrl !== '' && (/\.pdf(\?|#|$)/i.test(activePdfUrl) || activePdfUrl.startsWith('data:application/pdf') || Boolean(exam.pdf_url));
 
             if (hasPdf) {
                 if (pdfCard) pdfCard.classList.remove('hidden');
@@ -2116,7 +2235,7 @@
                     viewModeToggleContainer.classList.remove('hidden');
                     viewModeToggleContainer.style.display = 'flex';
                 }
-                loadAndRenderPDF(exam.pdf_url);
+                loadAndRenderPDF(activePdfUrl);
                 initPdfZoomAndPanInteractions();
             } else {
                 if (pdfCard) pdfCard.classList.add('hidden');
@@ -2896,7 +3015,8 @@
             const formatType = currentExam?.choice_format || 'num';
             const standardLabels = getChoiceLabels(formatType, 5);
             const isOnlineDelivery = currentExam?.delivery_type === 'online';
-            const hasPdf = !isOnlineDelivery && currentExam?.pdf_url && currentExam.pdf_url.trim() !== '';
+            const _activeQFileUrl = getExamQuestionFileInfo(currentExam).url;
+            const hasPdf = !isOnlineDelivery && _activeQFileUrl !== '' && (/\.pdf(\?|#|$)/i.test(_activeQFileUrl) || _activeQFileUrl.startsWith('data:application/pdf') || Boolean(currentExam?.pdf_url));
 
             if (currentViewMode === 'step') {
                 if (currentStepIndex >= answerable.length) {
