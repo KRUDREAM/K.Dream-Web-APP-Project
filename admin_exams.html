@@ -533,7 +533,15 @@
             return { url: dataUrl, name: file.name };
         }
         function isAttemptSubmitted(att) {
-            return Boolean(att && (att.status === 'submitted' || att.status === 'completed' || att.submitted_at || att.submission_time));
+            if (!att) return false;
+            const st = String(att.status || '').toLowerCase();
+            const gst = String(att.grading_status || '').toLowerCase();
+            return Boolean(
+                ['submitted', 'completed', 'finished', 'graded', 'reviewed', 'done', 'pending_manual', 'pending'].includes(st) ||
+                ['graded', 'completed', 'pending_manual', 'pending'].includes(gst) ||
+                att.submitted_at ||
+                att.submission_time
+            );
         }
 
         const htmlElement = document.documentElement;
@@ -808,10 +816,52 @@
                 }
             }
         };
+        function formatProfileDisplayName(p) {
+            if (!p) return '';
+            const base = String(p.full_name || p.display_name || p.name || p.username || p.email || '').trim();
+            const nk = String(p.nickname || '').trim();
+            if (!base) return nk;
+            return (nk && !base.includes(nk)) ? `${base} (${nk})` : base;
+        }
+        function registerProfileIntoNameMap(p) {
+            const label = formatProfileDisplayName(p);
+            if (!label) return;
+            ['id', 'user_id', 'student_id', 'username', 'email'].forEach(key => {
+                if (p[key] !== undefined && p[key] !== null && String(p[key]).trim() !== '') {
+                    profilesNameMap[String(p[key]).trim().toLowerCase()] = label;
+                    profilesNameMap[String(p[key]).trim()] = label;
+                }
+            });
+        }
+        function lookupStudentNameFromAttempt(att) {
+            if (!att) return 'ไม่ระบุชื่อนักเรียน';
+            const idKeys = [att.student_id, att.user_id, att.profile_id, att.student_email, att.email, att.username];
+            for (const raw of idKeys) {
+                if (raw === undefined || raw === null) continue;
+                const k = String(raw).trim();
+                if (!k) continue;
+                if (profilesNameMap[k]) return profilesNameMap[k];
+                if (profilesNameMap[k.toLowerCase()]) return profilesNameMap[k.toLowerCase()];
+            }
+            const inlineName = String(att.student_name || att.full_name || att.display_name || att.name || att.username || att.student_email || att.email || '').trim();
+            if (inlineName) return inlineName;
+            const fallbackId = String(att.student_id || att.user_id || '').trim();
+            return fallbackId ? `นักเรียน (${fallbackId.slice(0, 8)})` : 'ไม่ระบุชื่อนักเรียน';
+        }
         async function loadProfilesMap() {
             profilesNameMap = {};
-            const { data } = await mySupabase.from('profiles').select('id, full_name, nickname, username');
-            if (data) data.forEach(p => { if (p.id) { const b = p.full_name || p.username || 'ไม่ระบุชื่อ'; const nk = (p.nickname || '').trim(); profilesNameMap[String(p.id)] = (nk && !b.includes(nk)) ? `${b} (${nk})` : b; } });
+            try {
+                const { data, error } = await mySupabase.from('profiles').select('*');
+                if (!error && Array.isArray(data) && data.length > 0) {
+                    data.forEach(registerProfileIntoNameMap);
+                } else {
+                    if (error) console.warn('Profiles direct query fallback:', error.message);
+                    const { data: rpcProfiles } = await mySupabase.rpc('get_students_with_auth_created');
+                    if (Array.isArray(rpcProfiles)) rpcProfiles.forEach(registerProfileIntoNameMap);
+                }
+            } catch (err) {
+                console.warn('loadProfilesMap fallback error:', err);
+            }
         }
         async function loadAttemptsData() {
             const { data: attempts } = await mySupabase.from('exam_attempts').select('*');
@@ -1330,25 +1380,47 @@
             if (Object.keys(profilesNameMap).length === 0) await loadProfilesMap();
             let { data: attempts, error } = await mySupabase.from('exam_attempts').select('*').eq('exam_id', examId).order('created_at', { ascending: true });
             if (error) { const retryRes = await mySupabase.from('exam_attempts').select('*').eq('exam_id', examId); attempts = retryRes.data || []; error = retryRes.error; }
+            if (!error && Array.isArray(attempts) && attempts.length > 0) {
+                const missingIds = Array.from(new Set(
+                    attempts
+                        .map(att => att.student_id || att.user_id || att.profile_id)
+                        .filter(id => id !== undefined && id !== null && String(id).trim() !== '' && !profilesNameMap[String(id).trim().toLowerCase()])
+                        .map(id => String(id).trim())
+                ));
+                if (missingIds.length > 0) {
+                    try {
+                        const { data: extraProfiles } = await mySupabase.from('profiles').select('*').in('id', missingIds);
+                        if (Array.isArray(extraProfiles)) extraProfiles.forEach(registerProfileIntoNameMap);
+                    } catch (_) {}
+                    try {
+                        const { data: rpcProfiles } = await mySupabase.rpc('get_students_with_auth_created');
+                        if (Array.isArray(rpcProfiles)) rpcProfiles.forEach(registerProfileIntoNameMap);
+                    } catch (_) {}
+                }
+            }
             Swal.close();
             if (error) { Swal.fire('โหลดข้อมูลไม่สำเร็จ', error.message || 'ไม่สามารถดึงข้อมูลประวัติการสอบได้', 'error'); return; }
             if (!attempts || attempts.length === 0) { Swal.fire('ไม่พบประวัติการสอบ', 'ยังไม่มีนักเรียนทำข้อสอบชุดนี้', 'info'); return; }
             const studentAttemptCounter = {};
             const enrichedAttempts = attempts.map(att => {
-                const sId = String(att.student_id || att.user_id || att.id);
+                const sId = String(att.student_id || att.user_id || att.profile_id || att.id);
                 studentAttemptCounter[sId] = (studentAttemptCounter[sId] || 0) + 1;
-                const rawName = (profilesNameMap[sId] || att.student_name || att.full_name || '').trim();
-                const resolvedName = rawName || 'ไม่ระบุชื่อนักเรียน';
+                const resolvedName = lookupStudentNameFromAttempt(att);
                 return { ...att, attemptNo: studentAttemptCounter[sId], resolvedName };
             }).reverse();
             const renderAttemptRows = (list) => {
                 if (list.length === 0) return `<div class="text-center py-4 text-slate-400 text-xs">ไม่พบรายชื่อนักเรียนที่ค้นหา</div>`;
                 return list.map(att => {
                     const submitted = isAttemptSubmitted(att);
+                    const isGraded = String(att.grading_status || '').toLowerCase() === 'graded' || String(att.status || '').toLowerCase() === 'graded';
                     const rawScore = att.total_score !== undefined && att.total_score !== null ? att.total_score : (att.score ?? '-');
                     const submittedDateRaw = att.submission_time || att.submitted_at || (submitted ? att.created_at : null);
                     const submittedDateStr = submittedDateRaw ? new Date(submittedDateRaw).toLocaleString('th-TH') : '-';
-                    const statusBadge = submitted ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold text-[10px]">ส่งแล้ว</span>` : `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold text-[10px]">ทำค้างอยู่</span>`;
+                    const statusBadge = !submitted
+                        ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold text-[10px]">ทำค้างอยู่</span>`
+                        : (isGraded
+                            ? `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400 font-bold text-[10px]"><i class="fas fa-check-circle mr-1"></i>ส่งแล้ว • ตรวจแล้ว</span>`
+                            : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold text-[10px]">ส่งแล้ว</span>`);
                     return `
                         <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 p-3 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs attempt-row border border-slate-200/60 dark:border-slate-700/60" data-name="${att.resolvedName.toLowerCase()}">
                             <div class="space-y-0.5">
