@@ -949,15 +949,27 @@
             });
         }
 
+        function readLocalExamFilesMetaResult(examId) {
+            if (!examId) return {};
+            try {
+                const all = JSON.parse(localStorage.getItem('lms_exam_files_fallback_v1') || '{}');
+                return all[String(examId)] || {};
+            } catch {
+                return {};
+            }
+        }
+
         function getAttachedExamFileUrl() {
             if (!examData) return null;
+            const localMeta = readLocalExamFilesMetaResult(examData.id);
             const candidates = [
                 examData.exam_file_url,
+                examData.question_file_url,
                 examData.file_url,
                 examData.pdf_url,
                 examData.attachment_url,
                 examData.sheet_url,
-                examData.question_file_url
+                localMeta.exam_file_url
             ];
             for (const u of candidates) {
                 if (typeof u === 'string' && u.trim() !== '') return u.trim();
@@ -967,20 +979,28 @@
 
         function isPdfUrlValue(val) {
             if (typeof val !== 'string') return false;
-            const clean = val.trim().split('?')[0].split('#')[0].toLowerCase();
-            return clean.endsWith('.pdf');
+            const trimmed = val.trim().toLowerCase();
+            if (!trimmed) return false;
+            if (trimmed.startsWith('data:application/pdf')) return true;
+            const clean = trimmed.split('?')[0].split('#')[0];
+            if (clean.endsWith('.pdf')) return true;
+            return trimmed.includes('.pdf') || trimmed.includes('drive.google.com') || trimmed.includes('answer-keys');
         }
 
         function getAttachedSolutionPdfUrl() {
             if (!examData) return null;
+            const localMeta = readLocalExamFilesMetaResult(examData.id);
             const candidates = [
+                examData.answer_key_file_url,
+                examData.answer_file_url,
                 examData.solution_pdf_url,
                 examData.answer_key_pdf_url,
                 examData.solution_file_url,
                 examData.answer_key_url,
                 examData.solution_url,
                 examData.explanation_file_url,
-                examData.key_file_url
+                examData.key_file_url,
+                localMeta.answer_key_file_url
             ];
             for (const u of candidates) {
                 if (typeof u === 'string' && u.trim() !== '' && isPdfUrlValue(u)) {
@@ -1017,13 +1037,16 @@
 
         function resolveExamDownloadableState(exObj, targetExamId) {
             const attachedUrl = getAttachedExamFileUrl();
+            const localMeta = readLocalExamFilesMetaResult(targetExamId || exObj?.id);
             const flagCandidates = [
+                exObj?.allow_file_download,
                 exObj?.allow_download,
                 exObj?.can_download,
                 exObj?.enable_download,
                 exObj?.allow_exam_download,
                 exObj?.downloadable,
-                exObj?.show_exam_file
+                exObj?.show_exam_file,
+                localMeta?.allow_file_download
             ];
 
             let foundFlag = null;
@@ -3817,8 +3840,31 @@ window.MathJax = {
 
             const title = examData?.title || 'เฉลยข้อสอบ';
             const cleanTitle = title.replace(/[\\/:*?"<>|]/g, '_');
+            let cleanUrl = String(attachedSolutionPdfUrl).trim();
+            try {
+                if (cleanUrl.startsWith('https%3A') || cleanUrl.startsWith('http%3A') || cleanUrl.startsWith('data%3A')) {
+                    cleanUrl = decodeURIComponent(cleanUrl);
+                }
+            } catch (_) {}
+            if (cleanUrl.startsWith('data:')) {
+                const parts = cleanUrl.split(',');
+                const mimeMatch = parts[0].match(/:(.*?);/);
+                const mimeType = mimeMatch ? mimeMatch[1] : 'application/pdf';
+                const binaryStr = atob(parts[1] || '');
+                const bytes = new Uint8Array(binaryStr.length);
+                for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
+                const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+                const link = document.createElement('a');
+                link.href = blobUrl;
+                link.download = `เฉลย_${cleanTitle}.pdf`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+                return;
+            }
             const link = document.createElement('a');
-            link.href = attachedSolutionPdfUrl;
+            link.href = cleanUrl;
             link.target = '_blank';
             link.rel = 'noopener noreferrer';
             link.download = `เฉลย_${cleanTitle}.pdf`;
