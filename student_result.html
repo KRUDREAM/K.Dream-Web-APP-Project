@@ -597,8 +597,10 @@
                     class="px-3 py-1.5 bg-sky-600 text-white rounded-lg text-xs font-bold transition-all shadow-sm">ทั้งหมด</button>
                 <button onclick="setQuestionStatusFilter('correct')" id="filterBtnCorrect"
                     class="px-3 py-1.5 text-slate-600 dark:text-slate-300 hover:text-sky-600 rounded-lg text-xs font-bold transition-all">ข้อที่ถูก</button>
-                <button onclick="setQuestionStatusFilter('wrong_or_pending')" id="filterBtnWrongOrPending"
-                    class="px-3 py-1.5 text-slate-600 dark:text-slate-300 hover:text-sky-600 rounded-lg text-xs font-bold transition-all">ข้อที่ผิด/ยังไม่ได้ตรวจ</button>
+                <button onclick="setQuestionStatusFilter('wrong')" id="filterBtnWrong"
+                    class="px-3 py-1.5 text-slate-600 dark:text-slate-300 hover:text-rose-600 rounded-lg text-xs font-bold transition-all">ข้อที่ผิด</button>
+                <button onclick="setQuestionStatusFilter('pending')" id="filterBtnPending"
+                    class="px-3 py-1.5 text-slate-600 dark:text-slate-300 hover:text-amber-600 rounded-lg text-xs font-bold transition-all">ข้อที่ยังไม่ตรวจ</button>
             </div>
 
             <div id="lockedSolutionNoticePill"
@@ -3423,16 +3425,23 @@
 
         function setQuestionStatusFilter(mode) {
             currentQuestionStatusFilter = mode;
+            const activeClassMap = {
+                all: 'px-3 py-1.5 bg-sky-600 text-white rounded-lg text-xs font-bold transition-all shadow-sm',
+                correct: 'px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-bold transition-all shadow-sm',
+                wrong: 'px-3 py-1.5 bg-rose-600 text-white rounded-lg text-xs font-bold transition-all shadow-sm',
+                pending: 'px-3 py-1.5 bg-amber-500 text-white rounded-lg text-xs font-bold transition-all shadow-sm'
+            };
             const map = {
                 all: 'filterBtnAll',
                 correct: 'filterBtnCorrect',
-                wrong_or_pending: 'filterBtnWrongOrPending'
+                wrong: 'filterBtnWrong',
+                pending: 'filterBtnPending'
             };
             Object.entries(map).forEach(([k, id]) => {
                 const btn = document.getElementById(id);
                 if (!btn) return;
                 btn.className = (k === mode)
-                    ? 'px-3 py-1.5 bg-sky-600 text-white rounded-lg text-xs font-bold transition-all shadow-sm'
+                    ? (activeClassMap[k] || activeClassMap.all)
                     : 'px-3 py-1.5 text-slate-600 dark:text-slate-300 hover:text-sky-600 rounded-lg text-xs font-bold transition-all';
             });
             renderQuestionsReview();
@@ -3463,16 +3472,35 @@
 
             const selectedCat = document.getElementById('categoryFilterSelect')?.value || 'all';
 
-            const filtered = questionsData.map((q, idx) => {
+            const evaluatedAll = questionsData.map((q, idx) => {
                 const uVal = extractStudentAnswerForQuestion(q, idx, attemptAnswersRows);
                 const graded = gradeQuestion(q, uVal);
                 return { q, idx, graded };
-            }).filter(({ q, graded }) => {
-                const catName = (q.category_tag && String(q.category_tag).trim() !== '') ? String(q.category_tag).trim() : 'ทั่วไป';
-                if (selectedCat !== 'all' && catName !== selectedCat) return false;
+            });
 
+            // Update filter tab counts for the selected category
+            const catScoped = evaluatedAll.filter(({ q }) => {
+                const catName = (q.category_tag && String(q.category_tag).trim() !== '') ? String(q.category_tag).trim() : 'ทั่วไป';
+                return selectedCat === 'all' || catName === selectedCat;
+            });
+            const countAll = catScoped.length;
+            const countCorrect = catScoped.filter(x => classifyQuestionForFilter(x.graded) === 'correct').length;
+            const countWrong = catScoped.filter(x => classifyQuestionForFilter(x.graded) === 'wrong').length;
+            const countPending = catScoped.filter(x => classifyQuestionForFilter(x.graded) === 'pending').length;
+            const btnAllEl = document.getElementById('filterBtnAll');
+            const btnCorEl = document.getElementById('filterBtnCorrect');
+            const btnWrgEl = document.getElementById('filterBtnWrong');
+            const btnPenEl = document.getElementById('filterBtnPending');
+            if (btnAllEl) btnAllEl.textContent = `ทั้งหมด (${countAll})`;
+            if (btnCorEl) btnCorEl.textContent = `ข้อที่ถูก (${countCorrect})`;
+            if (btnWrgEl) btnWrgEl.textContent = `ข้อที่ผิด (${countWrong})`;
+            if (btnPenEl) btnPenEl.textContent = `ข้อที่ยังไม่ตรวจ (${countPending})`;
+
+            const filtered = catScoped.filter(({ graded }) => {
                 const bucket = classifyQuestionForFilter(graded);
                 if (currentQuestionStatusFilter === 'correct') return bucket === 'correct';
+                if (currentQuestionStatusFilter === 'wrong') return bucket === 'wrong';
+                if (currentQuestionStatusFilter === 'pending') return bucket === 'pending';
                 if (currentQuestionStatusFilter === 'wrong_or_pending') return bucket === 'wrong' || bucket === 'pending';
                 return true;
             });
@@ -3480,9 +3508,13 @@
             if (filtered.length === 0) {
                 const emptyMsg = currentQuestionStatusFilter === 'correct'
                     ? 'ไม่มีข้อที่ถูกในตัวกรองที่เลือก'
-                    : (currentQuestionStatusFilter === 'wrong_or_pending'
-                        ? 'ไม่มีข้อที่ผิดหรือยังไม่ได้ตรวจในตัวกรองที่เลือก'
-                        : 'ไม่พบข้อสอบที่ตรงกับตัวกรองที่เลือก');
+                    : (currentQuestionStatusFilter === 'wrong'
+                        ? 'ไม่มีข้อที่ผิดในตัวกรองที่เลือก'
+                        : (currentQuestionStatusFilter === 'pending'
+                            ? 'ไม่มีข้อที่ยังไม่ตรวจในตัวกรองที่เลือก'
+                            : (currentQuestionStatusFilter === 'wrong_or_pending'
+                                ? 'ไม่มีข้อที่ผิดหรือยังไม่ได้ตรวจในตัวกรองที่เลือก'
+                                : 'ไม่พบข้อสอบที่ตรงกับตัวกรองที่เลือก')));
                 container.innerHTML = `
                     <div class="hitech-card p-8 rounded-3xl text-center text-slate-400 text-xs sm:text-sm">
                         ${emptyMsg}
@@ -3534,9 +3566,10 @@
                             ? 'border-l-emerald-500'
                             : (graded.isPartial ? 'border-l-amber-500' : 'border-l-rose-500')));
 
+                const gradedTagHtml = `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-[10px] font-bold inline-flex items-center gap-1"><i class="fas fa-check-double text-[9px]"></i>ตรวจแล้ว</span>`;
                 const statusBadge = !isGradedItem
-                    ? `<span class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/35 text-[10.5px] font-extrabold"><i class="fas fa-hourglass-half mr-1"></i>รอคุณครูตรวจ</span>`
-                    : (buildQuestionStatusBadgeHtml(graded) + (!isManualOnlyQuestion(q) ? ` <span class="px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-300 border border-sky-500/20 text-[9.5px] font-bold">ตรวจแล้ว</span>` : ''));
+                    ? `<span class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/35 text-[10.5px] font-extrabold"><i class="fas fa-hourglass-half mr-1"></i>ยังไม่ตรวจ (รอคุณครูตรวจ)</span>`
+                    : `${buildQuestionStatusBadgeHtml(graded)} ${gradedTagHtml}`;
 
                 const userAnswerColor = !isGradedItem
                     ? 'text-amber-700 dark:text-amber-300'
