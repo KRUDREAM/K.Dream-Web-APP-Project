@@ -74,6 +74,18 @@
             border: 1px solid #1e293b !important;
         }
 
+        #questionsListContainer {
+            overflow-anchor: none;
+        }
+
+        .opt-choice-card {
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+            transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+        }
+
         .omr-bubble-compact {
             width: 30px;
             height: 30px;
@@ -84,7 +96,11 @@
             font-weight: 700;
             font-size: 12px;
             cursor: pointer;
-            transition: all 0.15s ease;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+            transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
             border: 2px solid #cbd5e1;
             background-color: #ffffff;
             color: #334155;
@@ -2827,12 +2843,12 @@
                     const renderedOptText = renderStudentMathText(rawText);
 
                     return `
-                        <div onclick="selectAnswer('${safeQIdJs}', '${cIdx}', ${isMultiple})" id="opt-card-${escapeHtmlText(String(q.id))}-${cIdx}" class="p-3 sm:p-3.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between gap-2.5 backdrop-blur-sm ${isSelected ? 'bg-sky-500/15 dark:bg-sky-500/20 border-sky-500 text-sky-600 dark:text-sky-400 shadow-sm' : 'bg-white/60 dark:bg-darkinput/50 border-slate-200/80 dark:border-slate-800/80 text-slate-800 dark:text-slate-200 hover:border-sky-400'}">
+                        <div onclick="event.stopPropagation(); selectAnswer('${safeQIdJs}', '${cIdx}', ${isMultiple})" id="opt-card-${escapeHtmlText(String(q.id))}-${cIdx}" data-opt-idx="${cIdx}" class="opt-choice-card p-3 sm:p-3.5 rounded-xl border cursor-pointer flex items-center justify-between gap-2.5 ${isSelected ? 'bg-sky-500/15 dark:bg-sky-500/20 border-sky-500 text-sky-600 dark:text-sky-400 shadow-sm' : 'bg-white/80 dark:bg-darkinput/70 border-slate-200/80 dark:border-slate-800/80 text-slate-800 dark:text-slate-200 sm:hover:border-sky-400'}">
                             <div class="font-bold text-xs sm:text-sm text-left math-prose flex items-baseline gap-1.5 min-w-0 flex-1 break-words">
                                 <span class="shrink-0">${escapeHtmlText(String(displayLabel))}.</span>
                                 <span class="min-w-0">${renderedOptText}</span>
                             </div>
-                            <div class="w-4 h-4 shrink-0 ${isMultiple ? 'rounded' : 'rounded-full'} border flex items-center justify-center ${isSelected ? 'bg-sky-600 border-sky-600 text-white' : 'border-slate-300 dark:border-slate-700'}">
+                            <div class="opt-check-dot w-4 h-4 shrink-0 ${isMultiple ? 'rounded' : 'rounded-full'} border flex items-center justify-center ${isSelected ? 'bg-sky-600 border-sky-600 text-white' : 'border-slate-300 dark:border-slate-700'}">
                                 ${isSelected ? '<i class="fas fa-check text-[9px]"></i>' : ''}
                             </div>
                         </div>
@@ -2918,7 +2934,7 @@
                 }
                 const displayLabel = standardLabels[cIdx] || (cIdx + 1);
                 return `
-                    <div onclick="selectAnswer('${safeQIdJs}', '${cIdx}', ${isMultiple})" id="bubble-${escapeHtmlText(String(q.id))}-${cIdx}" class="omr-bubble-compact ${isSelected ? 'active' : ''}">
+                    <div onclick="event.stopPropagation(); selectAnswer('${safeQIdJs}', '${cIdx}', ${isMultiple})" id="bubble-${escapeHtmlText(String(q.id))}-${cIdx}" data-opt-idx="${cIdx}" class="omr-bubble-compact ${isSelected ? 'active' : ''}">
                         ${escapeHtmlText(String(displayLabel))}
                     </div>
                 `;
@@ -3263,20 +3279,75 @@
             }
 
             persistStudentAnswersToLocal(qId);
-            renderQuestionsContainer();
+
+            // In-place DOM update to prevent scroll jump, image flash & touch bounce on iPad/mobile/tablet
+            const ans = studentAnswers[qId];
+            const isIdxSelected = (idxStr) => {
+                if (isMultiple) {
+                    const selectedArr = Array.isArray(ans) ? ans.map(String) : [];
+                    return selectedArr.includes(String(idxStr));
+                }
+                const chosenSingle = Array.isArray(ans) ? (ans[0] ?? '') : ans;
+                return ans !== undefined && ans !== null && String(chosenSingle) === String(idxStr);
+            };
+
+            const optContainer = document.getElementById(`options-container-${qId}`);
+            if (optContainer) {
+                const selectedCardClasses = ['bg-sky-500/15', 'dark:bg-sky-500/20', 'border-sky-500', 'text-sky-600', 'dark:text-sky-400', 'shadow-sm'];
+                const unselectedCardClasses = ['bg-white/80', 'dark:bg-darkinput/70', 'border-slate-200/80', 'dark:border-slate-800/80', 'text-slate-800', 'dark:text-slate-200', 'sm:hover:border-sky-400'];
+                optContainer.querySelectorAll('.opt-choice-card').forEach(card => {
+                    const idxStr = card.getAttribute('data-opt-idx');
+                    const active = isIdxSelected(idxStr);
+                    card.classList.remove(...selectedCardClasses, ...unselectedCardClasses);
+                    card.classList.add(...(active ? selectedCardClasses : unselectedCardClasses));
+                    const dot = card.querySelector('.opt-check-dot');
+                    if (dot) {
+                        dot.classList.remove('bg-sky-600', 'border-sky-600', 'text-white', 'border-slate-300', 'dark:border-slate-700');
+                        if (active) {
+                            dot.classList.add('bg-sky-600', 'border-sky-600', 'text-white');
+                            dot.innerHTML = '<i class="fas fa-check text-[9px]"></i>';
+                        } else {
+                            dot.classList.add('border-slate-300', 'dark:border-slate-700');
+                            dot.innerHTML = '';
+                        }
+                    }
+                });
+            }
+
+            const bubblesContainer = document.getElementById(`bubbles-container-${qId}`);
+            if (bubblesContainer) {
+                bubblesContainer.querySelectorAll('.omr-bubble-compact').forEach(bubble => {
+                    const idxStr = bubble.getAttribute('data-opt-idx');
+                    bubble.classList.toggle('active', isIdxSelected(idxStr));
+                });
+            }
+
+            const qBox = document.getElementById(`q-box-${qId}`);
+            if (qBox) qBox.classList.remove('question-unanswered-highlight');
+            updateExamProgress();
         }
 
         function toggleFlag(qId) {
             setCurrentQuestionFocus(qId);
-            if (flaggedQuestions[qId]) delete flaggedQuestions[qId];
-            else flaggedQuestions[qId] = true;
+            const isNowFlagged = !flaggedQuestions[qId];
+            if (isNowFlagged) flaggedQuestions[qId] = true;
+            else delete flaggedQuestions[qId];
 
             try {
                 localStorage.setItem(`exam_flags_${examId}_${currentStudentId}`, JSON.stringify(flaggedQuestions));
             } catch (e) { }
 
+            const flagBtn = document.getElementById(`flag-btn-${qId}`);
+            const flagText = document.getElementById(`flag-text-${qId}`);
+            if (flagBtn) {
+                flagBtn.classList.toggle('text-amber-500', isNowFlagged);
+                flagBtn.classList.toggle('font-bold', isNowFlagged);
+                flagBtn.classList.toggle('text-slate-400', !isNowFlagged);
+            }
+            if (flagText) {
+                flagText.textContent = isNowFlagged ? 'ปักธงแล้ว' : 'ปักธง';
+            }
             updateExamProgress();
-            renderQuestionsContainer();
         }
 
         function checkTimerAlerts(timeLeftSeconds, totalDurationSeconds) {
