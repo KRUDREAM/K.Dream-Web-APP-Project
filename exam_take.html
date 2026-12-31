@@ -2287,85 +2287,162 @@
             initRealtimeExamSync();
         }
 
+        let liveSyncDebounceTimer = null;
+        let lastAppliedExamSig = '';
+        let lastAppliedQuestionsSig = '';
+        let lastRenderedPdfUrl = '';
+
+        function buildExamVisibleSignature(ex) {
+            if (!ex) return '';
+            return JSON.stringify([
+                ex.title || '',
+                ex.exam_code || '',
+                ex.choice_format || '',
+                ex.delivery_type || '',
+                ex.time_limit || '',
+                ex.exam_file_url || ex.pdf_url || ex.question_file_url || '',
+                Boolean(ex.allow_file_download),
+                ex.shared_passages || ex.passages || null
+            ]);
+        }
+
+        function buildQuestionsVisibleSignature(list) {
+            if (!Array.isArray(list)) return '';
+            return JSON.stringify(list.map(q => [
+                String(q.id || ''),
+                q.question_number ?? '',
+                q.question_type || q.type || '',
+                q.question_text || q.question || '',
+                q.options || q.choices || null,
+                q.image_url || '',
+                q.blanks || null,
+                q.passage_id || '',
+                q.score ?? q.points ?? '',
+                q.meta || null
+            ]));
+        }
+
         function renderQuestionsPreservingFocus() {
             const active = document.activeElement;
             const isEditable = active && (active.tagName === 'TEXTAREA' || (active.tagName === 'INPUT' && ['text', 'search', 'number'].includes((active.type || '').toLowerCase())));
             const focusState = isEditable ? {
                 id: active.id || '',
-                name: active.name || '',
                 qId: active.getAttribute('data-qid') || '',
                 val: active.value,
                 start: typeof active.selectionStart === 'number' ? active.selectionStart : null,
                 end: typeof active.selectionEnd === 'number' ? active.selectionEnd : null
             } : null;
             const scrollY = window.scrollY;
-            if (typeof renderQuestionsContainer === 'function') renderQuestionsContainer();
-            if (typeof updateExamProgress === 'function') updateExamProgress();
-            if (focusState) {
-                let target = focusState.id ? document.getElementById(focusState.id) : null;
-                if (!target && focusState.qId) {
-                    target = document.querySelector(`[data-qid="${focusState.qId}"]`);
-                }
-                if (target) {
-                    if (focusState.val !== undefined && target.value !== focusState.val) {
-                        target.value = focusState.val;
+            requestAnimationFrame(() => {
+                if (typeof renderQuestionsContainer === 'function') renderQuestionsContainer();
+                if (typeof updateExamProgress === 'function') updateExamProgress();
+                if (focusState) {
+                    let target = focusState.id ? document.getElementById(focusState.id) : null;
+                    if (!target && focusState.qId) {
+                        target = document.querySelector(`[data-qid="${focusState.qId}"]`);
                     }
-                    try {
-                        target.focus({ preventScroll: true });
-                        if (focusState.start !== null && focusState.end !== null && typeof target.setSelectionRange === 'function') {
-                            target.setSelectionRange(focusState.start, focusState.end);
+                    if (target) {
+                        if (focusState.val !== undefined && target.value !== focusState.val) {
+                            target.value = focusState.val;
                         }
-                    } catch (_) {}
+                        try {
+                            target.focus({ preventScroll: true });
+                            if (focusState.start !== null && focusState.end !== null && typeof target.setSelectionRange === 'function') {
+                                target.setSelectionRange(focusState.start, focusState.end);
+                            }
+                        } catch (_) {}
+                    }
                 }
-            }
-            if (Math.abs(window.scrollY - scrollY) > 8) {
-                window.scrollTo({ top: scrollY, behavior: 'instant' });
-            }
+                if (Math.abs(window.scrollY - scrollY) > 40) {
+                    window.scrollTo({ top: scrollY, behavior: 'instant' });
+                }
+            });
         }
         window.renderQuestionsPreservingFocus = renderQuestionsPreservingFocus;
 
-        let lastRenderedPdfUrl = '';
         function applyLiveExamAndQuestionsUpdate(updatedExam, updatedQuestions, notify = false) {
-            let changed = false;
+            let needQuestionRerender = false;
+            let didUpdateMeta = false;
+
             if (updatedExam) {
+                const nextExamSig = buildExamVisibleSignature(updatedExam);
+                if (!lastAppliedExamSig && currentExam) {
+                    lastAppliedExamSig = buildExamVisibleSignature(currentExam);
+                }
                 const prevFileUrl = currentExam ? getExamQuestionFileInfo(currentExam).url : '';
                 const prevPassages = JSON.stringify(sharedPassagesList || []);
+                const prevChoiceFormat = currentExam?.choice_format || '';
+
                 currentExam = { ...(currentExam || {}), ...updatedExam };
                 sharedPassagesList = resolveSharedPassages(currentExam);
+
                 const subNav = document.getElementById('examSubNav');
                 if (subNav) subNav.textContent = `รหัส: ${currentExam.exam_code || 'ไม่มี'} | เวลาทำ: ${currentExam.time_limit || 60} นาที`;
                 const titleEl = document.getElementById('examTitleNav') || document.getElementById('examTitle') || document.querySelector('h1');
                 if (titleEl && currentExam.title) titleEl.textContent = currentExam.title;
                 syncExamDownloadUI();
+
                 const nextFileUrl = getExamQuestionFileInfo(currentExam).url;
                 const isOnlineDelivery = currentExam.delivery_type === 'online';
                 if (!isOnlineDelivery && nextFileUrl && nextFileUrl !== prevFileUrl && nextFileUrl !== lastRenderedPdfUrl) {
                     lastRenderedPdfUrl = nextFileUrl;
                     loadAndRenderPDF(nextFileUrl);
                 }
-                if (JSON.stringify(sharedPassagesList || []) !== prevPassages || nextFileUrl !== prevFileUrl) {
-                    changed = true;
+                if (
+                    JSON.stringify(sharedPassagesList || []) !== prevPassages ||
+                    (currentExam.choice_format || '') !== prevChoiceFormat
+                ) {
+                    needQuestionRerender = true;
+                }
+                if (nextExamSig !== lastAppliedExamSig) {
+                    lastAppliedExamSig = nextExamSig;
+                    didUpdateMeta = true;
                 }
             }
+
             if (Array.isArray(updatedQuestions)) {
-                currentQuestions = sortQuestionsInOrder(updatedQuestions.map(hydrateQuestionMeta));
-                changed = true;
+                const hydrated = sortQuestionsInOrder(updatedQuestions.map(hydrateQuestionMeta));
+                const nextQSig = buildQuestionsVisibleSignature(hydrated);
+                if (!lastAppliedQuestionsSig && Array.isArray(currentQuestions) && currentQuestions.length > 0) {
+                    lastAppliedQuestionsSig = buildQuestionsVisibleSignature(currentQuestions);
+                }
+                if (nextQSig !== lastAppliedQuestionsSig) {
+                    lastAppliedQuestionsSig = nextQSig;
+                    currentQuestions = hydrated;
+                    needQuestionRerender = true;
+                }
             }
-            if (changed || updatedExam) {
+
+            if (needQuestionRerender) {
                 renderQuestionsPreservingFocus();
             }
-            if (notify && typeof window.showLiveExamToast === 'function') {
-                window.showLiveExamToast('อัปเดตโจทย์ล่าสุดจากคุณครูแล้ว (คำตอบเดิมอยู่ครบ)');
-            }
-            if (notify && typeof window.triggerExamUpdateVoiceAlert === 'function') {
-                window.triggerExamUpdateVoiceAlert();
+            if ((needQuestionRerender || didUpdateMeta) && notify) {
+                if (typeof window.showLiveExamToast === 'function') {
+                    window.showLiveExamToast('อัปเดตโจทย์ล่าสุดจากคุณครูแล้ว (คำตอบเดิมอยู่ครบ)');
+                }
+                if (typeof window.triggerExamUpdateVoiceAlert === 'function') {
+                    window.triggerExamUpdateVoiceAlert();
+                }
             }
         }
         window.applyLiveExamAndQuestionsUpdate = applyLiveExamAndQuestionsUpdate;
 
+        function scheduleLiveQuestionsFetch() {
+            if (liveSyncDebounceTimer) clearTimeout(liveSyncDebounceTimer);
+            liveSyncDebounceTimer = setTimeout(async () => {
+                liveSyncDebounceTimer = null;
+                try {
+                    const {data: qs} = await mySupabase.from('questions').select('*').eq('exam_id', examId).order('question_number', {ascending: true});
+                    if (qs) applyLiveExamAndQuestionsUpdate(null, qs, true);
+                } catch (_) {}
+            }, 600);
+        }
+
         function initRealtimeExamSync() {
             if (!examId) return;
             if (examRealtimeChannel) mySupabase.removeChannel(examRealtimeChannel);
+            lastAppliedExamSig = buildExamVisibleSignature(currentExam);
+            lastAppliedQuestionsSig = buildQuestionsVisibleSignature(currentQuestions);
 
             examRealtimeChannel = mySupabase.channel(`exam_realtime_sync_${examId}`)
                 .on(
@@ -2374,21 +2451,22 @@
                     (payload) => {
                         const updatedExam = payload.new;
                         if (!updatedExam || String(updatedExam.id) !== String(examId)) return;
-                        applyLiveExamAndQuestionsUpdate(updatedExam, null, true);
+                        if (liveSyncDebounceTimer) clearTimeout(liveSyncDebounceTimer);
+                        liveSyncDebounceTimer = setTimeout(() => {
+                            liveSyncDebounceTimer = null;
+                            applyLiveExamAndQuestionsUpdate(updatedExam, null, true);
+                        }, 450);
                     }
                 )
                 .on(
                     'postgres_changes',
                     {event: '*', schema: 'public', table: 'questions'},
-                    async (payload) => {
+                    (payload) => {
                         const row = payload.new || payload.old;
                         const matchesExam = row && row.exam_id !== undefined && String(row.exam_id) === String(examId);
                         const isDeleteWithoutExamId = payload.eventType === 'DELETE' && (!row || row.exam_id === undefined);
                         if (!matchesExam && !isDeleteWithoutExamId) return;
-                        const {data: qs} = await mySupabase.from('questions').select('*').eq('exam_id', examId).order('question_number', {ascending: true});
-                        if (qs) {
-                            applyLiveExamAndQuestionsUpdate(null, qs, true);
-                        }
+                        scheduleLiveQuestionsFetch();
                     }
                 )
                 .subscribe();
@@ -3803,8 +3881,7 @@
           q.correct_answer,
           q.score,
           q.passage_id,
-          q.meta,
-          q.updated_at
+          q.meta
         ])
       });
       if (!lastExamSnap) { lastExamSnap = snap; return; }
@@ -3840,15 +3917,10 @@
     const params = new URLSearchParams(window.location.search);
     const exId = params.get('exam_id') || params.get('id');
     if (exId && typeof mySupabase !== 'undefined' && mySupabase && typeof mySupabase.channel === 'function') {
-      try {
-        mySupabase.channel(`live-exam-sync-${exId}`)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'exams', filter: `id=eq.${exId}` }, refreshExamLiveData)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'questions', filter: `exam_id=eq.${exId}` }, refreshExamLiveData)
-          .subscribe();
-      } catch (_) {}
+      // Realtime channel is managed by initRealtimeExamSync() with debouncing to avoid double-render stutter
     }
-    setInterval(refreshExamLiveData, 5000);
-  }, 1500);
+    setInterval(refreshExamLiveData, 12000);
+  }, 2500);
 })();
 </script>
 
