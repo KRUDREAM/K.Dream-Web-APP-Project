@@ -79,6 +79,8 @@
         .dark .glow-badge-sky { background: rgba(2, 132, 199, 0.2); color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); }
         div:where(.swal2-container) { font-family: 'Prompt', sans-serif; }
         .dark .swal2-popup { background-color: #090d16 !important; color: #f8fafc !important; border: 1px solid #1e293b !important; }
+        .swal2-html-container input[type="checkbox"], .swal2-html-container input[type="radio"] { pointer-events: auto !important; cursor: pointer; position: relative; z-index: 2; }
+        .swal2-html-container label { pointer-events: auto !important; }
 
         .drag-over-zone {
             outline: 2px dashed #0284c7 !important;
@@ -246,6 +248,7 @@
         const LOCAL_TAGS_KEY = 'lms_exam_tags_fallback_v1';
         const LOCAL_ASSIGN_KEY = 'lms_exam_tag_assignments_fallback_v1';
         const LOCAL_EXAM_FILES_KEY = 'lms_exam_files_fallback_v1';
+        const LOCAL_EXAM_ACCESS_KEY = 'lms_exam_access_fallback_v1';
         const LOCAL_EXAM_DESC_KEY = 'lms_exam_descriptions_fallback_v1';
         const LOCAL_CAT_ORDER_KEY = 'lms_exam_category_order_v1';
         const LOCAL_EXAM_ORDER_KEY = 'lms_exam_items_order_v1';
@@ -411,6 +414,30 @@
                 if (localDesc) return String(localDesc).trim();
             }
             return '';
+        }
+        function readLocalExamAccessMeta() {
+            try { return JSON.parse(localStorage.getItem(LOCAL_EXAM_ACCESS_KEY) || '{}'); } catch { return {}; }
+        }
+        function writeLocalExamAccessMeta(examId, metaObj) {
+            if (!examId) return;
+            const all = readLocalExamAccessMeta();
+            all[String(examId)] = { ...(all[String(examId)] || {}), ...metaObj };
+            try { localStorage.setItem(LOCAL_EXAM_ACCESS_KEY, JSON.stringify(all)); } catch (err) { console.warn('LocalStorage note for exam access:', err); }
+        }
+        function applyLocalExamAccessOverlay(examObj) {
+            if (!examObj || !examObj.id) return examObj;
+            const localMeta = readLocalExamAccessMeta()[String(examObj.id)];
+            if (!localMeta) return examObj;
+            const hasDbCourseField = Object.prototype.hasOwnProperty.call(examObj, 'course_id') || Object.prototype.hasOwnProperty.call(examObj, 'courseid');
+            const hasDbFreeField = Object.prototype.hasOwnProperty.call(examObj, 'is_free_public') || Object.prototype.hasOwnProperty.call(examObj, 'free_access');
+            const merged = { ...examObj };
+            if ((!hasDbCourseField || merged.course_id === undefined) && localMeta.course_id !== undefined && !localMeta.db_saved_course) {
+                merged.course_id = localMeta.course_id;
+            }
+            if ((!hasDbFreeField || (merged.is_free_public === undefined && merged.free_access === undefined)) && typeof localMeta.is_free_public === 'boolean') {
+                merged.is_free_public = localMeta.is_free_public;
+            }
+            return merged;
         }
         function readLocalExamFilesMeta() {
             try { return JSON.parse(localStorage.getItem(LOCAL_EXAM_FILES_KEY) || '{}'); } catch { return {}; }
@@ -687,17 +714,24 @@
             categoriesList = sortCategoriesInMemory(data || []);
         }
         async function loadCourses() {
-            try {
-                const { data, error } = await mySupabase.from('courses').select('id, title, course_code, course_type').order('created_at', { ascending: false });
-                if (error) {
-                    const fallback = await mySupabase.from('courses').select('id, title, course_code, course_type');
-                    coursesList = fallback.data || [];
-                } else {
-                    coursesList = data || [];
+            coursesList = [];
+            const attempts = [
+                () => mySupabase.from('courses').select('id, title, course_code, course_type').order('created_at', { ascending: false }),
+                () => mySupabase.from('courses').select('id, title, course_code, course_type'),
+                () => mySupabase.from('courses').select('*'),
+                () => mySupabase.from('courses').select('id, title')
+            ];
+            for (const runQuery of attempts) {
+                try {
+                    const { data, error } = await runQuery();
+                    if (!error && Array.isArray(data)) {
+                        coursesList = data;
+                        break;
+                    }
+                    if (error) console.warn('Courses query fallback triggered:', error.message);
+                } catch (err) {
+                    console.warn('Courses query error:', err);
                 }
-            } catch (err) {
-                console.error('Failed to load courses:', err);
-                coursesList = [];
             }
             coursesMap = {};
             coursesList.forEach(c => {
@@ -798,7 +832,7 @@
 
         async function loadExams() {
             const { data: exams, error } = await mySupabase.from('exams').select('*, exam_categories(id, name)').order('created_at', { ascending: false });
-            let allExams = sortExamsInMemory(exams || []);
+            let allExams = sortExamsInMemory((exams || []).map(applyLocalExamAccessOverlay));
             const now = new Date();
             for (let e of allExams) {
                 if (e.status === 'countdown' && e.start_time && new Date(e.start_time) <= now) {
@@ -1136,7 +1170,7 @@
                         </div>
 
                         <div class="flex items-center justify-between gap-1.5 pt-0.5">
-                            <button onclick='openExamModal(${JSON.stringify(e)})' class="flex-1 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1">
+                            <button type="button" onclick="openExamModalById('${escapePreviewHtml(String(e.id))}')" class="flex-1 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1">
                                 <i class="fas fa-pen text-[10px]"></i> แก้ไข
                             </button>
                             <button onclick="duplicateExam('${e.id}')" title="คัดลอกชุดข้อสอบ (สำเนา Draft)" aria-label="คัดลอกชุดข้อสอบ" class="w-8 h-7 flex items-center justify-center bg-slate-100 dark:bg-slate-800/80 hover:bg-amber-500/15 text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 border border-slate-200/80 dark:border-slate-700/80 rounded-lg text-[11px] transition-all">
@@ -1207,7 +1241,7 @@
                         </button>
                         <button onclick="openAiExamReport('${e.id}', decodeURIComponent('${safeTitle}'))" class="px-2.5 py-1.5 bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 border border-purple-500/30 rounded-lg text-xs font-bold"><i class="fas fa-brain mr-1"></i>AI วิเคราะห์</button>
                         <button onclick="openAttemptManager('${e.id}', decodeURIComponent('${safeTitle}'))" class="px-2.5 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 border border-indigo-500/30 rounded-lg text-xs font-bold"><i class="fas fa-users-gear mr-1"></i>สิทธิ์สอบ</button>
-                        <button onclick='openExamModal(${JSON.stringify(e)})' title="แก้ไขชุดข้อสอบ" class="w-8 h-8 flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold hover:bg-slate-200"><i class="fas fa-pen"></i></button>
+                        <button type="button" onclick="openExamModalById('${escapePreviewHtml(String(e.id))}')" title="แก้ไขชุดข้อสอบ" class="w-8 h-8 flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold hover:bg-slate-200"><i class="fas fa-pen"></i></button>
                         <button onclick="duplicateExam('${e.id}')" title="คัดลอกชุดข้อสอบ" aria-label="คัดลอกชุดข้อสอบ" class="w-7 h-7 flex items-center justify-center bg-slate-100 dark:bg-slate-800/80 hover:bg-amber-500/15 text-slate-500 dark:text-slate-400 hover:text-amber-600 border border-slate-200/80 dark:border-slate-700/80 rounded-lg text-[11px] transition-all"><i class="fas fa-clone"></i></button>
                         <button onclick="deleteExam('${e.id}')" title="ลบชุดข้อสอบ" aria-label="ลบชุดข้อสอบ" class="w-8 h-8 flex items-center justify-center bg-red-50 dark:bg-red-950/40 text-red-600 rounded-lg text-xs font-bold hover:bg-red-100"><i class="fas fa-trash-can"></i></button>
                     </div>
@@ -1456,20 +1490,31 @@
             if (file) { labelEl.textContent = `ไฟล์เฉลยที่เลือกใหม่: ${file.name}`; labelEl.classList.remove('hidden'); } else labelEl.classList.add('hidden');
         };
 
+        window.openExamModalById = function(examId) {
+            const target = allExamsRawData.find(item => String(item.id) === String(examId));
+            if (!target) {
+                Swal.fire('ไม่พบข้อมูลชุดข้อสอบ', 'กรุณารีเฟรชหน้าเว็บแล้วลองใหม่อีกครั้ง', 'warning');
+                return;
+            }
+            openExamModal(target);
+        };
+
         async function openExamModal(examData = null) {
             const isEdit = !!examData;
             if (!coursesList.length) await loadCourses();
+            if (examData) examData = applyLocalExamAccessOverlay(examData);
             const categoryOptions = categoriesList.map(c => `<option value="${c.id}" ${examData?.category_id === c.id ? 'selected' : ''}>${escapePreviewHtml(c.name)}</option>`).join('');
             const currentCourseIds = new Set(extractExamCourseIdsArray(examData));
             const currentIsFreePublic = examData ? Boolean(examData.is_free_public || examData.free_access || currentCourseIds.size === 0) : false;
             const courseCheckboxesHtml = coursesList.length > 0
-                ? coursesList.map(c => {
+                ? coursesList.map((c, idx) => {
                     const cid = String(c.id);
+                    const inputId = `swalCourseCheck_${idx}`;
                     const cLabel = c.course_code ? `[${c.course_code}] ${c.title || 'ไม่มีชื่อคอร์ส'}` : (c.title || 'ไม่มีชื่อคอร์ส');
                     const typeTag = c.course_type === 'bonus' ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[9px] font-bold shrink-0">โบนัส</span>' : '';
                     return `
-                        <label class="swal-course-row flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-indigo-500/10 cursor-pointer transition-colors" data-search="${escapePreviewHtml((c.course_code || '') + ' ' + (c.title || ''))}">
-                            <input type="checkbox" class="swal-course-checkbox w-4 h-4 rounded text-indigo-600 shrink-0" value="${escapePreviewHtml(cid)}" ${currentCourseIds.has(cid) ? 'checked' : ''} onchange="syncModalCourseFreeSummary()">
+                        <label for="${inputId}" class="swal-course-row relative z-10 flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-indigo-500/10 cursor-pointer pointer-events-auto select-none transition-colors" data-search="${escapePreviewHtml((c.course_code || '') + ' ' + (c.title || ''))}">
+                            <input id="${inputId}" type="checkbox" class="swal-course-checkbox w-4 h-4 rounded accent-indigo-600 text-indigo-600 shrink-0 cursor-pointer pointer-events-auto" value="${escapePreviewHtml(cid)}" ${currentCourseIds.has(cid) ? 'checked' : ''} onchange="syncModalCourseFreeSummary()">
                             <span class="truncate text-slate-700 dark:text-slate-200 font-medium">${escapePreviewHtml(cLabel)}</span>
                             ${typeTag}
                         </label>`;
@@ -1512,7 +1557,7 @@
                             </div>
                             <div id="swalPdfDirectDownloadWrap" class="${currentDelivery === 'pdf' ? '' : 'hidden'}">
                                 <label class="flex items-center gap-2 cursor-pointer font-bold text-slate-800 dark:text-slate-100">
-                                    <input type="checkbox" id="swalPdfAllowDownloadCheck" ${fileCfg.allow_file_download ? 'checked' : ''} class="w-4 h-4 rounded text-sky-600">
+                                    <input type="checkbox" id="swalPdfAllowDownloadCheck" ${(!isEdit || fileCfg.allow_file_download) ? 'checked' : ''} class="w-4 h-4 rounded accent-sky-600 text-sky-600 cursor-pointer pointer-events-auto">
                                     <span><i class="fas fa-file-pdf text-red-500 mr-1"></i>อนุญาตให้นักเรียนดาวน์โหลดไฟล์ PDF ข้อสอบที่อัปโหลด</span>
                                 </label>
                             </div>
@@ -1562,8 +1607,8 @@
                             </div>
                             <div id="swalCourseListBox" class="max-h-36 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 rounded-xl p-1 space-y-0.5">${courseCheckboxesHtml}</div>
                             <div class="pt-2 border-t border-indigo-500/15">
-                                <label class="flex items-start gap-2.5 p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 cursor-pointer hover:border-emerald-500/50 transition-colors">
-                                    <input type="checkbox" id="swalIsFreePublic" onchange="syncModalCourseFreeSummary()" ${currentIsFreePublic ? 'checked' : ''} class="w-4 h-4 mt-0.5 rounded text-emerald-600 shrink-0">
+                                <label for="swalIsFreePublic" class="relative z-10 flex items-start gap-2.5 p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 cursor-pointer pointer-events-auto select-none hover:border-emerald-500/50 transition-colors">
+                                    <input type="checkbox" id="swalIsFreePublic" onchange="syncModalCourseFreeSummary()" ${currentIsFreePublic ? 'checked' : ''} class="w-4 h-4 mt-0.5 rounded accent-emerald-600 text-emerald-600 shrink-0 cursor-pointer pointer-events-auto">
                                     <div class="space-y-0.5">
                                         <div class="font-bold text-emerald-800 dark:text-emerald-300"><i class="fas fa-gift mr-1"></i>ตั้งเป็นชุดข้อสอบฟรี (Free Public Exam)</div>
                                         <div id="swalFreeHintText" class="text-[10px] text-emerald-700/90 dark:text-emerald-300/80 leading-snug">เปิดให้นักเรียนทุกคนเข้าทำข้อสอบนี้ได้ฟรี โดยไม่ต้องลงทะเบียนคอร์ส</div>
@@ -1724,9 +1769,27 @@
                     }
                 }
                 if (!resError) {
-                    Object.assign(payload, { course_id: appliedPayload.course_id, is_free_public });
+                    const dbSavedCourse = Object.prototype.hasOwnProperty.call(appliedPayload, 'course_id');
+                    const dbSavedFree = Object.prototype.hasOwnProperty.call(appliedPayload, 'is_free_public') || Object.prototype.hasOwnProperty.call(appliedPayload, 'free_access');
+                    Object.assign(payload, { course_id: dbSavedCourse ? appliedPayload.course_id : payload.course_id, is_free_public });
                     if (isEdit && typeof logSystemAction === 'function') await logSystemAction('ADMIN_UPDATE_EXAM', `แอดมินแก้ไขชุดข้อสอบ: ${payload.title}`, { exam_id: examData.id });
                     if (!isEdit && typeof logSystemAction === 'function') await logSystemAction('ADMIN_CREATE_EXAM', `แอดมินสร้างชุดข้อสอบใหม่: ${payload.title}`, { title: payload.title });
+                    if (savedExamId) {
+                        writeLocalExamAccessMeta(savedExamId, {
+                            course_id: payload.course_id,
+                            is_free_public,
+                            db_saved_course: dbSavedCourse,
+                            db_saved_free: dbSavedFree
+                        });
+                    }
+                    if (!dbSavedCourse || !dbSavedFree) {
+                        const missingCols = [];
+                        if (!dbSavedCourse) missingCols.push('course_id');
+                        if (!dbSavedFree) missingCols.push('is_free_public / free_access');
+                        const warnMsg = `ตาราง exams ใน Supabase ยังไม่มีคอลัมน์ (${missingCols.join(', ')}) หรือชนิดข้อมูลไม่ตรง ระบบบันทึกค่าสำรองไว้ในเบราว์เซอร์นี้แล้ว แต่แนะนำให้เพิ่มคอลัมน์ใน Supabase เพื่อให้ซิงก์ทุกเครื่อง`;
+                        storageUploadWarning = storageUploadWarning ? `${storageUploadWarning}
+${warnMsg}` : warnMsg;
+                    }
                 }
 
                 if (!resError && savedExamId) {
