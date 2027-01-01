@@ -3454,10 +3454,60 @@
                 }
             });
 
+            const NY_SEEN_PREFIX = 'krudream_ny2027_seen_';
+
+            function getNyStudentId() {
+                try {
+                    if (typeof currentStudentId !== 'undefined' && currentStudentId) return String(currentStudentId);
+                    return String(localStorage.getItem('student_id') || localStorage.getItem('user_id') || localStorage.getItem('id') || '').trim();
+                } catch (_) {
+                    return '';
+                }
+            }
+
+            async function markNewYear2027Seen(studentId) {
+                const key = NY_SEEN_PREFIX + (studentId || 'guest');
+                try { localStorage.setItem(key, new Date().toISOString()); } catch (_) {}
+                if (!studentId || typeof mySupabase === 'undefined' || !mySupabase) return;
+                try {
+                    const { error } = await mySupabase
+                        .from('profiles')
+                        .update({ newyear_2027_seen: true, newyear_2027_seen_at: new Date().toISOString() })
+                        .eq('id', studentId);
+                    if (error) console.warn('Could not persist newyear_2027_seen:', error.message);
+                } catch (_) {}
+            }
+
+            async function shouldAutoShowNewYear2027(studentId) {
+                const key = NY_SEEN_PREFIX + (studentId || 'guest');
+                try {
+                    if (localStorage.getItem(key)) return false;
+                } catch (_) {}
+                if (!studentId || typeof mySupabase === 'undefined' || !mySupabase) return true;
+                try {
+                    const { data, error } = await mySupabase
+                        .from('profiles')
+                        .select('newyear_2027_seen, newyear_2027_seen_at')
+                        .eq('id', studentId)
+                        .maybeSingle();
+                    if (!error && data && (data.newyear_2027_seen === true || Boolean(data.newyear_2027_seen_at))) {
+                        try { localStorage.setItem(key, data.newyear_2027_seen_at || new Date().toISOString()); } catch (_) {}
+                        return false;
+                    }
+                } catch (_) {}
+                return true;
+            }
+
+            // แสดงอัตโนมัติเฉพาะ "ครั้งแรก" ที่นักเรียนเข้าระบบ (ครั้งถัดไปเปิดดูย้อนหลังได้จากปุ่มมุมขวาล่าง)
             window.addEventListener('load', () => {
-                setTimeout(() => {
-                    window.openNewYear2027Card();
-                }, 700);
+                setTimeout(async () => {
+                    const sid = getNyStudentId();
+                    const canShow = await shouldAutoShowNewYear2027(sid);
+                    if (canShow) {
+                        window.openNewYear2027Card();
+                        markNewYear2027Seen(sid);
+                    }
+                }, 900);
             });
         })();
     </script>
